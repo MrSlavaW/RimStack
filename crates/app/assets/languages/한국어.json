@@ -1724,5 +1724,7 @@
  "There is no load order to share": "공유할 로드 순서가 없습니다",
  "Waiting for Rentry.co…": "Rentry.co를 기다리는 중…",
  "Start a load order from the game alone or with its expansions; one Undo brings the old one back": "게임만으로 또는 확장팩과 함께 새 로드 순서를 시작합니다. 실행 취소 한 번으로 이전 순서로 돌아갑니다",
- "Steam can be tricky, try adding a Steam key for this query.": "Steam은 까다로울 수 있습니다. 이 검색에는 Steam 키를 추가해 보세요."
+ "Steam can be tricky, try adding a Steam key for this query.": "Steam은 까다로울 수 있습니다. 이 검색에는 Steam 키를 추가해 보세요.",
+ "last updated on the Workshop this many years ago or more": "창작마당에서 마지막으로 업데이트된 지 이만큼의 해 이상 지남",
+ "not made for the installed game version": "설치된 게임 버전용이 아님"
 }

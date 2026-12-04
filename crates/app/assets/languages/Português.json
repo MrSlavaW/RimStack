@@ -1724,5 +1724,7 @@
  "There is no load order to share": "Não há nenhuma ordem de carregamento para partilhar",
  "Waiting for Rentry.co…": "À espera do Rentry.co…",
  "Start a load order from the game alone or with its expansions; one Undo brings the old one back": "Começar uma ordem de carregamento só com o jogo ou com as suas expansões; um Desfazer traz a anterior de volta",
- "Steam can be tricky, try adding a Steam key for this query.": "O Steam pode ser complicado, tente adicionar uma chave do Steam para esta pesquisa."
+ "Steam can be tricky, try adding a Steam key for this query.": "O Steam pode ser complicado, tente adicionar uma chave do Steam para esta pesquisa.",
+ "last updated on the Workshop this many years ago or more": "última atualização no Workshop há tantos anos ou mais",
+ "not made for the installed game version": "não feito para a versão instalada do jogo"
 }

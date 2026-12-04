@@ -290,6 +290,26 @@ fn a_mod_made_for_another_game_version_is_marked_on_either_side_until_trusted() 
 }
 
 #[test]
+fn the_outdated_flag_leaves_out_the_trusted_and_holds_with_version_warnings_off() {
+    let (tmp, app) = installed();
+    roads_made_for_an_older_game(&tmp);
+    let mut order = LoadOrder::read(&app, true, None);
+    let id = roads(&order, Side::Inactive);
+    let flagged = |order: &LoadOrder| order.list(Side::Inactive).flagged(flag::OUTDATED);
+    assert_eq!(flagged(&order), 1);
+    app.set_version_ok(&[id], true);
+    order.recheck(&app);
+    assert_eq!(flagged(&order), 0);
+    app.set_version_ok(&[id], false);
+    app.version_warnings(2).unwrap();
+    order.recheck(&app);
+    let marked = order.rows(&app, Side::Inactive);
+    assert!(marked.iter().all(|r| !r.outdated), "no warning is shown");
+    assert_eq!(flagged(&order), 1, "yet it is still not made for this game");
+    assert_eq!(order.list(Side::Active).flagged(flag::OUTDATED), 0);
+}
+
+#[test]
 fn saving_writes_the_load_order_and_marks_it_saved() {
     let (tmp, app) = installed();
     let mut order = LoadOrder::read(&app, true, None);

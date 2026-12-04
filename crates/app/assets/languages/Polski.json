@@ -1724,5 +1724,7 @@
  "There is no load order to share": "Nie ma kolejności ładowania do udostępnienia",
  "Waiting for Rentry.co…": "Czekanie na Rentry.co…",
  "Start a load order from the game alone or with its expansions; one Undo brings the old one back": "Zacznij kolejność wczytywania od samej gry albo z jej dodatkami; jedno Cofnij przywraca poprzednią",
- "Steam can be tricky, try adding a Steam key for this query.": "Steam bywa kapryśny, spróbuj dodać klucz Steam do tego wyszukiwania."
+ "Steam can be tricky, try adding a Steam key for this query.": "Steam bywa kapryśny, spróbuj dodać klucz Steam do tego wyszukiwania.",
+ "last updated on the Workshop this many years ago or more": "ostatnia aktualizacja w Workshop tyle lat temu lub dawniej",
+ "not made for the installed game version": "nie stworzone dla zainstalowanej wersji gry"
 }
