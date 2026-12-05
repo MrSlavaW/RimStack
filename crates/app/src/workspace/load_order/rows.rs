@@ -49,6 +49,8 @@ pub struct RowView {
     pub key: RowKey,
     pub is_header: bool,
     pub is_sub: bool,
+    /// Index in the underlying list, including rows hidden while Steam removes them.
+    pub list_row: usize,
     pub again: bool,
     pub name: Sentence,
     pub author: String,
@@ -108,6 +110,7 @@ impl RowView {
             key,
             is_header: true,
             is_sub: false,
+            list_row: 0,
             again: false,
             name,
             author: String::new(),
@@ -246,6 +249,7 @@ impl LoadOrder {
             *count - 1
         };
         let mut categories_shown: Vec<Category> = Vec::new();
+        let pending = app.unsubscribing_paths();
         list.rows()
             .iter()
             .map(|row| match *row {
@@ -288,6 +292,12 @@ impl LoadOrder {
                 }
                 Row::Mod { index } => self.mod_row(side, index, &mods[index], &around, &mut nth),
             })
+            .enumerate()
+            .map(|(at, mut row)| {
+                row.list_row = at;
+                row
+            })
+            .filter(|row| !matches!(&row.key, RowKey::Installed(path, _) if pending.contains(path)))
             .collect()
     }
 
@@ -347,6 +357,7 @@ impl LoadOrder {
             key: key_of(installed, m, nth),
             is_header: false,
             is_sub: false,
+            list_row: 0,
             again: false,
             name,
             author: m.author.clone(),

@@ -26,7 +26,7 @@ pub enum Action {
     Subscribe { workshop_id: String },
     CopyToLocal { ids: Vec<ModId>, ask: Ask },
     Redownload { mod_id: ModId, ask: Ask },
-    Unsubscribe { mod_id: ModId },
+    Unsubscribe { ids: Vec<ModId> },
     UpdateFromGit { mod_id: ModId },
     Freeze { mod_id: ModId },
     FollowUpdates { mod_id: ModId },
@@ -243,9 +243,31 @@ impl LoadOrder {
         let mut groups = vec![self.moving(at, &subject, many)];
         groups.push(Self::opening(&subject));
         groups.push(Self::fetching(at, &subject));
-        if subject.workshop {
-            groups.push(Self::workshop(app, at, &subject));
+        let mut workshop = if subject.workshop {
+            Self::workshop(app, at, &subject)
+        } else {
+            Vec::new()
+        };
+        if !at.active && !self.previewing() {
+            let ids: Vec<_> = if many {
+                at.selected.to_vec()
+            } else {
+                at.id.into_iter().collect()
+            };
+            let ids: Vec<_> = ids
+                .into_iter()
+                .filter(|id| app.workshop_id(*id).is_some())
+                .collect();
+            if !ids.is_empty() {
+                let label = if ids.len() == 1 {
+                    say!("Unsubscribe…")
+                } else {
+                    say!("Unsubscribe from {} mods…", ids.len())
+                };
+                workshop.push(Entry::item(label, "minus", Action::Unsubscribe { ids }).danger());
+            }
         }
+        groups.push(workshop);
         if !subject.repository.is_empty() {
             groups.push(Self::git(at, &subject));
         }
@@ -375,31 +397,27 @@ impl LoadOrder {
             )
             .off(copying),
         ];
-        if let Some(id) = at.id {
-            if app.steamcmd().is_some() {
-                let ask = Ask {
-                    title: say!("Download {} again", subject.name),
-                    lines: vec![
-                        Line::Said(say!(
-                            "SteamCMD downloads the mod again, and the new copy replaces this folder:"
-                        )),
-                        Line::Path {
-                            path: subject.path.clone(),
-                        },
-                    ],
-                    label: say!("Download"),
-                };
-                let action = Action::Redownload { mod_id: id, ask };
-                group.push(Entry::item(
-                    say!("Download again with SteamCMD…"),
-                    "download",
-                    action,
-                ));
-            }
-            if !at.active {
-                let action = Action::Unsubscribe { mod_id: id };
-                group.push(Entry::item(say!("Unsubscribe…"), "minus", action).danger());
-            }
+        if let Some(id) = at.id
+            && app.steamcmd().is_some()
+        {
+            let ask = Ask {
+                title: say!("Download {} again", subject.name),
+                lines: vec![
+                    Line::Said(say!(
+                        "SteamCMD downloads the mod again, and the new copy replaces this folder:"
+                    )),
+                    Line::Path {
+                        path: subject.path.clone(),
+                    },
+                ],
+                label: say!("Download"),
+            };
+            let action = Action::Redownload { mod_id: id, ask };
+            group.push(Entry::item(
+                say!("Download again with SteamCMD…"),
+                "download",
+                action,
+            ));
         }
         group
     }
@@ -669,6 +687,53 @@ mod tests {
             .find(|e| matches!(e.action, Some(Action::Unsubscribe { .. })))
             .unwrap();
         assert!(unsubscribe.danger);
+    }
+
+    #[test]
+    fn unsubscribing_a_mixed_selection_queues_every_workshop_mod_and_hides_it_across_reads() {
+        let (tmp, app) = installed();
+        mod_at(tmp.path(), "workshop/900002", "Ann.Shop");
+        mod_at(tmp.path(), "workshop/900003", "Ann.More");
+        app.rescan();
+        let mut order = LoadOrder::read(&app, true, None);
+        let first = id_of(&order, "ann.shop").2;
+        let second = id_of(&order, "ann.more").2;
+        let local = id_of(&order, "ann.roads").2;
+        let entries = menu(
+            &mut order,
+            &app,
+            "ann.roads",
+            &["ann.roads", "ann.shop", "ann.more"],
+        );
+        let ids = entries
+            .iter()
+            .find_map(|entry| match &entry.action {
+                Some(Action::Unsubscribe { ids }) => Some(ids),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(ids, &[first, second]);
+
+        assert_eq!(
+            app.queue_unsubscribe(app.unsubscribe_targets(&[first, second, first, local]))
+                .len(),
+            2
+        );
+        assert!(
+            app.queue_unsubscribe(app.unsubscribe_targets(ids))
+                .is_empty()
+        );
+        assert!(tmp.path().join("workshop/900002").is_dir());
+        app.rescan();
+        let reread = LoadOrder::read(&app, true, None);
+        let shown: Vec<_> = reread
+            .rows(&app, Side::Inactive)
+            .into_iter()
+            .filter_map(|row| row.mod_id)
+            .collect();
+        assert!(!shown.contains(&id_of(&reread, "ann.shop").2));
+        assert!(!shown.contains(&id_of(&reread, "ann.more").2));
+        assert!(shown.contains(&id_of(&reread, "ann.roads").2));
     }
 
     #[test]
