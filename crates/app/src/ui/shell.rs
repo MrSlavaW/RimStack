@@ -233,6 +233,12 @@ impl Shell {
                     .update(cx, |mods, cx| mods.filter_by("in:search", cx));
                 self.go(Section::Mods, cx);
             }
+            Go::ReplacedInMods => {
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.filter_by("is:replaced", cx));
+                self.go(Section::Mods, cx);
+            }
             Go::FindBroken => self.start_hunt(cx),
             Go::CompareWithGame => {
                 self.go(Section::Mods, cx);

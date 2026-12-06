@@ -1726,5 +1726,11 @@
  "Start a load order from the game alone or with its expansions; one Undo brings the old one back": "Zacznij kolejność wczytywania od samej gry albo z jej dodatkami; jedno Cofnij przywraca poprzednią",
  "Steam can be tricky, try adding a Steam key for this query.": "Steam bywa kapryśny, spróbuj dodać klucz Steam do tego wyszukiwania.",
  "last updated on the Workshop this many years ago or more": "ostatnia aktualizacja w Workshop tyle lat temu lub dawniej",
- "not made for the installed game version": "nie stworzone dla zainstalowanej wersji gry"
+ "not made for the installed game version": "nie stworzone dla zainstalowanej wersji gry",
+ "Narrow the mod list to the mods with a replacement": "Zawęź listę modów do modów z zamiennikiem",
+ "Show in the mod list": "Pokaż na liście modów",
+ "Subscribe": "Subskrybuj",
+ "Subscribe to the replacement in Steam": "Subskrybuj zamiennik w Steam",
+ "Subscribe to {}": "Subskrybuj {}",
+ "has a newer replacement on the Workshop": "ma nowszy zamiennik w Workshopie"
 }

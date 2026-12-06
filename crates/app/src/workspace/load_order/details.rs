@@ -129,6 +129,7 @@ pub struct Details {
     pub replaced_by: Option<String>,
     pub replaced_by_id: Option<String>,
     pub replaced_by_versions: Option<String>,
+    pub replaced_by_installed: bool,
     pub copies: Option<Sentence>,
     pub bin_local_copy: Option<LocalCopy>,
     pub updated: Option<u64>,
@@ -270,6 +271,11 @@ impl LoadOrder {
             replaced_by: replaced.map(|new| new.name.clone()),
             replaced_by_id: replaced.map(|new| new.workshop_id.clone()),
             replaced_by_versions: replaced.map(|new| new.versions.join(", ")),
+            replaced_by_installed: replaced.is_some_and(|new| {
+                library
+                    .workshop_mods()
+                    .contains_key(new.workshop_id.as_str())
+            }),
             updated: times.get(&m.folder).copied().filter(|_| workshop),
             megabytes: sizes
                 .get(&m.folder)

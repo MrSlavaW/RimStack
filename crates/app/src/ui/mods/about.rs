@@ -239,6 +239,7 @@ impl DetailsView {
             None => by,
         };
         let id = details.replaced_by_id.clone().unwrap_or_default();
+        let (installed, subscribe_id) = (details.replaced_by_installed, id.clone());
         let active = self.shown.selected_active && !self.shown.previewing;
         let body = vec![
             div()
@@ -253,6 +254,22 @@ impl DetailsView {
                         .text_color(c.ink)
                         .child(said),
                 )
+                .when(installed, |d| {
+                    d.child(Chip::new(put(&say!("installed"))).tone(c.ok).icon("check"))
+                })
+                .when(!installed, |d| {
+                    d.child(
+                        Btn::new("replacement-subscribe", put(&say!("Subscribe")))
+                            .tip(put(&say!("Subscribe to the replacement in Steam")))
+                            .primary()
+                            .on_click(move |_, _, cx| {
+                                crate::ui::navigate::go(
+                                    crate::ui::navigate::Go::Subscribe(subscribe_id.clone()),
+                                    cx,
+                                )
+                            }),
+                    )
+                })
                 .child(
                     Btn::new("replacement-open", put(&say!("Open")))
                         .icon("external-link")

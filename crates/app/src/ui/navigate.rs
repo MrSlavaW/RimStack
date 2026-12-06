@@ -19,6 +19,8 @@ pub enum Go {
     StartHints,
     Distrust(ModId),
     SearchedInMods,
+    /// The mods list narrowed to the mods that have a replacement.
+    ReplacedInMods,
     FindBroken,
     /// Every texture of the game the active mods replace, beside the game's own.
     CompareWithGame,

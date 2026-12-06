@@ -1726,5 +1726,11 @@
  "Start a load order from the game alone or with its expansions; one Undo brings the old one back": "게임만으로 또는 확장팩과 함께 새 로드 순서를 시작합니다. 실행 취소 한 번으로 이전 순서로 돌아갑니다",
  "Steam can be tricky, try adding a Steam key for this query.": "Steam은 까다로울 수 있습니다. 이 검색에는 Steam 키를 추가해 보세요.",
  "last updated on the Workshop this many years ago or more": "창작마당에서 마지막으로 업데이트된 지 이만큼의 해 이상 지남",
- "not made for the installed game version": "설치된 게임 버전용이 아님"
+ "not made for the installed game version": "설치된 게임 버전용이 아님",
+ "Narrow the mod list to the mods with a replacement": "대체 모드가 있는 모드만 목록에 표시",
+ "Show in the mod list": "모드 목록에서 보기",
+ "Subscribe": "구독",
+ "Subscribe to the replacement in Steam": "Steam에서 대체 모드 구독",
+ "Subscribe to {}": "{} 구독",
+ "has a newer replacement on the Workshop": "워크숍에 더 새로운 대체 모드가 있음"
 }

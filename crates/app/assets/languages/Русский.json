@@ -1726,5 +1726,11 @@
  "Start a load order from the game alone or with its expansions; one Undo brings the old one back": "Начать порядок загрузки с одной игры или с её дополнениями; одна отмена вернёт прежний",
  "Steam can be tricky, try adding a Steam key for this query.": "Steam бывает капризным, попробуйте добавить ключ Steam для этого запроса.",
  "last updated on the Workshop this many years ago or more": "последнее обновление в Мастерской столько лет назад или раньше",
- "not made for the installed game version": "создано не для установленной версии игры"
+ "not made for the installed game version": "создано не для установленной версии игры",
+ "Narrow the mod list to the mods with a replacement": "Оставить в списке модов только моды с заменой",
+ "Show in the mod list": "Показать в списке модов",
+ "Subscribe": "Подписаться",
+ "Subscribe to the replacement in Steam": "Подписаться на замену в Steam",
+ "Subscribe to {}": "Подписаться на {}",
+ "has a newer replacement on the Workshop": "есть более новая замена в Мастерской"
 }

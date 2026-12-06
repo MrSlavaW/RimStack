@@ -445,6 +445,8 @@ impl LoadOrder {
 
     fn flags(&self, app: &App, library: &Library, side: Side) -> Vec<u16> {
         let in_conflict = self.in_conflict(app);
+        let replacements = app.replacements();
+        let replacements_ignored = app.replacements_ignored();
         let behind = app.behind().reading();
         let mut copies: HashMap<String, usize> = HashMap::new();
         for key in library.installed.iter().filter_map(|m| m.key()) {
@@ -503,6 +505,14 @@ impl LoadOrder {
                     flag::RECENT,
                 ),
                 (copies.get(&key).is_some_and(|n| *n > 1), flag::DUPLICATE),
+                (
+                    installed.is_some_and(|i| {
+                        i.source == Source::Workshop
+                            && replacements.contains_key(&i.folder)
+                            && !replacements_ignored.contains(&i.folder)
+                    }),
+                    flag::REPLACED,
+                ),
                 (
                     installed.is_some_and(|i| seen.is_new(&i.path.to_string_lossy())),
                     flag::NEW,
