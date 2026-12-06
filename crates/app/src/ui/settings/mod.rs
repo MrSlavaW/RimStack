@@ -90,10 +90,9 @@ impl Settings {
             find: field(cx),
             folders: [field(cx), field(cx), field(cx)],
             launch: field(cx),
-            key: field(cx),
+            key: cx.new(|cx| TextField::new(theme.body(), cx).masked()),
             fonts: field(cx),
         };
-        fields.key.update(cx, |field, _| field.set_masked(true));
         cx.subscribe(&fields.find, |settings, field, _: &Edited, cx| {
             settings.finding = field.read(cx).text().to_string();
             cx.notify();

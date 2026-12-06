@@ -408,10 +408,10 @@ fn install_with(app: Arc<App>, options: &Options, fonts: Fonts, cx: &mut Cx) {
     keys::bind_keys(cx);
     cx.bind_keys([
         gpui::KeyBinding::new(crate::command!("f"), mods::FocusFilter, None),
-        gpui::KeyBinding::new(crate::command!("z"), mods::Undo, None),
-        gpui::KeyBinding::new(crate::command!("shift-z"), mods::Redo, None),
+        gpui::KeyBinding::new(crate::command!("z"), mods::Undo, Some("!TextField")),
+        gpui::KeyBinding::new(crate::command!("shift-z"), mods::Redo, Some("!TextField")),
         #[cfg(not(target_os = "macos"))]
-        gpui::KeyBinding::new("ctrl-y", mods::Redo, None),
+        gpui::KeyBinding::new("ctrl-y", mods::Redo, Some("!TextField")),
         gpui::KeyBinding::new(crate::command!("s"), mods::Save, None),
     ]);
     cx.bind_keys([gpui::KeyBinding::new(

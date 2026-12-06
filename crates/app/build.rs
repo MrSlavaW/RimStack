@@ -23,7 +23,8 @@ fn main() {
     commit_of_build();
     embed_resource::compile("assets/rimstack.rc", embed_resource::NONE)
         .manifest_required()
-        .expect("the icon is compiled into the Windows program");
+        .expect("the icon and manifest are compiled into the Windows program");
     println!("cargo::rerun-if-changed=assets/rimstack.rc");
     println!("cargo::rerun-if-changed=assets/rimstack.ico");
+    println!("cargo::rerun-if-changed=assets/rimstack.manifest.xml");
 }

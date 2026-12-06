@@ -149,14 +149,6 @@ pub struct Rows {
     draw: Draw,
 }
 
-impl IntoElement for Rows {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Rows {
     type RequestLayoutState = ();
     type PrepaintState = (Vec<AnyElement>, Hitbox);

@@ -297,3 +297,44 @@ fn a_game_folder_chosen_reads_the_mods_from_it() {
         assert_eq!(list.count(Side::Inactive), before - 1);
     });
 }
+
+#[test]
+fn the_filter_edits_by_word_and_undoes_its_own_text_not_the_load_order() {
+    let (_tmp, mut cx, mods) = opened();
+    let window = cx.update(|cx| cx.windows()[0]);
+    let active = cx.update(|cx| {
+        mods.update(cx, |mods, cx| {
+            let last = mods.list.read(cx).count(Side::Active) - 1;
+            mods.take(Side::Active, last, None, cx);
+            mods.list.read(cx).count(Side::Active)
+        })
+    });
+    let filter = cx.update(|cx| mods.read(cx).filter.clone());
+    cx.update_window(window, |_, window, cx| {
+        let focus = gpui::Focusable::focus_handle(filter.read(cx), cx);
+        window.focus(&focus, cx);
+    })
+    .unwrap();
+    cx.update(|cx| filter.update(cx, |field, cx| field.set_text("weapons pack", cx)));
+    cx.run_until_parked();
+    let press = |cx: &mut HeadlessAppContext, keys: &'static str| {
+        for key in keys.split(' ') {
+            cx.update_window(window, |_, window, cx| {
+                window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+        cx.update(|cx| filter.read(cx).text().to_string())
+    };
+    assert_eq!(press(&mut cx, "ctrl-backspace"), "weapons ");
+    assert_eq!(press(&mut cx, "ctrl-z"), "weapons pack");
+    let after = cx.update(|cx| mods.read(cx).list.read(cx).count(Side::Active));
+    assert_eq!(after, active, "Ctrl+Z in the filter leaves the load order");
+    assert_eq!(press(&mut cx, "ctrl-shift-z"), "weapons ");
+    assert_eq!(
+        press(&mut cx, "ctrl-z ctrl-left shift-end backspace"),
+        "weapons "
+    );
+    assert_eq!(press(&mut cx, "home ctrl-delete"), " ");
+}
