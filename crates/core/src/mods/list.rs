@@ -15,11 +15,12 @@ pub enum Category {
     Textures,
     Interface,
     Tweaks,
+    Translations,
     Last,
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::Loaders,
         Category::Game,
         Category::Libraries,
@@ -28,6 +29,7 @@ impl Category {
         Category::Textures,
         Category::Interface,
         Category::Tweaks,
+        Category::Translations,
         Category::Last,
     ];
 
@@ -52,6 +54,7 @@ impl Category {
             Category::Textures => "textures",
             Category::Interface => "interface",
             Category::Tweaks => "tweaks",
+            Category::Translations => "translations",
             Category::Last => "last",
         }
     }
@@ -72,6 +75,7 @@ impl Category {
             Category::Textures => "Textures",
             Category::Interface => "Interface",
             Category::Tweaks => "Performance & tweaks",
+            Category::Translations => "Translations",
             Category::Last => "Loads last",
         }
     }
