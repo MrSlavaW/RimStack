@@ -2,7 +2,7 @@
   <img src="site/img/icon-512.png" alt="" width="128">
 </p>
 
-<h1 align="center">RimStack</h1>
+<h1 align="center">RimStack FORK</h1>
 
 <p align="center">
   <b>The RimWorld mod manager that is up in 0.2 seconds<br>and sorts by reading what is inside your mods.</b><br>
