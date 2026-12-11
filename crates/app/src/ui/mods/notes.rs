@@ -1,5 +1,6 @@
 use super::Mods;
 use crate::ui::menu::{self, Entry};
+use crate::ui::theme::{self, Theme};
 use crate::words::put;
 use crate::workspace::load_order::{LoadOrder, Side};
 use gpui::{Context, Pixels, Point, Window};
@@ -161,22 +162,22 @@ impl Mods {
                 let _ = me.update(cx, |mods, cx| mods.file_under(id, label, cx));
             }
         };
+        let theme = cx.global::<Theme>().clone();
         let mut entries: Vec<Entry> = vec![
             Entry::item(put(&say!("Automatic")), file(""))
-                .icon(if chosen.is_empty() { "check" } else { "" })
+                .icon("zap")
+                .ring(chosen.is_empty())
                 .into(),
             Entry::Line,
         ];
         for label in labels {
-            let item = Entry::item(put(&Sentence::said(label, Vec::new())), file(label));
-            entries.push(
-                if chosen == label {
-                    item.icon("check")
-                } else {
-                    item
-                }
-                .into(),
-            );
+            let mut item = Entry::item(put(&Sentence::said(label, Vec::new())), file(label));
+            if let Some(at) = theme::CATEGORY_NAMES.iter().position(|name| *name == label) {
+                item = item
+                    .icon(theme::CATEGORY_ICONS[at])
+                    .tint(theme.category_colour(at));
+            }
+            entries.push(item.ring(chosen == label).into());
         }
         menu::open_at(at, entries, window, cx);
     }
