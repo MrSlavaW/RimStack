@@ -672,6 +672,16 @@ impl DetailsView {
         shown.extend(self.before_play(theme, details, inner, window));
         if !details.description_blocks.is_empty() {
             let link: Link = Rc::new(|url, _, cx| cx.open_url(url));
+            // Four lines first; the head's chevron opens the rest. The fold
+            // starts folded, which here means: the preview.
+            let (preview, truncated) =
+                rich::preview(&details.description_blocks, inner, window, theme, 4);
+            let (folded, fold) = self.fold("about-description", true, cx);
+            let blocks = if folded {
+                &preview
+            } else {
+                &details.description_blocks
+            };
             let text =
                 self.description
                     .holding(
@@ -682,14 +692,19 @@ impl DetailsView {
                             .children(rich::blocks(
                                 "mod-description",
                                 theme,
-                                &details.description_blocks,
+                                blocks,
                                 &link,
                                 Some(&self.description),
                             )),
                     );
+            let card = Card::new("about-description", put(&say!("Description")));
+            let card = if truncated {
+                card.peeks(!folded, fold)
+            } else {
+                card
+            };
             shown.push(
-                Card::new("about-description", put(&say!("Description")))
-                    .body(vec![text.into_any_element()])
+                card.body(vec![text.into_any_element()])
                     .render(theme, None)
                     .into_any_element(),
             );
