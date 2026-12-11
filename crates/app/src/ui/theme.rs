@@ -263,7 +263,7 @@ pub const TERMS: [(&str, &str); 13] = [
 ];
 
 /// The category names as `LoadOrder` gives them, in category order.
-pub const CATEGORY_NAMES: [&str; 9] = [
+pub const CATEGORY_NAMES: [&str; 10] = [
     "Loaders",
     "Game and DLC",
     "Libraries",
@@ -272,10 +272,11 @@ pub const CATEGORY_NAMES: [&str; 9] = [
     "Textures",
     "Interface",
     "Performance & tweaks",
+    "Translations",
     "Loads last",
 ];
 
-pub const CATEGORY_ICONS: [&str; 9] = [
+pub const CATEGORY_ICONS: [&str; 10] = [
     "plug",
     "gamepad-2",
     "library",
@@ -284,6 +285,7 @@ pub const CATEGORY_ICONS: [&str; 9] = [
     "image",
     "layout-dashboard",
     "clock",
+    "languages",
     "arrow-down-to-line",
 ];
 

@@ -301,6 +301,43 @@ fn categories_come_from_source_contents_and_dependents() {
 }
 
 #[test]
+fn a_mod_of_only_language_files_is_a_translation_but_a_font_mod_is_not() {
+    let tmp = tempfile::tempdir().unwrap();
+    let local = tmp.path().join("Mods");
+    add_mod(&local, "base", &about("Test.Base", "Base", &[]), &["Defs"]);
+    add_mod(
+        &local,
+        "translated",
+        &about("Test.Base.ru", "Base Rus", &["Test.Base"]),
+        &[
+            "1.6/Languages/Russian/Keyed",
+            "1.6/Languages/Russian/DefInjected",
+        ],
+    );
+    add_mod(
+        &local,
+        "font",
+        &about("Test.Font", "Font", &[]),
+        &["1.6/Assemblies", "Common/Languages/Russian/Keyed", "Source"],
+    );
+    let roots = [ModRoot {
+        path: local,
+        source: Source::Local,
+    }];
+    let library = build(scan(&roots), &[], "1.6");
+    let category = |name: &str| {
+        library
+            .inactive
+            .iter()
+            .find(|m| m.name == name)
+            .unwrap()
+            .category
+    };
+    assert_eq!(category("Base Rus"), Category::Translations);
+    assert_eq!(category("Font"), Category::Content);
+}
+
+#[test]
 fn a_mod_that_asks_to_load_before_the_game_is_a_loader_and_so_is_one_ahead_of_it() {
     let tmp = tempfile::tempdir().unwrap();
     let (data, local) = (tmp.path().join("Data"), tmp.path().join("Mods"));
