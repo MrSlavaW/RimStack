@@ -1,5 +1,5 @@
 use super::theme::{self, Theme};
-use super::widgets::{TextSized, with_alpha};
+use super::widgets::{TextSized, measure, with_alpha};
 use gpui::{
     AnyElement, App, ElementId, FontStyle, FontWeight, HighlightStyle, InteractiveElement,
     InteractiveText, IntoElement, ParentElement, Pixels, StrikethroughStyle, Styled, StyledText,
@@ -192,6 +192,73 @@ fn words(
         .into_any_element()
 }
 
+/// The first `lines` lines of `blocks` laid out at `width`, and whether
+/// anything was cut. Lines are counted by estimate — how many average
+/// letters fit across `width` — which is how much a preview needs to know;
+/// the block crossing the budget is cut mid-text and ends with an ellipsis.
+pub fn preview(
+    blocks: &[Block],
+    width: Pixels,
+    window: &Window,
+    theme: &Theme,
+    lines: usize,
+) -> (Vec<Block>, bool) {
+    let letter = measure(
+        window,
+        theme,
+        "abcdefghijklmnopqrstuvwxyz",
+        theme.body(),
+        FontWeight::NORMAL,
+    ) / 26.;
+    let per_line = (f32::from(width / letter).max(1.)) as usize;
+    first_lines(blocks, per_line, lines)
+}
+
+fn first_lines(blocks: &[Block], per_line: usize, lines: usize) -> (Vec<Block>, bool) {
+    let mut room = lines;
+    let mut shown = Vec::new();
+    for block in blocks {
+        if room == 0 {
+            return (shown, true);
+        }
+        let own = match block.kind {
+            Kind::Code | Kind::Rule => 1,
+            _ => block.text().chars().count().div_ceil(per_line).max(1),
+        };
+        if own <= room {
+            room -= own;
+            shown.push(block.clone());
+            continue;
+        }
+        let mut take = room * per_line;
+        let mut runs = Vec::new();
+        for run in &block.runs {
+            if take == 0 {
+                break;
+            }
+            let kept: String = run.text.chars().take(take).collect();
+            take -= kept.chars().count();
+            runs.push(Run {
+                text: kept,
+                ..run.clone()
+            });
+        }
+        match runs.last_mut() {
+            Some(last) => last.text.push('…'),
+            None => runs.push(Run {
+                text: "…".into(),
+                ..Default::default()
+            }),
+        }
+        shown.push(Block {
+            kind: block.kind,
+            runs,
+        });
+        return (shown, true);
+    }
+    (shown, false)
+}
+
 pub fn blocks(
     id: &'static str,
     theme: &Theme,
@@ -273,6 +340,72 @@ pub fn blocks(
 #[cfg(test)]
 mod tests {
     use super::Picked;
+    use super::*;
+
+    fn para(text: &str) -> Block {
+        Block {
+            kind: Kind::Paragraph,
+            runs: vec![Run {
+                text: text.into(),
+                ..Default::default()
+            }],
+        }
+    }
+
+    fn texts(blocks: &[Block]) -> Vec<String> {
+        blocks.iter().map(Block::text).collect()
+    }
+
+    #[test]
+    fn a_preview_cuts_the_block_crossing_the_budget_and_says_so() {
+        // Ten letters a line, four lines of room.
+        let blocks = vec![para("1234567890"), para(&"x".repeat(35)), para("never")];
+        let (shown, cut) = first_lines(&blocks, 10, 4);
+        assert!(cut);
+        assert_eq!(
+            texts(&shown),
+            ["1234567890", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"]
+        );
+        // It keeps the styles and links of what it keeps.
+        let styled = Block {
+            kind: Kind::Paragraph,
+            runs: vec![
+                Run {
+                    text: "bold".into(),
+                    bold: true,
+                    ..Default::default()
+                },
+                Run {
+                    text: " rest of the sentence".into(),
+                    ..Default::default()
+                },
+            ],
+        };
+        let (shown, cut) = first_lines(std::slice::from_ref(&styled), 10, 1);
+        assert!(cut);
+        assert_eq!(texts(&shown), ["bold rest …"]);
+        assert!(shown[0].runs[0].bold && !shown[0].runs[1].bold);
+    }
+
+    #[test]
+    fn a_preview_that_fits_cuts_nothing_and_code_is_one_line() {
+        let blocks = vec![
+            para("short"),
+            Block {
+                kind: Kind::Code,
+                runs: vec![Run {
+                    text: "y".repeat(500),
+                    ..Default::default()
+                }],
+            },
+        ];
+        let (shown, cut) = first_lines(&blocks, 10, 4);
+        assert!(!cut);
+        assert_eq!(shown.len(), 2);
+        let (shown, cut) = first_lines(&blocks, 10, 0);
+        assert!(cut);
+        assert!(shown.is_empty());
+    }
 
     #[test]
     fn a_selection_across_blocks_says_each_part_on_its_own_line() {

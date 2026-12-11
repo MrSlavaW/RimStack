@@ -40,6 +40,9 @@ pub struct Card {
     tone: Option<Hsla>,
     note: String,
     folded: Option<bool>,
+    /// The body is always drawn, but only its preview when this is `Some(false)`:
+    /// the head's chevron then opens the rest instead of the whole body.
+    peek: Option<bool>,
     on_fold: Option<Fold>,
     actions: Vec<AnyElement>,
     actions_width: Pixels,
@@ -67,6 +70,7 @@ impl Card {
             tone: None,
             note: String::new(),
             folded: None,
+            peek: None,
             on_fold: None,
             actions: Vec::new(),
             actions_width: Pixels::ZERO,
@@ -101,6 +105,18 @@ impl Card {
             }
             fold(event, window, cx)
         }));
+        self
+    }
+
+    /// Like [`Card::folds`], but the body stays drawn: `open` says whether
+    /// the whole of it is shown, or only the preview the caller put in.
+    pub fn peeks(
+        mut self,
+        open: bool,
+        toggle: impl Fn(&ClickEvent, &mut Window, &mut Cx) + 'static,
+    ) -> Self {
+        self.peek = Some(open);
+        self.on_fold = Some(Box::new(toggle));
         self
     }
 
@@ -151,7 +167,7 @@ impl Card {
         let tone = self.tone.unwrap_or(c.ink2);
         let folded = self.folded == Some(true);
         let has_actions = !self.actions.is_empty();
-        let fold_width = if self.folded.is_some() {
+        let fold_width = if self.folded.is_some() || self.peek.is_some() {
             theme.icon()
         } else {
             Pixels::ZERO
@@ -231,31 +247,44 @@ impl Card {
                     .gap(theme::GAP)
                     .child(title)
                     .child(note)
-                    .when(beside.is_some() || self.folded.is_some(), |d| {
-                        let fold = match self.folded {
-                            Some(folded) => icon(
-                                if folded {
-                                    "chevron-right"
-                                } else {
-                                    "chevron-down"
-                                },
-                                theme.icon(),
-                                c.ink3,
+                    .when(
+                        beside.is_some() || self.folded.is_some() || self.peek.is_some(),
+                        |d| {
+                            let fold = match (self.folded, self.peek) {
+                                (Some(folded), _) => icon(
+                                    if folded {
+                                        "chevron-right"
+                                    } else {
+                                        "chevron-down"
+                                    },
+                                    theme.icon(),
+                                    c.ink3,
+                                )
+                                .into_any_element(),
+                                (None, Some(open)) => icon(
+                                    if open {
+                                        "chevron-down"
+                                    } else {
+                                        "chevron-right"
+                                    },
+                                    theme.icon(),
+                                    c.ink3,
+                                )
+                                .into_any_element(),
+                                (None, None) => div().into_any_element(),
+                            };
+                            d.child(
+                                div()
+                                    .text_decoration_none()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .gap(theme::GAP_SMALL)
+                                    .children(beside)
+                                    .child(fold),
                             )
-                            .into_any_element(),
-                            None => div().into_any_element(),
-                        };
-                        d.child(
-                            div()
-                                .text_decoration_none()
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .gap(theme::GAP_SMALL)
-                                .children(beside)
-                                .child(fold),
-                        )
-                    }),
+                        },
+                    ),
             )
             .children(under.map(|under| under.text_decoration_none()))
             .role(match self.on_fold.is_some() {
