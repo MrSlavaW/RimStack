@@ -68,10 +68,8 @@ fn no_view_sizes_a_thing_in_fixed_pixels() {
     let mut found = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
-        let shown = text
-            .split("#[cfg(test)]\nmod tests {")
-            .next()
-            .unwrap_or_default();
+        // Not "\nmod tests {" after it: a Windows checkout writes CRLF.
+        let shown = text.split("#[cfg(test)]").next().unwrap_or_default();
         for (n, line) in shown.lines().enumerate() {
             if pixels(line).iter().any(|digits| digits.len() >= 2) {
                 found.push(format!(
@@ -104,10 +102,8 @@ fn no_view_draws_a_file_that_is_never_let_go() {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap();
-        let shown = text
-            .split("#[cfg(test)]\nmod tests {")
-            .next()
-            .unwrap_or_default();
+        // Not "\nmod tests {" after it: a Windows checkout writes CRLF.
+        let shown = text.split("#[cfg(test)]").next().unwrap_or_default();
         for (n, line) in shown.lines().enumerate() {
             let bare = line.match_indices("img(").any(|(at, _)| {
                 let before = line[..at].chars().next_back().unwrap_or(' ');

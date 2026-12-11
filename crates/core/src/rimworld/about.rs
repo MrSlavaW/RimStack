@@ -332,7 +332,17 @@ Second line.</description>
         assert_eq!(locate(dir.path()), None);
         std::fs::create_dir(dir.path().join("about")).unwrap();
         std::fs::write(dir.path().join("about/ABOUT.XML"), "").unwrap();
-        assert_eq!(locate(dir.path()), Some(dir.path().join("about/ABOUT.XML")));
+        // Whatever the letter case, the file found is the one written, in its folder.
+        // (On a case-insensitive file system `locate` may answer with the
+        // canonical-cased name it tried first.)
+        let found = locate(dir.path()).expect("the About.xml written is found");
+        assert!(found.is_file());
+        let name = |path: &Path| path.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name(&found).eq_ignore_ascii_case("about.xml"), "{found:?}");
+        assert!(
+            name(found.parent().unwrap()).eq_ignore_ascii_case("about"),
+            "{found:?}"
+        );
     }
 
     #[test]
