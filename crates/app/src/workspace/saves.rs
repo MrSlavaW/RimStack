@@ -238,7 +238,10 @@ mod tests {
         assert!(none["saves"].as_array().unwrap().is_empty());
         let some = crate::words::as_shown(&shown(&report, "", " COLO"));
         assert_eq!(some["saves"].as_array().unwrap().len(), 1);
-        assert_eq!(save["dir"], saves.to_string_lossy().as_ref());
+        assert_eq!(
+            save["dir"].as_str().unwrap().replace('\\', "/"),
+            saves.to_string_lossy().replace('\\', "/")
+        );
         assert_eq!(all["heading"], "1");
         let elsewhere = crate::words::as_shown(&shown(&report, "Other", ""));
         assert_eq!(elsewhere["saves"].as_array().unwrap().len(), 0);

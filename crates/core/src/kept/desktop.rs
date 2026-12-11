@@ -64,6 +64,9 @@ pub fn install(data_home: &Path, exe: &Path, entry: &str, icon: &[u8]) -> std::i
 mod tests {
     use super::*;
 
+    // A .desktop entry is a Linux thing, and `install` marks the theme folder
+    // by opening it, which Windows will not do for a folder.
+    #[cfg(unix)]
     #[test]
     fn the_entry_points_at_the_program_and_is_written_once() {
         let home = tempfile::tempdir().unwrap();
@@ -108,6 +111,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_icon_newer_than_its_theme_s_folder_marks_the_folder_changed() {
         let home = tempfile::tempdir().unwrap();
