@@ -108,6 +108,8 @@ pub fn install(data_home: &Path, exe: &Path, entry: &str, icon: &[u8]) -> std::i
 mod tests {
     use super::*;
 
+    // `install` marks the theme's folder changed by opening it, which Windows refuses for a folder.
+    #[cfg(unix)]
     #[test]
     fn the_entry_points_at_the_program_and_is_written_once() {
         let home = tempfile::tempdir().unwrap();
@@ -152,9 +154,11 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     const ENTRY: &str = "[Desktop Entry]\nName=RimStack\nExec=rimstack\n";
 
     /// What the entry holds after `exe` is started with `listed` there.
+    #[cfg(unix)]
     fn entry_after(listed: &str, exe: &Path) -> String {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("applications/rimstack.desktop");
@@ -164,6 +168,7 @@ mod tests {
         std::fs::read_to_string(&path).unwrap()
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_entry_that_starts_the_program_is_the_user_s() {
         for (exec, exe) in [
@@ -193,6 +198,7 @@ mod tests {
         assert_eq!(entry_after(&listed, &exe), listed);
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_entry_for_another_path_is_written_again_with_its_environment() {
         let exe = Path::new("/home/a/RimStack");
@@ -216,6 +222,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_icon_newer_than_its_theme_s_folder_marks_the_folder_changed() {
         let home = tempfile::tempdir().unwrap();

@@ -539,7 +539,7 @@ mod tests {
             "only the library it ships orders another mod"
         );
         assert_eq!(
-            found[0].why.to_string(),
+            found[0].why.to_string().replace('\\', "/"),
             "Assemblies/Other.dll uses its code"
         );
     }

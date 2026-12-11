@@ -251,6 +251,19 @@ mod tests {
     }
 
     fn later(dir: &std::path::Path) {
+        // Windows opens a folder only with FILE_FLAG_BACKUP_SEMANTICS, and
+        // sets its times only with write access.
+        #[cfg(windows)]
+        let file = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(0x0200_0000)
+                .open(dir)
+                .unwrap()
+        };
+        #[cfg(not(windows))]
         let file = std::fs::File::open(dir).unwrap();
         let at = SystemTime::now() + Duration::from_secs(900);
         file.set_modified(at).unwrap();
