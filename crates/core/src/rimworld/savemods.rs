@@ -322,7 +322,7 @@ mod tests {
         );
         let kept = backups(config, "Run#§#Base").unwrap();
         assert_eq!(kept.saved, ["2026-12-12 01:31", "2026-12-09 01:42"]);
-        assert_eq!(kept.folder, config.join(backups_of).to_string_lossy());
+        assert_eq!(Path::new(&kept.folder), config.join(backups_of));
         assert_eq!(backups(config, "Other"), None);
     }
 
