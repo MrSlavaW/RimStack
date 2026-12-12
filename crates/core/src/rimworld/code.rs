@@ -14,6 +14,20 @@ const HOOKS: [&str; 4] = [
     "Verse.Def",
 ];
 
+/// What the game's types that draw its world, not its interface, are named after.
+const PICTURING: [&str; 10] = [
+    "PawnRender",
+    "Pawn_DrawTracker",
+    "PawnTweener",
+    "Graphic",
+    "Fleck",
+    "Mote",
+    "Effecter",
+    "SectionLayer",
+    "MapDrawer",
+    "JitterHandler",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Aim {
     pub target: String,
@@ -24,6 +38,15 @@ pub struct Aim {
     pub when: Option<When>,
 }
 
+impl Aim {
+    /// A change to how the world looks: a pawn's pose, a thing's picture, an effect.
+    fn is_picture(&self) -> bool {
+        let of_type = self.target.rsplit('.').next().unwrap_or_default();
+        let method = self.method.strip_prefix("get_").unwrap_or(&self.method);
+        PICTURING.iter().any(|named| of_type.starts_with(named)) || method.starts_with("Draw")
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Facts {
     pub types: usize,
@@ -32,6 +55,8 @@ pub struct Facts {
     pub adding: usize,
     pub patches: usize,
     pub on_playing: usize,
+    /// Those of `on_playing` that change how the world looks.
+    pub on_picture: usize,
     pub on_interface: usize,
     pub on_loading: usize,
     pub replacing: usize,
@@ -46,8 +71,12 @@ impl Facts {
     }
 
     /// Performance mods count here too: a faster method and a changed one are the same patch.
+    /// Animations and effects do not: most of what they patch draws the world.
     pub fn is_tweak(&self) -> bool {
-        self.patches >= 3 && self.on_playing * 2 >= self.patches && self.adding == 0
+        self.patches >= 3
+            && self.on_playing * 2 >= self.patches
+            && self.adding == 0
+            && self.on_picture * 2 <= self.on_playing
     }
 
     fn add_types(&mut self, types: &[Type], game: &Game) {
@@ -81,7 +110,10 @@ impl Facts {
     fn add_aim(&mut self, aim: &Aim) {
         self.patches += 1;
         match aim.when {
-            Some(When::Playing) => self.on_playing += 1,
+            Some(When::Playing) => {
+                self.on_playing += 1;
+                self.on_picture += usize::from(aim.is_picture());
+            }
             Some(When::Interface) => self.on_interface += 1,
             Some(When::Loading) => self.on_loading += 1,
             None => {}
@@ -359,5 +391,36 @@ mod tests {
         assert!(!facts(298, 3, 216, 36, 2).is_interface());
         assert!(!facts(9, 0, 0, 4, 4).is_interface());
         assert!(!Facts::default().is_interface());
+    }
+
+    #[test]
+    fn a_mod_patching_mostly_what_draws_the_world_is_no_tweak() {
+        let runs = [
+            ("Verse.PawnRenderer", "BodyAngle", When::Playing),
+            ("Verse.PawnRenderUtility", "DrawEquipment", When::Playing),
+            ("Verse.Pawn_DrawTracker", "get_DrawPos", When::Playing),
+            ("Verse.Thing", "Tick", When::Playing),
+            ("Verse.Thing", "Destroy", When::Playing),
+        ];
+        let types = [
+            a_type("Verse.PawnRenderer", None, &[("BodyAngle", false)]),
+            a_type("Verse.PawnRenderUtility", None, &[("DrawEquipment", false)]),
+            a_type("Verse.Pawn_DrawTracker", None, &[("get_DrawPos", false)]),
+            a_type("Verse.Thing", None, &[("Tick", false), ("Destroy", false)]),
+        ];
+        let game = Game::of(&types, &runs);
+        let facts = |aimed: &[usize]| {
+            let patches: Vec<Patch> = aimed
+                .iter()
+                .map(|at| patch(runs[*at].0, runs[*at].1, POSTFIX))
+                .collect();
+            let mut code = Code::default();
+            code.add(&[], &patches, &[], &[], &game);
+            code.finish().facts
+        };
+        let animation = facts(&[0, 1, 2, 3]);
+        assert_eq!((animation.on_playing, animation.on_picture), (4, 3));
+        assert!(!animation.is_tweak());
+        assert!(facts(&[0, 1, 3, 4]).is_tweak(), "as much of it is play");
     }
 }
