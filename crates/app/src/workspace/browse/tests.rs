@@ -101,6 +101,48 @@ fn a_mod_brings_what_it_needs_marked_and_an_installed_one_is_refused() {
 }
 
 #[test]
+fn an_installed_item_offers_what_its_copies_allow() {
+    let (tmp, app) = made_up();
+    let (steam, local) = (tmp.path().join("workshop"), tmp.path().join("game/Mods"));
+    about(&steam.join(HARMONY), "fixture.harmony", &[]);
+    about(&local.join("harmony-copy"), "Fixture.Harmony", &[]);
+    about(&local.join(STORAGE), "fixture.storage", &[]);
+    app.rescan();
+    let id_of = |folder: &str| {
+        let loaded = app.library();
+        let (library, _) = loaded.as_ref().as_ref().unwrap();
+        let found = library.loadable().find(|(_, m)| m.folder == folder);
+        found.unwrap().0
+    };
+    let (harmony, copy, storage) = (id_of(HARMONY), id_of("harmony-copy"), id_of(STORAGE));
+    let found = app.browse_search(&asked("fixture", Kind::Mod, false), 0, 50);
+    let rows = found.unwrap().rows;
+    let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap();
+
+    let subscribed = row(HARMONY);
+    assert_eq!(subscribed.offer(&[]), Some(Offer::Activate(harmony)));
+    assert_eq!(subscribed.offer(&[copy]), Some(Offer::Deactivate(copy)));
+    let removal = subscribed.removal(&[copy]).unwrap();
+    assert!(removal.subscribed && removal.mod_id == harmony);
+    assert!(!removal.in_use, "the copy is the one active");
+    assert!(subscribed.removal(&[harmony]).unwrap().in_use);
+
+    let by_steamcmd = row(STORAGE);
+    assert_eq!(by_steamcmd.offer(&[]), Some(Offer::Activate(storage)));
+    let removal = by_steamcmd.removal(&[storage]).unwrap();
+    assert!(!removal.subscribed && removal.in_use);
+    assert_eq!(row(EXTRAS).removal(&[]), None);
+
+    let named_by_steam_alone = Row {
+        installed: true,
+        held: None,
+        ..subscribed.clone()
+    };
+    assert_eq!(named_by_steam_alone.offer(&[]), None);
+    assert_eq!(named_by_steam_alone.removal(&[]), None);
+}
+
+#[test]
 fn browse_and_downloads_agree_on_what_is_installed() {
     let (tmp, app) = made_up();
     about(
@@ -125,13 +167,13 @@ fn browse_and_downloads_agree_on_what_is_installed() {
         .unwrap();
     let taken = |id: &str| found.rows.iter().find(|r| r.id == id).unwrap().clone();
     assert!(taken(HARMONY).installed && taken(STORAGE).installed);
-    assert!(!taken(HARMONY).can_add && taken(HARMONY).badge.is_some());
-    assert!(taken(EXTRAS).can_add && taken(EXTRAS).badge.is_none());
+    assert!(taken(HARMONY).offer(&[]) != Some(Offer::Add) && taken(HARMONY).badge.is_some());
+    assert!(taken(EXTRAS).offer(&[]) == Some(Offer::Add) && taken(EXTRAS).badge.is_none());
     app.add_to_list(EXTRAS, false);
     let listed = app
         .browse_search(&asked("extras", Kind::Mod, false), 0, 50)
         .unwrap();
-    assert!(listed.rows[0].on_list && !listed.rows[0].can_add);
+    assert!(listed.rows[0].on_list && listed.rows[0].offer(&[]) == Some(Offer::TakeOff));
 }
 
 #[test]

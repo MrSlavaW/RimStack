@@ -100,6 +100,14 @@ impl Mods {
         self.done_said(said, cx);
     }
 
+    pub fn set_active(&mut self, id: ModId, active: bool, cx: &mut Context<Self>) {
+        let from = Side::of(!active);
+        let at = self.list.read(cx).order.list(from).position_of(id);
+        if let Some(at) = at {
+            self.take(from, at, None, cx);
+        }
+    }
+
     pub fn activate_workshop(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         let app = super::super::app(cx);
         let (here, absent) = self.list.read(cx).order.to_activate(&app, &ids);

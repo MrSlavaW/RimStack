@@ -1,10 +1,10 @@
-use super::{SCREENSHOTS, Workshop};
+use super::{SCREENSHOTS, Workshop, acts};
 use crate::ui::button::{Btn, Chip};
 use crate::ui::rich::{self, Link};
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{TextSized, label, watched};
 use crate::words::put;
-use crate::workspace::browse::{Related, Row, Shown};
+use crate::workspace::browse::{Offer, Related, Row, Shown};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels,
     StatefulInteractiveElement, Styled, StyledImage, Window, div, prelude::FluentBuilder,
@@ -226,23 +226,20 @@ impl Workshop {
                 .into_any_element(),
         );
         let needs = !shown.requires.is_empty();
-        let (added, with, page, notes) = (id.clone(), id.clone(), id.clone(), id.clone());
+        let (with, page, notes) = (id.clone(), id.clone(), id.clone());
+        let active = crate::ui::order::read(cx).active;
+        let me = cx.entity().downgrade();
+        let (offer, removal) = (row.offer(&active), row.removal(&active));
+        let adds = offer == Some(Offer::Add);
         parts.push(
             div()
                 .flex()
                 .flex_wrap()
                 .gap(theme::GAP)
-                .when(row.can_add, |d| {
-                    d.child(
-                        Btn::new("details-add", put(&say!("Add")))
-                            .icon("plus")
-                            .primary_if(!needs)
-                            .on_click(
-                                cx.listener(move |w, _, _, cx| w.add(added.clone(), false, cx)),
-                            ),
-                    )
-                })
-                .when(row.can_add && needs, |d| {
+                .children(offer.map(|offer| {
+                    acts::button("details-act", &id, offer, &me).primary_if(adds && !needs)
+                }))
+                .when(adds && needs, |d| {
                     d.child(
                         Btn::new("details-add-all", put(&say!("Add with what it requires")))
                             .icon("plus")
@@ -274,6 +271,7 @@ impl Workshop {
                         .tip(put(&say!("The item's change notes on its Workshop page.")))
                         .on_click(move |_, _, cx| cx.open_url(&crate::ui::change_notes(&notes))),
                 )
+                .children(removal.map(acts::removal_button))
                 .into_any_element(),
         );
         let related = |key: &'static str, text: String, tip: Option<String>, which: Related| {
@@ -412,22 +410,16 @@ impl Workshop {
         }
         if !shown.requires.is_empty() {
             let rows = shown.requires.iter().enumerate().map(|(at, need)| {
-                let id = need.id.clone();
                 div()
                     .flex()
                     .items_center()
                     .gap(theme::GAP)
                     .child(fill_text(theme, theme.body(), c.ink, need.title.clone()))
                     .children(Self::badges(theme, need))
-                    .when(need.can_add, |d| {
-                        d.child(
-                            Btn::new(("need-add", at), put(&say!("Add")))
-                                .icon("plus")
-                                .on_click(
-                                    cx.listener(move |w, _, _, cx| w.add(id.clone(), false, cx)),
-                                ),
-                        )
-                    })
+                    .children(
+                        need.offer(&active)
+                            .map(|offer| acts::button(("need-act", at), &need.id, offer, &me)),
+                    )
                     .into_any_element()
             });
             parts.push(

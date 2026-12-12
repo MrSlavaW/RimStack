@@ -199,6 +199,24 @@ impl Shell {
                     .mods
                     .update(cx, |mods, cx| mods.activate_workshop(ids, cx));
             }
+            Go::SetActive(id, active) => {
+                let (id, active) = (*id, *active);
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.set_active(id, active, cx));
+            }
+            Go::AskUnsubscribe(id) => {
+                let id = *id;
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.ask_unsubscribe(id, window, cx));
+            }
+            Go::AskBin(id) => {
+                let id = *id;
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.ask_bin_of(id, window, cx));
+            }
             Go::Distrust(id) => {
                 let id = *id;
                 self.sections

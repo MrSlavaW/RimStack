@@ -1,3 +1,5 @@
+mod acts;
+mod card;
 mod details;
 mod screen;
 mod side;

@@ -15,6 +15,7 @@ pub enum Go {
     TakeList(Vec<String>),
     /// Workshop ids: the installed ones are activated now, the others once they are installed.
     Activate(Vec<String>),
+    SetActive(ModId, bool),
     StartHints,
     Distrust(ModId),
     SearchedInMods,
@@ -25,6 +26,8 @@ pub enum Go {
     Subscribe(String),
     Redownload(ModId),
     Unsubscribe(ModId),
+    AskUnsubscribe(ModId),
+    AskBin(ModId),
     UpdateFromGit(ModId),
     /// Its checkout kept at a commit, the one it is at where none is named.
     Freeze(ModId, Option<String>),

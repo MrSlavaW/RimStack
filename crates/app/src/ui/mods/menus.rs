@@ -395,7 +395,6 @@ impl Mods {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let me = cx.entity().downgrade();
         prompt::ask(
             Question {
                 title: put(&say!("Move to the bin: {}", name.to_string())),
@@ -408,15 +407,14 @@ impl Mods {
                 label: put(&say!("Move to the bin")),
                 danger: true,
                 run: Box::new(move |_, cx| {
-                    let _ = me.update(cx, |mods, cx| {
-                        let app = crate::ui::app(cx);
-                        let binned = app.bin_mod(id);
-                        mods.status.upkeep_problem = crate::words::why_not(&binned);
-                        if binned.is_ok() {
-                            app.rescan_soon();
+                    let app = crate::ui::app(cx);
+                    match app.bin_mod(id) {
+                        Ok(()) => app.rescan_soon(),
+                        Err(problem) => {
+                            let said = crate::words::said_of(&problem);
+                            crate::ui::notices::say(said, crate::ui::notices::Tone::Err, cx)
                         }
-                        cx.notify();
-                    });
+                    }
                 }),
             },
             window,
@@ -424,12 +422,13 @@ impl Mods {
         );
     }
 
-    pub(super) fn ask_unsubscribe(
-        &mut self,
-        id: ModId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn ask_bin_of(&mut self, id: ModId, window: &mut Window, cx: &mut Context<Self>) {
+        let app = crate::ui::app(cx);
+        let about = self.list.update(cx, |list, _| list.order.details(&app, id));
+        self.ask_bin(&about.name, &about.path, id, window, cx);
+    }
+
+    pub fn ask_unsubscribe(&mut self, id: ModId, window: &mut Window, cx: &mut Context<Self>) {
         let app = crate::ui::app(cx);
         let about = self.list.update(cx, |list, _| list.order.details(&app, id));
         prompt::ask(

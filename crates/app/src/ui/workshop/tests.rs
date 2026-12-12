@@ -5,8 +5,8 @@ use crate::ui::shell::Shell;
 use crate::ui::theme::Theme;
 use crate::ui::widgets::watch::{self, Seen};
 use crate::ui::{Options, install};
-use crate::workspace::browse::Related;
-use gpui::{AppContext, Entity, HeadlessAppContext, Pixels, Size, WindowHandle, size};
+use crate::workspace::browse::{Offer, Related};
+use gpui::{AppContext, Entity, HeadlessAppContext, Pixels, Point, Size, WindowHandle, size};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -19,8 +19,38 @@ type Opened = (
     Entity<Workshop>,
 );
 
+const ACTIVE: &str = rimstack_core::sources::browse::HARMONY;
+const BY_STEAMCMD: &str = "3100000001";
+const INACTIVE: &str = "3100000004";
+
+/// Beside those on the download list and those neither listed nor installed, an item of each
+/// standing: active, inactive, and one Steam knows nothing of.
+fn install_some(tmp: &std::path::Path, app: &crate::App) {
+    let steam = tmp.join("fx/steam/workshop/content/294100");
+    let folders = [
+        (steam.join(ACTIVE), "fixture.active"),
+        (steam.join(INACTIVE), "fixture.inactive"),
+        (tmp.join("fx/game/Mods").join(BY_STEAMCMD), "fixture.copy"),
+    ];
+    for (folder, id) in folders {
+        std::fs::create_dir_all(folder.join("About")).unwrap();
+        let about = format!(
+            "<ModMetaData><packageId>{id}</packageId><name>{id}</name><supportedVersions><li>1.6</li></supportedVersions></ModMetaData>"
+        );
+        std::fs::write(folder.join("About/About.xml"), about).unwrap();
+    }
+    let list = tmp.join("fx/config/Config/ModsConfig.xml");
+    let written = std::fs::read_to_string(&list).unwrap();
+    let last = "    <li>fixture.mod040</li>";
+    let with = written.replace(last, &format!("    <li>fixture.active</li>\n{last}"));
+    assert_ne!(with, written);
+    std::fs::write(&list, with).unwrap();
+    crate::jobs::waiting_here(|| app.rescan());
+}
+
 fn opened(text_scale: f32, window: Shape<'_>, browse: Option<&str>) -> Opened {
     let (tmp, app) = made_up();
+    install_some(tmp.path(), &app);
     let app = app.browsing_fixture(true);
     let text = crate::ui::made_up::text_system();
     let mut cx = HeadlessAppContext::with_asset_source(text, Arc::new(crate::ui::assets::Assets));
@@ -129,9 +159,63 @@ fn a_related_list_replaces_the_results_until_back() {
     });
 }
 
+/// Where `text` is drawn once `act` is done, by nothing but what `act` changed.
+fn drawn_after(
+    cx: &mut HeadlessAppContext,
+    shell: WindowHandle<Shell>,
+    text: &str,
+    act: impl FnOnce(&mut HeadlessAppContext),
+) -> Point<Pixels> {
+    watch::start();
+    act(cx);
+    cx.run_until_parked();
+    cx.update_window(shell.into(), |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    let seen = watch::take();
+    let last = seen.iter().rfind(|s| s.text == text);
+    last.unwrap_or_else(|| panic!("{text} is not drawn"))
+        .bounds
+        .center()
+}
+
+fn press(cx: &mut HeadlessAppContext, shell: WindowHandle<Shell>, at: Point<Pixels>) {
+    use gpui::{MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput};
+    cx.update_window(shell.into(), |_, window, cx| {
+        let down = MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            click_count: 1,
+            ..Default::default()
+        };
+        window.dispatch_event(PlatformInput::MouseDown(down), cx);
+        let up = MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            click_count: 1,
+            ..Default::default()
+        };
+        window.dispatch_event(PlatformInput::MouseUp(up), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
 fn drawn_with(browse: Option<&'static str>) -> impl Fn(f32, Shape<'_>) -> Vec<Seen> {
+    drawn_on(browse, None)
+}
+
+fn drawn_on(
+    browse: Option<&'static str>,
+    item: Option<&'static str>,
+) -> impl Fn(f32, Shape<'_>) -> Vec<Seen> {
     move |text_scale, window| {
         let (_tmp, mut cx, shell, workshop) = opened(text_scale, window, browse);
+        if let Some(item) = item {
+            cx.update(|cx| workshop.update(cx, |w, cx| w.select(item.to_string(), cx)));
+            wait(&mut cx, &workshop, "the item", |w| {
+                w.opened.shown.as_ref().is_some_and(|s| s.row.id == item)
+            });
+        }
         watch::start();
         cx.update(|cx| workshop.update(cx, |_, cx| cx.notify()));
         cx.update_window(shell.into(), |_, window, cx| {
@@ -140,6 +224,84 @@ fn drawn_with(browse: Option<&'static str>) -> impl Fn(f32, Shape<'_>) -> Vec<Se
         })
         .unwrap();
         watch::take()
+    }
+}
+
+#[test]
+fn a_card_activates_its_mod_and_follows_the_load_order() {
+    let (_tmp, mut cx, shell, workshop) = opened(1.0, &first_window, None);
+    let mods = cx
+        .update(|cx| shell.read(cx).map(|shell| shell.sections.mods.clone()))
+        .unwrap();
+    let started = Instant::now();
+    while cx.update(|cx| crate::ui::order::read(cx).active.is_empty()) {
+        assert!(started.elapsed() < Duration::from_secs(20), "no load order");
+        crate::ui::made_up::step(&cx);
+    }
+    let offer = |cx: &mut HeadlessAppContext, id: &str| {
+        cx.update(|cx| {
+            let active = crate::ui::order::read(cx).active;
+            let rows = &workshop.read(cx).rows;
+            rows.iter().find(|r| r.id == id).unwrap().offer(&active)
+        })
+    };
+    assert!(matches!(offer(&mut cx, ACTIVE), Some(Offer::Deactivate(_))));
+    assert!(matches!(offer(&mut cx, INACTIVE), Some(Offer::Activate(_))));
+
+    let activate = drawn_after(&mut cx, shell, "Activate", |cx| {
+        cx.update(|cx| workshop.update(cx, |w, cx| w.search(format!("w:{INACTIVE}"), cx)));
+        wait(cx, &workshop, "the one item", |w| {
+            !w.searching && w.rows.len() == 1
+        });
+    });
+    let deactivate = drawn_after(&mut cx, shell, "Deactivate", |cx| {
+        press(cx, shell, activate)
+    });
+    assert!(matches!(
+        offer(&mut cx, INACTIVE),
+        Some(Offer::Deactivate(_))
+    ));
+    drawn_after(&mut cx, shell, "Activate", |cx| {
+        press(cx, shell, deactivate)
+    });
+    assert!(matches!(offer(&mut cx, INACTIVE), Some(Offer::Activate(_))));
+    drawn_after(&mut cx, shell, "Deactivate", |cx| {
+        cx.update(|cx| mods.update(cx, |mods, cx| mods.undo(cx)))
+    });
+    assert!(
+        cx.update(|cx| workshop.read(cx).selected.is_empty()),
+        "a press on the button does not open the item"
+    );
+}
+
+#[test]
+fn removing_an_item_is_asked_first_as_where_it_came_from_allows() {
+    use crate::ui::navigate::{Go, go};
+    let (_tmp, mut cx, _shell, workshop) = opened(1.0, &first_window, None);
+    let removal = |cx: &mut HeadlessAppContext, id: &str| {
+        cx.update(|cx| {
+            let rows = &workshop.read(cx).rows;
+            rows.iter()
+                .find(|r| r.id == id)
+                .unwrap()
+                .removal(&[])
+                .unwrap()
+        })
+    };
+    let (subscribed, copy) = (removal(&mut cx, INACTIVE), removal(&mut cx, BY_STEAMCMD));
+    assert!(subscribed.subscribed && !copy.subscribed);
+    for (ask, title) in [
+        (
+            Go::AskUnsubscribe(subscribed.mod_id),
+            "Unsubscribe from fixture.inactive",
+        ),
+        (Go::AskBin(copy.mod_id), "Move to the bin: fixture.copy"),
+    ] {
+        cx.update(|cx| go(ask, cx));
+        cx.run_until_parked();
+        let shown = cx.update(|cx| crate::ui::prompt::shown(cx));
+        let (said, _, danger) = shown.expect(title);
+        assert!(said == title && danger, "{said}");
     }
 }
 
@@ -164,6 +326,18 @@ fn the_workshop_fits_at_every_text_size() {
         &smallest,
         drawn_with(Some("details")),
     );
+    for window in [&first_window as Shape<'_>, &smallest] {
+        check_scene(
+            "Workshop, an installed item",
+            10,
+            window,
+            |scale, window| {
+                let seen = drawn_on(None, Some(INACTIVE))(scale, window);
+                assert!(seen.iter().any(|s| s.text == "Unsubscribe…"));
+                seen
+            },
+        );
+    }
     check_scene(
         "Workshop, with the filters, smallest window",
         5,
