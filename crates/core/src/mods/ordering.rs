@@ -119,7 +119,7 @@ pub fn sorted_by_category(
 }
 
 /// A mod others need that itself loads after content is content too: kept among the libraries it
-/// would take there all it loads after.
+/// would take there all it loads after. One that others ask to load before stays a library.
 fn leave_late_ones_out_of_libraries(
     library: &Library,
     mods: &mut [Mod],
@@ -130,6 +130,7 @@ fn leave_late_ones_out_of_libraries(
     let mut waiting: Vec<(usize, usize)> = kept
         .iter()
         .filter(|r| !matches!(r.kind, Kind::Hint | Kind::CommunityBottom))
+        .filter(|r| !r.asked_by_first())
         .map(|r| (r.first, r.then))
         .collect();
     loop {
@@ -341,6 +342,7 @@ mod tests {
         about("base", "");
         about("late", &after("a"));
         about("later", &after("late"));
+        about("early", "<loadBefore><li>t.base</li></loadBefore>");
         for (id, needed) in [
             ("n1", "base"),
             ("n2", "base"),
@@ -355,7 +357,7 @@ mod tests {
             path: root.clone(),
             source: Source::Local,
         }];
-        let active: Vec<String> = ["t.a", "t.b", "t.base", "t.late", "t.later"]
+        let active: Vec<String> = ["t.a", "t.b", "t.base", "t.late", "t.later", "t.early"]
             .iter()
             .map(|s| s.to_string())
             .collect();
@@ -370,6 +372,12 @@ mod tests {
         let (mods, sorted) = sorted_by_category(&library, library.active.clone(), sources);
         let category = |id: &str| mods.iter().find(|m| m.name == id).unwrap().category;
         assert_eq!(category("base"), Category::Libraries);
+        let early = mods.iter().find(|m| m.name == "early").unwrap();
+        assert_eq!(
+            (early.category, early.held_by.as_str()),
+            (Category::Libraries, "base"),
+            "asking to load before a library does not make it content"
+        );
         for id in ["a", "b", "late", "later"] {
             assert_eq!(category(id), Category::Content, "{id}");
         }
