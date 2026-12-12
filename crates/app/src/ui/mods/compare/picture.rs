@@ -110,11 +110,12 @@ impl CompareView {
                         .h(shown.height)
                 };
                 let held = self.pictures.borrow_mut().entry(id).or_default().clone();
-                let pictures = held.of(&file, cx);
+                let drawn = self.drawn_from(&file);
+                let pictures = held.of(&drawn, cx);
                 d.child(place(div()).child(checker.size_full())).child(
                     place(div()).child(
                         pictures
-                            .img(PathBuf::from(&file))
+                            .img(PathBuf::from(&drawn))
                             .size_full()
                             .object_fit(ObjectFit::Fill),
                     ),

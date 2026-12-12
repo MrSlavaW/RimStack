@@ -357,3 +357,37 @@ fn the_folders_of_a_comparison_close_and_the_keys_pass_over_them() {
     let (listed, _) = told(&mut cx, |view, cx| view.fold_all(cx));
     assert_eq!(listed.len(), 5);
 }
+
+#[test]
+fn a_faint_texture_can_be_raised_once_unpacked_and_after_the_textures_are_read_again() {
+    let (_tmp, mut cx, mods) = opened_with(textures_of_the_game);
+    cx.update(|cx| mods.update(cx, compare_first_with_game));
+    let view = cx.update(|cx| mods.read(cx).comparing.clone()).unwrap();
+    let raised = |cx: &mut HeadlessAppContext| {
+        for _ in 0..300 {
+            let window = cx.update(|cx| cx.windows()[0]);
+            cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            if let Some(file) = cx.update(|cx| view.read(cx).raised_earlier()) {
+                return file;
+            }
+            crate::ui::made_up::step(cx);
+        }
+        panic!("the game's faint texture was never raised");
+    };
+    for _ in 0..20 {
+        crate::ui::made_up::step(&cx);
+    }
+    cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.look_at(0, 0, cx);
+            assert_eq!(view.chosen_name(), "things/shared");
+            view.boost(cx);
+        })
+    });
+    let file = raised(&mut cx);
+    let pixel = image::open(&file).unwrap().to_rgba8().get_pixel(0, 0).0;
+    assert_eq!(pixel, [1, 1, 1, 255]);
+    cx.update(|cx| view.update(cx, |view, cx| view.reload(cx)));
+    assert_eq!(raised(&mut cx), file);
+}

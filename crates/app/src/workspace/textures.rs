@@ -14,11 +14,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 mod compared;
+mod faint;
 mod folders;
 pub(crate) mod game;
 mod spare;
 pub use compared::{Comparison, Shared, Side};
 use compared::{Held, Pair};
+pub use faint::Opacity;
 pub use folders::{Row, every_folder, is_in, rows};
 pub use spare::SpareFound;
 

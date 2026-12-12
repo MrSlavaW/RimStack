@@ -1,3 +1,4 @@
+mod faint;
 mod folders;
 mod list;
 mod picture;
@@ -14,7 +15,7 @@ use crate::ui::text_field::{Edited, TextField};
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{TextSized, icon, label, with_alpha};
 use crate::words::{count, put};
-use crate::workspace::textures::{Comparison, Difference, Row, Shared};
+use crate::workspace::textures::{Comparison, Difference, Opacity, Row, Shared};
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Pixels, Point, Render, SharedString, Size,
@@ -97,6 +98,12 @@ pub struct CompareView {
     unpacked: HashSet<String>,
     unpacks: Option<String>,
     unpacking: crate::jobs::Lane,
+    /// Of each file shown; `None` where it is no picture.
+    opacity: HashMap<String, Option<Opacity>>,
+    measured: Option<[String; 2]>,
+    measuring: crate::jobs::Lane,
+    /// Faint pictures are drawn with their opacity raised.
+    raised: bool,
     dragged: Option<(Point<Pixels>, Point<f32>)>,
     boxes: Rc<RefCell<HashMap<&'static str, Size<Pixels>>>>,
     /// Each box's texture, let go once the box shows another.
@@ -146,6 +153,10 @@ impl CompareView {
             unpacked: HashSet::new(),
             unpacks: None,
             unpacking: crate::jobs::Lane::default(),
+            opacity: HashMap::new(),
+            measured: None,
+            measuring: crate::jobs::Lane::default(),
+            raised: false,
             dragged: None,
             boxes: Rc::default(),
             pictures: Default::default(),
@@ -178,7 +189,7 @@ impl CompareView {
         self.comparison.clone()
     }
 
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
         let app = crate::ui::app(cx);
         match self.sides {
             Some((earlier, later)) => self.show(app.compare_textures(earlier, later), cx),
@@ -195,6 +206,7 @@ impl CompareView {
         self.comparison = comparison.map(Rc::new);
         self.refilter(cx);
         self.sizes.borrow_mut().clear();
+        self.opacity.clear();
         self.chosen = self.chosen.min(self.listed.len().saturating_sub(1));
         self.difference = None;
         cx.emit(Told::Compared(self.comparison.clone()));
@@ -370,6 +382,7 @@ impl Render for CompareView {
         let texture = self.texture();
         if let Some(texture) = &texture {
             self.want_unpacked(texture, cx);
+            self.want_opacity(texture, cx);
         }
         let unpacking = texture.as_ref().is_some_and(|t| self.in_the_pack(t));
         let same_size = texture
@@ -396,6 +409,7 @@ impl Render for CompareView {
                 put(&say!("Slider")).into(),
             ],
         };
+        let faint = self.mode != 2 && texture.as_ref().is_some_and(|t| self.is_faint(t));
         let zoom_at = ZOOMS.iter().position(|z| *z == self.zoom).unwrap_or(0);
         let title = texture.as_ref().map(|t| t.name.clone()).unwrap_or_else(|| {
             match (self.sides, &self.comparison) {
@@ -496,11 +510,7 @@ impl Render for CompareView {
                                 c.ink2,
                                 match self.listed.len() == total {
                                     true => put(&say!("{} shared", count(total))),
-                                    false => put(&say!(
-                                        "{} of {}",
-                                        count(self.listed.len()),
-                                        count(total)
-                                    )),
+                                    false => put(&say!("{} of {}", count(self.listed.len()), count(total))),
                                 },
                             )),
                     )
@@ -631,7 +641,18 @@ impl Render for CompareView {
                                 put(&say!("1 2 keep left or right")),
                             ))
                             .child(div().flex_1())
-                            .child(label(&theme, theme.small(), c.ink2, hint)),
+                            .when(faint, |d| {
+                                d.child(
+                                    Btn::new("compare-raise", put(&say!("Boost opacity")))
+                                        .height(theme.sized(22.))
+                                        .primary_if(self.raised)
+                                        .tip(put(&say!("Shows faint textures at full strength. The files are not changed.")))
+                                        .on_click(cx.listener(|view, _, _, cx| view.boost(cx))),
+                                )
+                            })
+                            .when(!faint, |d| {
+                                d.child(label(&theme, theme.small(), c.ink2, hint))
+                            }),
                     ),
             )
     }
@@ -660,7 +681,9 @@ impl Mods {
         places: (usize, usize),
         cx: &mut Context<Self>,
     ) {
-        crate::ui::app(cx).forget_unpacked();
+        let app = crate::ui::app(cx);
+        app.forget_unpacked();
+        app.forget_raised();
         let view = cx.new(|cx| CompareView::new(sides, places, cx));
         cx.subscribe(&view, |mods, _, told: &Told, cx| match told {
             Told::Compared(compared) => mods.show_compared(compared.clone(), cx),

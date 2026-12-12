@@ -153,6 +153,8 @@ impl CompareView {
         .into_iter()
         .flatten()
         .collect();
+        let peak = self.opacity_of(&file).map(|opacity| opacity.peak);
+        let peak = peak.filter(|_| self.is_faint(texture));
         div()
             .flex()
             .flex_col()
@@ -172,6 +174,10 @@ impl CompareView {
             ))
             .child(label(theme, theme.body(), c.ink, name).font_weight(theme.semibold))
             .child(label(theme, theme.body(), c.ink2, facts.join(", ")))
+            .when_some(peak, |d, peak| {
+                let said = put(&say!("{}% max opacity", peak));
+                d.child(label(theme, theme.body(), c.ink2, said))
+            })
             .child(
                 div()
                     .flex()
