@@ -13,6 +13,8 @@ pub enum Go {
     UseList(Vec<String>),
     /// The load order becomes these mods, unsaved, with the window left where it is.
     TakeList(Vec<String>),
+    /// Workshop ids: the installed ones are activated now, the others once they are installed.
+    Activate(Vec<String>),
     StartHints,
     Distrust(ModId),
     SearchedInMods,

@@ -483,3 +483,61 @@ fn the_category_of_a_row_s_menu_is_chosen_from_a_menu_of_its_own() {
         assert_eq!(chosen, Some(labels[0]));
     });
 }
+
+#[test]
+fn a_collection_s_mods_are_activated_now_or_once_installed_in_one_undo_each() {
+    let (tmp, mut cx, mods) = opened();
+    let workshop = |mods: &Mods, cx: &gpui::App, side| -> Vec<String> {
+        let app = crate::ui::app(cx);
+        let loaded = app.library();
+        let (library, _) = loaded.as_ref().as_ref().unwrap();
+        let state = mods.list.read(cx);
+        let listed = state.order.list(side).mods().iter();
+        listed
+            .filter_map(|m| library.get(m.installed?))
+            .filter(|m| m.source == rimstack_core::rimworld::paths::Source::Workshop)
+            .map(|m| m.folder.clone())
+            .collect()
+    };
+    let (root, before) = cx.update(|cx| {
+        mods.update(cx, |mods, cx| {
+            let inactive = workshop(mods, cx, Side::Inactive);
+            let before = names(mods, Side::Active, cx);
+            let ids = vec![inactive[0].clone(), "3999999999".into()];
+            mods.activate_workshop(ids, cx);
+            assert!(workshop(mods, cx, Side::Active).contains(&inactive[0]));
+            assert_eq!(names(mods, Side::Active, cx).len(), before.len() + 1);
+            mods.undo(cx);
+            assert_eq!(names(mods, Side::Active, cx), before);
+            let app = crate::ui::app(cx);
+            let loaded = app.library();
+            let (library, _) = loaded.as_ref().as_ref().unwrap();
+            let a_workshop_mod = library.installed.iter().find(|m| m.folder == inactive[0]);
+            let root = a_workshop_mod.unwrap().path.parent().unwrap().to_path_buf();
+            (root, before)
+        })
+    });
+    assert!(root.starts_with(tmp.path()));
+    let about = root.join("3999999999/About");
+    std::fs::create_dir_all(&about).unwrap();
+    std::fs::write(
+        about.join("About.xml"),
+        "<ModMetaData><packageId>made.arrival</packageId><name>Arrival</name></ModMetaData>",
+    )
+    .unwrap();
+    cx.update(|cx| crate::ui::app(cx).rescan_soon());
+    for _ in 0..200 {
+        crate::ui::made_up::step(&cx);
+        let here = cx.update(|cx| names(mods.read(cx), Side::Active, cx).len() > before.len());
+        if here {
+            break;
+        }
+    }
+    cx.update(|cx| {
+        mods.update(cx, |mods, cx| {
+            assert!(names(mods, Side::Active, cx).contains(&"Arrival".to_string()));
+            mods.undo(cx);
+            assert_eq!(names(mods, Side::Active, cx), before);
+        })
+    });
+}

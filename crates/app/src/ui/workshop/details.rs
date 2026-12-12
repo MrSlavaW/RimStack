@@ -252,6 +252,17 @@ impl Workshop {
                             ),
                     )
                 })
+                .when(shown.collection, |d| {
+                    let set = id.clone();
+                    d.child(
+                        Btn::new("details-activate", put(&say!("Activate its mods")))
+                            .icon("check")
+                            .tip(put(&say!("The mods installed are activated now, the others go on the download list and are activated once downloaded. One Undo takes them off again.")))
+                            .on_click(cx.listener(move |w, _, _, cx| {
+                                w.activate_collection(set.clone(), cx)
+                            })),
+                    )
+                })
                 .child(
                     Btn::new("details-page", put(&say!("Workshop page")))
                         .icon("external-link")

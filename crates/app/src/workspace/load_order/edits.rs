@@ -6,7 +6,7 @@ use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::list::{Category, Mod, Row, edge_of_run};
 use rimstack_core::mods::rules::Rule;
 use rimstack_core::say_n;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 impl LoadOrder {
     pub fn move_mod(&mut self, app: &App, side: Side, from: usize, to: usize) {
@@ -29,6 +29,30 @@ impl LoadOrder {
             self.put(app, from.other(), m, to);
         }
         self.settle(app);
+    }
+
+    /// Of Workshop ids, the mods installed and not active, and the ids not installed.
+    pub fn to_activate(&self, app: &App, ids: &[String]) -> (Vec<ModId>, Vec<String>) {
+        let loaded = self.reading(app);
+        let Ok((library, _)) = &*loaded else {
+            return (Vec::new(), ids.to_vec());
+        };
+        let installed = library.workshop_mods();
+        let key = |id: ModId| library.get(id).and_then(|m| m.key());
+        let mods = self.active.mods().iter();
+        let active: HashSet<String> = mods.filter_map(|m| key(m.installed?)).collect();
+        let here = ids
+            .iter()
+            .filter_map(|id| installed.get(id.as_str()).copied());
+        let absent = ids
+            .iter()
+            .filter(|id| !installed.contains_key(id.as_str()))
+            .cloned();
+        (
+            here.filter(|&id| key(id).is_some_and(|key| !active.contains(&key)))
+                .collect(),
+            absent.collect(),
+        )
     }
 
     fn put(&mut self, app: &App, into: Side, mut m: Mod, to: Option<usize>) {

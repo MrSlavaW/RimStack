@@ -100,6 +100,36 @@ impl Mods {
         self.done_said(said, cx);
     }
 
+    pub fn activate_workshop(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        let app = super::super::app(cx);
+        let (here, absent) = self.list.read(cx).order.to_activate(&app, &ids);
+        if here.is_empty() && absent.is_empty() {
+            let said = put(&say!("These mods are all active already"));
+            return notices::say(said, notices::Tone::Plain, cx);
+        }
+        self.take_ids(Side::Inactive, &here, None, cx);
+        if !absent.is_empty() {
+            let said = say_n!(
+                absent.len(),
+                "{} mod not installed yet: it is activated once downloaded",
+                "{} mods not installed yet: they are activated once downloaded"
+            );
+            notices::say(put(&said), notices::Tone::Plain, cx);
+            self.arriving.extend(absent);
+        }
+    }
+
+    pub(super) fn activate_arrived(&mut self, cx: &mut Context<Self>) {
+        if self.arriving.is_empty() || !self.list.read(cx).order.is_installed() {
+            return;
+        }
+        let app = super::super::app(cx);
+        let ids: Vec<String> = self.arriving.iter().cloned().collect();
+        let (here, absent) = self.list.read(cx).order.to_activate(&app, &ids);
+        self.arriving = absent.into_iter().collect();
+        self.take_ids(Side::Inactive, &here, None, cx);
+    }
+
     pub fn move_selected(&mut self, cx: &mut Context<Self>) {
         let (from, ids) = (Side::of(self.list.read(cx).selected_active), self.ids(cx));
         self.take_ids(from, &ids, None, cx);

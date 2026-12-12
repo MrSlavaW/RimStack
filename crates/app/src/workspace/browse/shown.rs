@@ -127,6 +127,7 @@ pub struct Shown {
     pub subscribers: u64,
     pub favorites: u64,
     pub banned: bool,
+    pub collection: bool,
     pub preview_url: String,
     /// Only with the key.
     pub votes_said: Option<Sentence>,
@@ -222,6 +223,7 @@ impl Shown {
         Shown {
             row,
             loaded: details.is_some(),
+            collection: details.is_some_and(|d| d.collection),
             problem,
             pieces: details.map_or_else(Vec::new, |d| pieces(&d.description, PICTURES)),
             created_by: entry

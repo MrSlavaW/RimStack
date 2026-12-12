@@ -94,6 +94,8 @@ pub struct Standing {
 }
 
 pub struct Mods {
+    /// Workshop ids activated once their mods are installed, while RimStack runs.
+    arriving: std::collections::BTreeSet<String>,
     pub(crate) list: Entity<ListState>,
     active: Shown,
     inactive: Shown,
@@ -205,6 +207,7 @@ impl Mods {
         )
         .detach();
         let mut mods = Self {
+            arriving: Default::default(),
             list,
             thumbs,
             status: Default::default(),
@@ -476,6 +479,7 @@ impl Mods {
                 mods.show(cx);
                 mods.describe(cx);
                 give_back_freed();
+                mods.activate_arrived(cx);
                 mods.read_files(cx);
                 mods.restore_left_off(cx);
                 cx.emit(Progress::ListRead);

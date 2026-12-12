@@ -286,6 +286,11 @@ impl App {
         source.collection_items(&alone).unwrap_or(alone)
     }
 
+    /// Blocks on the network.
+    pub fn mods_of_collection(&self, id: &str) -> Result<Vec<String>> {
+        self.browse_source().collection_items(&[id.to_string()])
+    }
+
     pub fn add_missing_to_list(&self, workshop_id: &str) -> AddShown {
         let source = self.browse_source();
         if source.entry(workshop_id).is_none() {
