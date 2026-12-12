@@ -67,15 +67,24 @@ pub struct Facts {
     /// The defs that are something for the game, not only what its code works with. Not counted
     /// further once there are more than it has to show.
     pub content: usize,
+    /// The defs of the game's own types that nothing in its code asks for.
+    pub unasked: usize,
 }
 
 impl Facts {
     /// An action asked for by a click runs from the interface too: without a thing drawn, it
     /// changes how the game plays.
     pub fn is_interface(&self) -> bool {
-        let draws = self.drawing + self.on_drawing > 0;
-        let done = self.adding + self.on_playing + self.content;
-        draws && self.drawing + self.on_interface > done
+        let patched = match self.drawing {
+            0 => self.on_drawing,
+            _ => self.on_interface,
+        };
+        self.drawing + patched > self.adding + self.on_playing + self.content
+    }
+
+    /// More defs for the game to pick from than code.
+    pub fn is_mostly_defs(&self) -> bool {
+        self.unasked > self.types + self.patches
     }
 
     /// Nothing the game is seen to run.
@@ -284,7 +293,7 @@ pub fn read(mod_root: &Path, game_version: &str, game: &Game) -> Code {
     if code.facts.types > 0 {
         let may_load = loadfolders::every_folder(mod_root, game_version);
         let shown = code.facts.drawing + code.facts.on_interface;
-        code.facts.content = asked.content(&may_load, shown + 1, game);
+        (code.facts.content, code.facts.unasked) = asked.content(&may_load, shown + 1, game);
     }
     code
 }
@@ -474,6 +483,12 @@ mod tests {
             ..asked_by_a_click
         };
         assert!(on_a_window.is_interface());
+        let mostly_clicks = Facts {
+            on_playing: 1,
+            on_interface: 5,
+            ..on_a_window
+        };
+        assert!(!mostly_clicks.is_interface());
         assert!(!Facts::default().is_interface() && Facts::default().is_silent());
     }
 

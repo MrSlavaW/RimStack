@@ -72,12 +72,6 @@ impl Asked {
     /// does. A def is more than that when the player can look it up, or, where saves hold it, when
     /// it is described to the player or, of the game's own types, nothing in the code asks for it.
     fn is_content(&self, def: &Node, game: &Game) -> bool {
-        let is_abstract = def
-            .attribute("Abstract")
-            .is_some_and(|said| said.eq_ignore_ascii_case("true"));
-        if is_abstract {
-            return false;
-        }
         let tag = def.tag_name().name();
         let of_mod = self.types.get(tag);
         let Some(known) = game.def(tag).or_else(|| game.def(of_mod?.as_deref()?)) else {
@@ -95,43 +89,63 @@ impl Asked {
             let mut inside = def.descendants().filter(Node::is_element);
             inside.any(|e| own(e.attribute("Class")) || own(e.text()))
         };
-        let text = |wanted: &str| {
-            let child = def.children().find(|c| c.has_tag_name(wanted));
-            child.and_then(|c| c.text()).map(str::trim)
-        };
-        let is_asked_for = || text("defName").is_some_and(|name| self.names.contains(name));
         let is_described = || {
             let mut inside = def.descendants().filter(|n| n.has_tag_name("description"));
             inside.any(|n| n.text().is_some_and(|said| !said.trim().is_empty()))
         };
-        !names_code() && (is_described() || of_mod.is_none() && !is_asked_for())
+        !names_code() && (is_described() || of_mod.is_none() && !self.asks_for(def))
+    }
+
+    fn asks_for(&self, def: &Node) -> bool {
+        let name = def.children().find(|c| c.has_tag_name("defName"));
+        name.and_then(|n| n.text())
+            .is_some_and(|name| self.names.contains(name.trim()))
+    }
+
+    fn is_unasked(&self, def: &Node, game: &Game) -> bool {
+        let tag = def.tag_name().name();
+        !self.types.contains_key(tag) && game.def(tag).is_some() && !self.asks_for(def)
     }
 
     /// `folders` are those the game may load of the mod, whatever other mods are active.
     /// No more files are read once there are `enough`.
-    pub fn content(&self, folders: &[PathBuf], enough: usize, game: &Game) -> usize {
+    /// Gives those that are content, and those of the game's types the code does not ask for.
+    pub fn content(&self, folders: &[PathBuf], enough: usize, game: &Game) -> (usize, usize) {
         let defs = folders.iter().filter_map(|f| walk::subfolder(f, "Defs"));
         let files = defs.flat_map(|defs| walk::files(&defs));
-        let mut found = 0;
+        let (mut found, mut unasked) = (0, 0);
         for file in files.filter(|file| has_extension(file, "xml")) {
-            found += self.content_of(&file, game);
+            let (more, more_unasked) = self.content_of(&file, game);
+            found += more;
+            unasked += more_unasked;
             if found >= enough {
                 break;
             }
         }
-        found
+        (found, unasked)
     }
 
-    fn content_of(&self, file: &Path, game: &Game) -> usize {
+    fn content_of(&self, file: &Path, game: &Game) -> (usize, usize) {
         let Ok(text) = std::fs::read_to_string(file) else {
-            return 0;
+            return (0, 0);
         };
         let Ok(read) = Document::parse(text.trim_start_matches('\u{feff}')) else {
-            return 0;
+            return (0, 0);
         };
         let defs = read.root_element().children().filter(Node::is_element);
-        defs.filter(|def| self.is_content(def, game)).count()
+        defs.filter(|def| !is_abstract(def))
+            .fold((0, 0), |(found, unasked), def| {
+                (
+                    found + usize::from(self.is_content(&def, game)),
+                    unasked + usize::from(self.is_unasked(&def, game)),
+                )
+            })
     }
+}
+
+fn is_abstract(def: &Node) -> bool {
+    let said = def.attribute("Abstract");
+    said.is_some_and(|said| said.eq_ignore_ascii_case("true"))
 }
 
 #[cfg(test)]
@@ -179,13 +193,20 @@ mod tests {
             saved: ["My.GoalDef".to_string()].into(),
         };
         let game = game();
-        let adds = |defs: &str| {
+        let count = |defs: &str| {
             let tmp = tempfile::tempdir().unwrap();
             let folder = tmp.path().join("defs/inside");
             std::fs::create_dir_all(&folder).unwrap();
             std::fs::write(folder.join("a.xml"), format!("<Defs>{defs}</Defs>")).unwrap();
-            asked.content(&[tmp.path().to_path_buf()], 1, &game) > 0
+            asked.content(&[tmp.path().to_path_buf()], 9, &game)
         };
+        let adds = |defs: &str| count(defs).0 > 0;
+        assert_eq!(
+            count(
+                "<KeyBindingDef><defName>Asked</defName></KeyBindingDef><KeyBindingDef><li Class=\"My.Worker\"/></KeyBindingDef><KeyBindingDef Abstract=\"True\"/><My.TabDef/><Other.SkinDef/>"
+            ),
+            (0, 1)
+        );
         assert!(adds("<ThingDef><defName>Asked</defName></ThingDef>"));
         assert!(adds("<KeyBindingDef/><ThingDef/>"));
         assert!(adds("<My.OreDef/>"), "a type of its own made from one");

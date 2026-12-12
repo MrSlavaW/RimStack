@@ -37,7 +37,7 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if facts.is_interface() {
         return Category::Interface;
     }
-    if facts.content > 0 {
+    if facts.content > 0 || facts.is_mostly_defs() {
         return Category::Content;
     }
     let has_code = facts.types > 0;
@@ -114,6 +114,15 @@ mod tests {
             ..draws()
         };
         assert_eq!(classify(with_defs, &adds, alone), Category::Content);
+        let songs = |unasked| Facts {
+            types: 12,
+            patches: 2,
+            on_playing: 2,
+            unasked,
+            ..Facts::default()
+        };
+        assert_eq!(classify(with_defs, &songs(15), alone), Category::Content);
+        assert_eq!(classify(with_defs, &songs(14), alone), Category::Tweaks);
     }
 
     #[test]
