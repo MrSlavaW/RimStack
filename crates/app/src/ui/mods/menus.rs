@@ -141,7 +141,7 @@ impl Mods {
                 let action = std::rc::Rc::new(action);
                 let mut item = menu::Entry::item(put(&text), move |window, cx| {
                     let action = action.clone();
-                    let _ = me.update(cx, |mods, cx| mods.run(&action, window, cx));
+                    let _ = me.update(cx, |mods, cx| mods.run(&action, at, window, cx));
                 })
                 .off(entry.off);
                 if !entry.icon.is_empty() {
@@ -156,7 +156,13 @@ impl Mods {
         menu::open_at(at, shown, window, cx);
     }
 
-    fn run(&mut self, action: &Action, window: &mut Window, cx: &mut Context<Self>) {
+    fn run(
+        &mut self,
+        action: &Action,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match action {
             Action::MoveSelected => self.move_selected(cx),
             Action::MoveAcross { active, index } => self.take(Side::of(*active), *index, None, cx),
@@ -187,6 +193,12 @@ impl Mods {
             Action::Unsubscribe { mod_id } => self.ask_unsubscribe(*mod_id, window, cx),
             Action::UpdateFromGit { mod_id } => {
                 crate::ui::navigate::go(crate::ui::navigate::Go::UpdateFromGit(*mod_id), cx)
+            }
+            Action::FileUnder { ids } => {
+                let ids = ids.clone();
+                cx.defer_in(window, move |mods, window, cx| {
+                    mods.category_choices(ids, at, window, cx)
+                });
             }
             Action::PutInSub { mod_id, tag } => self.group(vec![*mod_id], tag, cx),
             Action::NewSub { mod_id } => self.ask_name(vec![*mod_id], Naming::NewSub, window, cx),

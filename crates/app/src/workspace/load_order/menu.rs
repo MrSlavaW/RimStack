@@ -51,6 +51,9 @@ pub enum Action {
     UpdateFromGit {
         mod_id: ModId,
     },
+    FileUnder {
+        ids: Vec<ModId>,
+    },
     PutInSub {
         mod_id: ModId,
         tag: String,
@@ -435,7 +438,14 @@ impl LoadOrder {
         let (Some(id), Some(choices)) = (at.id, &subject.group_choices) else {
             return Vec::new();
         };
-        let mut group = vec![Entry::title(say!("Group under a tag"))];
+        let ids = match at.selected.len() > 1 {
+            true => at.selected.to_vec(),
+            false => vec![id],
+        };
+        let mut group = vec![
+            Entry::item(say!("Category…"), "folder-open", Action::FileUnder { ids }),
+            Entry::title(say!("Group under a tag")),
+        ];
         for tag in choices {
             let action = Action::PutInSub {
                 mod_id: id,
@@ -582,6 +592,7 @@ mod tests {
                 "Copy name",
                 "Copy package id",
                 "-",
+                "Category…",
                 "# Group under a tag",
                 "A new tag…",
                 "-",

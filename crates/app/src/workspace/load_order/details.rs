@@ -357,12 +357,7 @@ impl LoadOrder {
             let listed = &self.active.mods()[at];
             said.category = Some(listed.filed.label());
             if !listed.held_by.is_empty() {
-                let among = Sentence::named(listed.category.label());
-                said.held = say!(
-                    "Sits among {} because {} has to load after it.",
-                    among.inside(),
-                    listed.held_by
-                );
+                said.held = listed.held_said();
             }
             let own = self.troubles.get(at).map(Vec::as_slice).unwrap_or_default();
             said.problems = own.iter().map(|t| ProblemSaid::of(listed, t)).collect();

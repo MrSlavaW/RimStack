@@ -1,5 +1,6 @@
 use super::Mods;
 use crate::ui::menu::{self, Entry};
+use crate::ui::notices;
 use crate::words::put;
 use crate::workspace::load_order::{LoadOrder, Side};
 use gpui::{Context, Pixels, Point, Window};
@@ -135,18 +136,15 @@ impl Mods {
 
     pub(super) fn category_choices(
         &mut self,
+        ids: Vec<ModId>,
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(id) = self.selected_id(cx) else {
+        if ids.is_empty() || self.list.read(cx).previewing() {
             return;
-        };
-        let chosen = self
-            .details
-            .as_ref()
-            .map(|d| d.category_chosen.clone())
-            .unwrap_or_default();
+        }
+        let chosen = self.list.read(cx).order.chosen_category(&ids);
         let labels = self
             .list
             .read(cx)
@@ -156,21 +154,21 @@ impl Mods {
             .unwrap_or_default();
         let me = cx.entity().downgrade();
         let file = |label: &'static str| {
-            let me = me.clone();
+            let (me, ids) = (me.clone(), ids.clone());
             move |_: &mut Window, cx: &mut gpui::App| {
-                let _ = me.update(cx, |mods, cx| mods.file_under(id, label, cx));
+                let _ = me.update(cx, |mods, cx| mods.file_under(&ids, label, cx));
             }
         };
         let mut entries: Vec<Entry> = vec![
             Entry::item(put(&say!("Automatic")), file(""))
-                .icon(if chosen.is_empty() { "check" } else { "" })
+                .icon(if chosen == Some("") { "check" } else { "" })
                 .into(),
             Entry::Line,
         ];
         for label in labels {
             let item = Entry::item(put(&Sentence::said(label, Vec::new())), file(label));
             entries.push(
-                if chosen == label {
+                if chosen == Some(label) {
                     item.icon("check")
                 } else {
                     item
@@ -181,11 +179,13 @@ impl Mods {
         menu::open_at(at, entries, window, cx);
     }
 
-    fn file_under(&mut self, id: ModId, label: &str, cx: &mut Context<Self>) {
+    pub(super) fn file_under(&mut self, ids: &[ModId], label: &str, cx: &mut Context<Self>) {
         let app = super::super::app(cx);
-        app.set_category(id, label);
-        self.edit_list(cx, |list, _| list.order.sync(&app));
-        self.show(cx);
+        let held = self.edit_list(cx, |list, _| list.order.file_under(&app, ids, label));
+        self.changed(cx);
+        if let Some(held) = held {
+            notices::say(put(&held), notices::Tone::Plain, cx);
+        }
     }
 
     pub(super) fn read_chosen(&mut self, cx: &mut Context<Self>) {

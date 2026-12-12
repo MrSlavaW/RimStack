@@ -523,7 +523,10 @@ impl DetailsView {
                         .tip(put(&say!("RimStack picks a mod's category from how other mods relate to it, what its folders hold and what its code does. A category chosen here is used instead.")))
                         .pops(move |below, window, cx| {
                             let at = gpui::point(below.left(), below.bottom() + px(2.));
-                            let _ = mods.update(cx, |mods, cx| mods.category_choices(at, window, cx));
+                            let _ = mods.update(cx, |mods, cx| {
+                                let ids = mods.selected_id(cx).into_iter().collect();
+                                mods.category_choices(ids, at, window, cx)
+                            });
                         }),
                 )
                 .into_any_element(),

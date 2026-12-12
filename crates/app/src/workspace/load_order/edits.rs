@@ -1,9 +1,11 @@
 use super::{LoadOrder, Side, rules};
 use crate::App;
 use rimstack_core::base::error::Error;
+use rimstack_core::base::sentence::Sentence;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::list::{Category, Mod, Row, edge_of_run};
 use rimstack_core::mods::rules::Rule;
+use rimstack_core::say_n;
 use std::collections::HashMap;
 
 impl LoadOrder {
@@ -163,6 +165,54 @@ impl LoadOrder {
             }
         }
         self.settle(app);
+    }
+
+    /// Files the mods under the category (none: RimStack's own choice), each active one moved to
+    /// it where the list is in categories. What to tell of those a rule keeps in an earlier one.
+    pub fn file_under(&mut self, app: &App, ids: &[ModId], label: &str) -> Option<Sentence> {
+        let category_of = |order: &Self, id: ModId| {
+            let at = order.active.position_of(id)?;
+            Some(order.active.mods()[at].category)
+        };
+        let before: Vec<_> = ids.iter().map(|&id| (id, category_of(self, id))).collect();
+        app.set_category(ids, label);
+        self.sync(app);
+        if self.active.is_grouped() {
+            let mut moved: Vec<(usize, ModId)> = before
+                .into_iter()
+                .filter(|(id, was)| was.is_some() && category_of(self, *id) != *was)
+                .filter_map(|(id, _)| Some((self.active.position_of(id)?, id)))
+                .collect();
+            moved.sort_unstable_by_key(|(at, _)| *at);
+            let moved: Vec<ModId> = moved.into_iter().map(|(_, id)| id).collect();
+            self.active.hold();
+            for &id in &moved {
+                if let Some(m) = self
+                    .active
+                    .position_of(id)
+                    .and_then(|at| self.active.remove(at))
+                {
+                    self.active.insert_in_category(m);
+                }
+            }
+            self.settle_all(app, &moved);
+            self.active.let_go();
+            self.settle(app);
+        }
+        let mods = self.active.mods();
+        let held: Vec<&Mod> = mods
+            .iter()
+            .filter(|m| !m.held_by.is_empty() && m.installed.is_some_and(|id| ids.contains(&id)))
+            .collect();
+        match held.as_slice() {
+            [] => None,
+            [one] => Some(one.held_said()),
+            many => Some(say_n!(
+                many.len(),
+                "{} mod stays in an earlier category: another mod has to load after it.",
+                "{} mods stay in an earlier category: other mods have to load after them."
+            )),
+        }
     }
 
     pub fn toggle_category(&mut self, app: &App, side: Side, category: Category) {

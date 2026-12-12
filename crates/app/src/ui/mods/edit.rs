@@ -130,8 +130,8 @@ impl Mods {
         }
     }
 
-    /// A drop: `held` (more than one) move together, one alone moves from `index`; `to` is the
-    /// place dropped on, the list's length for its end.
+    /// A drop: `held` (more than one) move together, one alone moves from `index`; they land
+    /// before the mod now at `to`, the list's length for its end.
     pub(super) fn drop_on(
         &mut self,
         (from, index, held): (Side, usize, Vec<ModId>),
@@ -148,8 +148,7 @@ impl Mods {
             }
             (true, false) => self.take_ids(from, &held, Some(to), cx),
             (false, true) => {
-                let last = self.list.read(cx).count(from).saturating_sub(1);
-                let place = to.min(last);
+                let place = to - usize::from(index < to);
                 if index != place {
                     self.move_mod(from, index, place, cx);
                 }

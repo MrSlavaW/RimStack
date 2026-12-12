@@ -48,6 +48,7 @@ impl Mods {
         let active = list.selected_active;
         let warned = list.order.version_warned(&list.selection).len();
         let in_order = active && self.orders.active_key.is_empty();
+        let filing = cx.entity().downgrade();
         let ask = |naming: Naming| {
             cx.listener(
                 move |mods: &mut Self,
@@ -87,6 +88,17 @@ impl Mods {
                             .icon(if active { "minus" } else { "plus" })
                             .primary()
                             .on_click(cx.listener(|m, _, _, cx| m.move_selected(cx))),
+                        )
+                        .child(
+                            Btn::new("bulk-category", put(&say!("Category…")))
+                                .tip(put(&say!("Files every selected mod under a category")))
+                                .pops(move |above, window, cx| {
+                                    let at = gpui::point(above.left(), above.top());
+                                    let _ = filing.update(cx, |mods, cx| {
+                                        let ids = mods.chosen_ids(cx);
+                                        mods.category_choices(ids, at, window, cx)
+                                    });
+                                }),
                         )
                         .child(
                             Btn::new("bulk-tag", put(&say!("Tag…")))

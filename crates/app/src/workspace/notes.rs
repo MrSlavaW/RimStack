@@ -85,11 +85,11 @@ impl App {
     }
 
     /// An empty or unknown label leaves it to RimStack.
-    pub fn set_category(&self, id: ModId, label: &str) {
+    pub fn set_category(&self, ids: &[ModId], label: &str) {
         let known = Category::from_label(label)
             .map_or("", Category::key)
             .to_string();
-        self.change_notes(&[id], Changes::NOTES, |note| note.category = known.clone());
+        self.change_notes(ids, Changes::NOTES, |note| note.category = known.clone());
     }
 
     pub fn set_version_ok(&self, ids: &[ModId], ok: bool) {

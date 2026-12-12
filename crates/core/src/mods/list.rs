@@ -1,5 +1,7 @@
+use crate::base::sentence::Sentence;
 use crate::mods::facts::Facts;
 use crate::mods::library::ModId;
+use crate::say;
 use filter::Filter;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -117,6 +119,17 @@ pub struct Mod {
     pub chosen: bool,
     /// The mod that has to load after it and keeps it in an earlier category than `filed`.
     pub held_by: String,
+}
+
+impl Mod {
+    pub fn held_said(&self) -> Sentence {
+        let among = Sentence::named(self.category.label());
+        say!(
+            "Sits among {} because {} has to load after it.",
+            among.inside(),
+            self.held_by
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
