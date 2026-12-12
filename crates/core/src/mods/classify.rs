@@ -34,13 +34,17 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if kinds.retextured > facts.types + facts.patches {
         return Category::Textures;
     }
-    if facts.has_content {
-        return Category::Content;
-    }
     if facts.is_interface() {
         return Category::Interface;
     }
-    if facts.is_tweak() {
+    if facts.content > 0 {
+        return Category::Content;
+    }
+    let has_code = facts.types > 0;
+    if has_code && kinds.textures && facts.is_silent() {
+        return Category::Textures;
+    }
+    if has_code && !facts.is_picture() {
         return Category::Tweaks;
     }
     if kinds.defs || kinds.assemblies {
@@ -106,7 +110,7 @@ mod tests {
         let with_defs = Kinds { defs: true, ..CODE };
         assert_eq!(classify(with_defs, &draws(), alone), Category::Interface);
         let adds = Facts {
-            has_content: true,
+            content: 20,
             ..draws()
         };
         assert_eq!(classify(with_defs, &adds, alone), Category::Content);
@@ -124,12 +128,25 @@ mod tests {
         assert_eq!(classify(CODE, &one_patch, alone), Category::Tweaks);
         let with_defs = Kinds { defs: true, ..CODE };
         assert_eq!(classify(with_defs, &one_patch, alone), Category::Tweaks);
-        let on_loading = Facts {
+        let seen_to_do_nothing = Facts {
             on_playing: 0,
-            on_loading: 1,
             ..one_patch
         };
-        assert_eq!(classify(CODE, &on_loading, alone), Category::Content);
+        assert_eq!(classify(CODE, &seen_to_do_nothing, alone), Category::Tweaks);
+        let with_textures = Kinds {
+            textures: true,
+            ..CODE
+        };
+        assert_eq!(
+            classify(with_textures, &seen_to_do_nothing, alone),
+            Category::Textures
+        );
+        assert_eq!(classify(with_textures, &one_patch, alone), Category::Tweaks);
+        let effects = Facts {
+            on_picture: 1,
+            ..one_patch
+        };
+        assert_eq!(classify(CODE, &effects, alone), Category::Content);
     }
 
     #[test]

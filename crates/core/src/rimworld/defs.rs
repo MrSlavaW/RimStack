@@ -108,27 +108,29 @@ impl Asked {
     }
 
     /// `folders` are those the game may load of the mod, whatever other mods are active.
-    pub fn adds_content(&self, folders: &[PathBuf], game: &Game) -> bool {
-        folders.iter().any(|folder| {
-            let Some(defs) = walk::subfolder(folder, "Defs") else {
-                return false;
-            };
-            let files = walk::files(&defs);
-            let mut files = files.iter().filter(|file| has_extension(file, "xml"));
-            files.any(|file| self.file_adds_content(file, game))
-        })
+    /// No more files are read once there are `enough`.
+    pub fn content(&self, folders: &[PathBuf], enough: usize, game: &Game) -> usize {
+        let defs = folders.iter().filter_map(|f| walk::subfolder(f, "Defs"));
+        let files = defs.flat_map(|defs| walk::files(&defs));
+        let mut found = 0;
+        for file in files.filter(|file| has_extension(file, "xml")) {
+            found += self.content_of(&file, game);
+            if found >= enough {
+                break;
+            }
+        }
+        found
     }
 
-    fn file_adds_content(&self, file: &Path, game: &Game) -> bool {
+    fn content_of(&self, file: &Path, game: &Game) -> usize {
         let Ok(text) = std::fs::read_to_string(file) else {
-            return false;
+            return 0;
         };
         let Ok(read) = Document::parse(text.trim_start_matches('\u{feff}')) else {
-            return false;
+            return 0;
         };
-        let defs = read.root_element();
-        let mut defs = defs.children().filter(Node::is_element);
-        defs.any(|def| self.is_content(&def, game))
+        let defs = read.root_element().children().filter(Node::is_element);
+        defs.filter(|def| self.is_content(def, game)).count()
     }
 }
 
@@ -182,9 +184,10 @@ mod tests {
             let folder = tmp.path().join("defs/inside");
             std::fs::create_dir_all(&folder).unwrap();
             std::fs::write(folder.join("a.xml"), format!("<Defs>{defs}</Defs>")).unwrap();
-            asked.adds_content(&[tmp.path().to_path_buf()], &game)
+            asked.content(&[tmp.path().to_path_buf()], 1, &game) > 0
         };
         assert!(adds("<ThingDef><defName>Asked</defName></ThingDef>"));
+        assert!(adds("<KeyBindingDef/><ThingDef/>"));
         assert!(adds("<My.OreDef/>"), "a type of its own made from one");
         assert!(!adds("<ThingDef Abstract=\"True\"/>"));
         assert!(!adds(

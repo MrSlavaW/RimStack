@@ -14,6 +14,7 @@ pub mod official;
 pub mod paths;
 pub mod savemods;
 pub mod saves;
+mod settings_page;
 pub mod startup;
 pub mod steam_log;
 pub mod steamapi;

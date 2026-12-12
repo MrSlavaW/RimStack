@@ -2,7 +2,8 @@ use crate::rimworld::defs::{self, Asked};
 use crate::rimworld::dotnet::{Assembly, Does, Method, Patch, Type};
 use crate::rimworld::game::{Game, When, drawing};
 use crate::rimworld::loadfolders;
-use std::collections::HashMap;
+use crate::rimworld::settings_page;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Extending these says nothing about what a mod is for.
@@ -63,8 +64,9 @@ pub struct Facts {
     pub on_drawing: usize,
     pub on_loading: usize,
     pub replacing: usize,
-    /// It has something of its own for the game, not only what its code works with.
-    pub has_content: bool,
+    /// The defs that are something for the game, not only what its code works with. Not counted
+    /// further once there are more than it has to show.
+    pub content: usize,
 }
 
 impl Facts {
@@ -72,19 +74,28 @@ impl Facts {
     /// changes how the game plays.
     pub fn is_interface(&self) -> bool {
         let draws = self.drawing + self.on_drawing > 0;
-        draws && self.drawing + self.on_interface >= self.adding + self.on_playing
+        let done = self.adding + self.on_playing + self.content;
+        draws && self.drawing + self.on_interface > done
     }
 
-    /// Performance mods count here too: a faster method and a changed one are the same patch.
-    /// Animations and effects do not: most of what they change draws the world.
-    pub fn is_tweak(&self) -> bool {
+    /// Nothing the game is seen to run.
+    pub fn is_silent(&self) -> bool {
+        self.adding + self.on_playing + self.on_interface + self.drawing == 0
+    }
+
+    /// Animations and effects: most of what it changes draws the world.
+    pub fn is_picture(&self) -> bool {
         let picture = self.picturing + self.on_picture;
-        let all = self.adding + self.on_playing + self.on_interface;
-        all > 0 && picture * 2 <= all
+        picture * 2 > self.adding + self.on_playing + self.on_interface
     }
 
     /// Each type with the game's type it comes down to.
-    fn add_types<'a>(&mut self, types: &'a [Type], game: &Game) -> Vec<(&'a str, Option<String>)> {
+    fn add_types<'a>(
+        &mut self,
+        types: &'a [Type],
+        for_settings: impl FnOnce(HashSet<String>) -> HashSet<String>,
+        game: &Game,
+    ) -> Vec<(&'a str, Option<String>)> {
         let draws = drawing(types, game.drawing_types());
         let by_name: HashMap<&str, &Type> = types.iter().map(|t| (t.name.as_str(), t)).collect();
         let root = |t: &Type| -> Option<String> {
@@ -98,13 +109,30 @@ impl Facts {
             Some(parent)
         };
         let roots: Vec<_> = types.iter().map(|t| (t.name.as_str(), root(t))).collect();
+        let is_itself = |from: &Option<String>| {
+            let from = from.as_deref();
+            from.is_some_and(|from| MOD_ITSELF.contains(&from))
+        };
+        let helps_draw =
+            |t: &Type, from: &str| !game.has(from) && t.methods.iter().any(|m| m.takes_rect);
+        let mut helpers: HashSet<&str> = types
+            .iter()
+            .zip(&roots)
+            .filter(|(t, (_, from))| helps_draw(t, from.as_deref().unwrap_or_default()))
+            .map(|(t, _)| t.name.as_str())
+            .collect();
+        if !helpers.is_empty() {
+            let page = roots.iter().filter(|(_, from)| is_itself(from));
+            let page = for_settings(page.map(|(name, _)| name.to_string()).collect());
+            helpers.retain(|name| !page.contains(*name));
+        }
         for (t, (_, from)) in types.iter().zip(&roots) {
             self.types += 1;
             let from = from.as_deref().unwrap_or_default();
             if MOD_ITSELF.contains(&from) {
                 continue;
             }
-            if draws.contains(&t.name) {
+            if draws.contains(&t.name) || helpers.contains(t.name.as_str()) {
                 self.drawing += 1;
                 continue;
             }
@@ -153,12 +181,13 @@ impl Code {
     pub fn add<'a>(
         &mut self,
         types: &'a [Type],
+        for_settings: impl FnOnce(HashSet<String>) -> HashSet<String>,
         patches: &[Patch],
         looked_up: &[(String, String)],
         hand_applied: &[Patch],
         game: &Game,
     ) -> Vec<(&'a str, Option<String>)> {
-        let roots = self.facts.add_types(types, game);
+        let roots = self.facts.add_types(types, for_settings, game);
         for p in patches {
             let when = game.method(&p.target, &p.method).and_then(|runs| runs.when);
             self.aim(&p.target, &p.method, p.does, when);
@@ -236,6 +265,7 @@ pub fn read(mod_root: &Path, game_version: &str, game: &Game) -> Code {
                 let types = assembly.types();
                 let roots = code.add(
                     &types,
+                    |page| settings_page::only_for(page, &assembly, &assembly.layout()),
                     &assembly.patches(),
                     &assembly.looked_up(),
                     &assembly.hand_applied(),
@@ -250,9 +280,13 @@ pub fn read(mod_root: &Path, game_version: &str, game: &Game) -> Code {
             }
         }
     }
-    let may_load = loadfolders::every_folder(mod_root, game_version);
-    code.facts.has_content = asked.adds_content(&may_load, game);
-    code.finish(game)
+    let mut code = code.finish(game);
+    if code.facts.types > 0 {
+        let may_load = loadfolders::every_folder(mod_root, game_version);
+        let shown = code.facts.drawing + code.facts.on_interface;
+        code.facts.content = asked.content(&may_load, shown + 1, game);
+    }
+    code
 }
 
 #[cfg(test)]
@@ -330,6 +364,7 @@ mod tests {
             a_type("My.Dialog", Some("Verse.Window"), &[]),
             a_type("My.SubDialog", Some("My.Dialog"), &[]),
             a_type("My.Painter", None, &[("Draw", true)]),
+            a_type("My.Rows", None, &[("Next", true)]),
             a_type("My.Robot", Some("Verse.Pawn"), &[("Kill", false)]),
             a_type("My.Note", Some("Verse.Thing"), &[("Read", false)]),
             a_type("My.Cache", Some("Verse.MapComponent"), &[]),
@@ -346,9 +381,14 @@ mod tests {
             a_type("My.Util", Some("System.Object"), &[("Sum", false)]),
         ];
         let mut code = Code::default();
-        code.add(&types, &[], &[], &[], &game());
+        let for_settings = |mut page: HashSet<String>| {
+            assert_eq!(page, ["My.Settings", "My.Options"].map(String::from).into());
+            page.insert("My.Rows".into());
+            page
+        };
+        code.add(&types, for_settings, &[], &[], &[], &game());
         let facts = code.finish(&game()).facts;
-        assert_eq!((facts.types, facts.drawing, facts.adding), (9, 3, 1));
+        assert_eq!((facts.types, facts.drawing, facts.adding), (10, 3, 1));
     }
 
     #[test]
@@ -369,7 +409,7 @@ mod tests {
         ];
         let mut code = Code::default();
         let by_hand = [patch("Verse.Pawn", "Kill", PREFIX)];
-        code.add(&[], &patches, &looked_up, &by_hand, &game());
+        code.add(&[], |page| page, &patches, &looked_up, &by_hand, &game());
         let code = code.finish(&game());
         let aims: Vec<(String, Option<When>)> = code
             .aims
@@ -408,32 +448,37 @@ mod tests {
     }
 
     #[test]
-    fn code_is_interface_when_it_draws_and_does_no_more_to_how_the_game_plays() {
+    fn code_is_interface_when_it_shows_more_than_it_does_for_the_game() {
         let draws = Facts {
-            drawing: 1,
+            drawing: 2,
             on_interface: 2,
             on_playing: 3,
             ..Facts::default()
         };
         assert!(draws.is_interface());
         let plays_more = Facts { adding: 1, ..draws };
-        assert!(!plays_more.is_interface() && plays_more.is_tweak());
+        assert!(!plays_more.is_interface());
+        let has_more = Facts {
+            content: 1,
+            ..draws
+        };
+        assert!(!has_more.is_interface());
         let asked_by_a_click = Facts {
             drawing: 0,
             on_playing: 0,
             ..draws
         };
-        assert!(!asked_by_a_click.is_interface() && asked_by_a_click.is_tweak());
+        assert!(!asked_by_a_click.is_interface());
         let on_a_window = Facts {
             on_drawing: 1,
             ..asked_by_a_click
         };
         assert!(on_a_window.is_interface());
-        assert!(!Facts::default().is_interface() && !Facts::default().is_tweak());
+        assert!(!Facts::default().is_interface() && Facts::default().is_silent());
     }
 
     #[test]
-    fn a_mod_patching_mostly_what_draws_the_world_is_no_tweak() {
+    fn a_mod_patching_mostly_what_draws_the_world_is_a_picture() {
         let runs = [
             ("Verse.PawnRenderer", "BodyAngle", When::Playing),
             ("Verse.PawnRenderUtility", "DrawEquipment", When::Playing),
@@ -454,12 +499,12 @@ mod tests {
                 .map(|at| patch(runs[*at].0, runs[*at].1, POSTFIX))
                 .collect();
             let mut code = Code::default();
-            code.add(&[], &patches, &[], &[], &game);
+            code.add(&[], |page| page, &patches, &[], &[], &game);
             code.finish(&game).facts
         };
         let animation = facts(&[0, 1, 2, 3]);
         assert_eq!((animation.on_playing, animation.on_picture), (4, 3));
-        assert!(!animation.is_tweak());
-        assert!(facts(&[0, 1, 3, 4]).is_tweak(), "as much of it is play");
+        assert!(animation.is_picture());
+        assert!(!facts(&[0, 1, 3, 4]).is_picture(), "as much of it is play");
     }
 }
