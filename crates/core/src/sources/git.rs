@@ -307,7 +307,7 @@ pub fn move_to(mod_root: &Path, hash: &str) -> Result<()> {
     )?;
     if own != "0" {
         return Err(Error::refused(said!(
-            "The folder has commits of its own, which would be lost"
+            "The folder has local commits that would be lost"
         )));
     }
     let reset = ["reset", "--quiet", "--keep", hash];

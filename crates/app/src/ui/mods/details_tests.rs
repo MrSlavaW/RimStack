@@ -262,8 +262,8 @@ fn every_texture_of_the_game_the_active_mods_replace_is_in_one_list() {
     let last = "Fixture Mod 035";
     assert_eq!(all.mods, [(last.to_string(), 2)], "the last loaded is used");
     assert_eq!(all.textures[0].others.len(), 1);
-    assert_eq!(all.named("mod 035").len(), 2);
-    assert_eq!(all.named("mod 038").len(), 0);
+    assert_eq!(all.filtered("mod 035").len(), 2);
+    assert_eq!(all.filtered("mod 038").len(), 0);
 
     let file = |n: &str| {
         let of = format!("fx/game/Mods/fixture-{n}/Textures/Things/Shared.png");

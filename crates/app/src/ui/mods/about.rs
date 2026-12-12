@@ -428,14 +428,16 @@ impl DetailsView {
         if of_the_game > 0 {
             let said = put(&say_n!(
                 of_the_game,
-                "{} texture of the game",
-                "{} textures of the game"
+                "{} vanilla texture",
+                "{} vanilla textures"
             ));
             lines.push(
                 div()
                     .flex()
                     .gap(theme::GAP_TINY)
-                    .child(label(theme, theme.body(), c.ink2, put(&say!("Replaces"))).w(label_width))
+                    .child(
+                        label(theme, theme.body(), c.ink2, put(&say!("Replaces"))).w(label_width),
+                    )
                     .child(
                         div()
                             .flex()
@@ -453,13 +455,11 @@ impl DetailsView {
                             )
                             .child(
                                 Btn::new("compare-game", put(&say!("Compare")))
-                                    .spoken(put(&say!("Compare with the game's textures")))
+                                    .spoken(put(&say!("Compare with vanilla")))
                                     .tip(put(&say!(
-                                        "This mod's version of each of the game's textures beside the game's own"
+                                        "This mod's textures side by side with vanilla"
                                     )))
-                                    .on_click(
-                                        self.on_mods(|mods, cx| mods.compare_with_game(cx)),
-                                    ),
+                                    .on_click(self.on_mods(|mods, cx| mods.compare_with_game(cx))),
                             ),
                     )
                     .into_any_element(),

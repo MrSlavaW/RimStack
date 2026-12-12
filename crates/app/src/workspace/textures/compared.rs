@@ -141,7 +141,7 @@ impl Comparison {
     }
 
     /// By the texture's name, or its mod's where they are of several.
-    pub fn named(&self, filter: &str) -> Vec<&Shared> {
+    pub fn filtered(&self, filter: &str) -> Vec<&Shared> {
         let filter = filter.trim().to_lowercase();
         self.textures
             .iter()

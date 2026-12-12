@@ -442,11 +442,7 @@ impl LoadOrder {
             Action::FollowUpdates { mod_id: id },
         );
         if !subject.frozen.is_empty() {
-            group.push(Entry::item(
-                say!("Follow its updates again"),
-                "play",
-                follow,
-            ));
+            group.push(Entry::item(say!("Unfreeze"), "play", follow));
             return group;
         }
         group.push(Entry::item(say!("Update"), "download", update));
@@ -686,10 +682,7 @@ mod tests {
             note.frozen = "0123456789".into()
         });
         let frozen = shown(&menu(&mut order, &app, "ann.roads", &["ann.roads"]));
-        assert_eq!(
-            frozen[at + 1..at + 3],
-            ["Repository", "Follow its updates again"]
-        );
+        assert_eq!(frozen[at + 1..at + 3], ["Repository", "Unfreeze"]);
         assert!(matches!(
             &entries[at + 1].action,
             Some(Action::OpenUrl { url }) if url == "https://github.com/ann/roads"

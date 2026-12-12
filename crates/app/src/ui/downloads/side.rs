@@ -123,7 +123,7 @@ impl Downloads {
                     .child(
                         Btn::new("activate-looked-up", put(&say!("Activate these mods")))
                             .icon("check")
-                            .tip(put(&say!("The mods installed are activated now, the others go on the download list and are activated once downloaded. One Undo takes them off again.")))
+                            .tip(put(&say!("Activates the installed mods now, and the missing ones once downloaded. You can undo it.")))
                             .on_click(activate),
                     )
                     .into_any_element(),

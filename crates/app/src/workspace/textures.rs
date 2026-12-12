@@ -660,8 +660,8 @@ mod tests {
         let compared = app.compare_textures(a, b).unwrap();
         assert_eq!((compared.total, compared.kept_earlier), (1, 0));
         assert_eq!(compared.textures[0].used.to_string(), "Ann.B");
-        assert_eq!(compared.named(" ROCK").len(), 1);
-        assert!(compared.named("tree").is_empty());
+        assert_eq!(compared.filtered(" ROCK").len(), 1);
+        assert!(compared.filtered("tree").is_empty());
 
         let said = app.keep_all_textures(&compared, true).unwrap();
         assert_eq!(said.to_string(), "Set aside 1 texture of Ann.B");

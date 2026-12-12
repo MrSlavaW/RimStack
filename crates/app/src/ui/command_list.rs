@@ -275,7 +275,7 @@ impl Shell {
         });
         push(
             !demo && packed,
-            say!("Compare with the game's textures"),
+            say!("Compare with vanilla"),
             &order,
             none.clone(),
             Rc::new(|_, _, cx| super::navigate::go(super::navigate::Go::CompareWithGame, cx)),

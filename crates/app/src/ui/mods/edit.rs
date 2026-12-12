@@ -104,15 +104,15 @@ impl Mods {
         let app = super::super::app(cx);
         let (here, absent) = self.list.read(cx).order.to_activate(&app, &ids);
         if here.is_empty() && absent.is_empty() {
-            let said = put(&say!("These mods are all active already"));
+            let said = put(&say!("These mods are already active"));
             return notices::say(said, notices::Tone::Plain, cx);
         }
         self.take_ids(Side::Inactive, &here, None, cx);
         if !absent.is_empty() {
             let said = say_n!(
                 absent.len(),
-                "{} mod not installed yet: it is activated once downloaded",
-                "{} mods not installed yet: they are activated once downloaded"
+                "{} missing mod will be activated once downloaded",
+                "{} missing mods will be activated once downloaded"
             );
             notices::say(put(&said), notices::Tone::Plain, cx);
             self.arriving.extend(absent);

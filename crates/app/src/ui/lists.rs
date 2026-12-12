@@ -295,7 +295,7 @@ impl Lists {
                         match written {
                             Ok(file) => {
                                 lists.open = None;
-                                let said = say!("The load order is written to {}", file.display());
+                                let said = say!("Load order saved to {}", file.display());
                                 notices::say(put(&said), notices::Tone::Ok, cx);
                             }
                             Err(problem) => {
@@ -580,13 +580,13 @@ impl Lists {
                 .child(
                     Btn::new("import-list", put(&say!("Open a list…")))
                         .icon("folder-open")
-                        .tip(put(&say!("A list in a file becomes the load order: a ModsConfig.xml, a list the game or RimSort saved, or text. Save writes it.")))
+                        .tip(put(&say!("Loads a mod list from a file: ModsConfig.xml, a list from the game or RimSort, or text. Click Save to apply it.")))
                         .on_click(cx.listener(|lists, _, window, cx| lists.import(window, cx))),
                 )
                 .child(
                     Btn::new("export-list", put(&say!("Save to a file…")))
                         .icon("save")
-                        .tip(put(&say!("Writes the load order to a file that RimStack, RimSort and the game read: .xml as ModsConfig.xml, .txt as text")))
+                        .tip(put(&say!("Saves the load order as .xml or .txt, for RimStack, RimSort or the game")))
                         .on_click(cx.listener(|lists, _, window, cx| lists.export(window, cx))),
                 )
                 .into_any_element(),

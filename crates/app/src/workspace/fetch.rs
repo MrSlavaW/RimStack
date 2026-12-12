@@ -111,7 +111,7 @@ impl App {
         let frozen = self.frozen_at(id);
         if !frozen.is_empty() {
             return Done::told(Err(Error::refused(said!(
-                "{} is frozen at {}: let it follow its updates first",
+                "{} is frozen at {}. Unfreeze it first.",
                 name,
                 git::short(&frozen)
             ))));
@@ -184,7 +184,7 @@ impl App {
         };
         let changes = Changes::NOTES | Changes::UPDATES;
         self.change_notes(&[id], changes, |note| note.frozen.clear());
-        Done::told(Ok(say!("{} follows its updates again", name)))
+        Done::told(Ok(say!("{} is no longer frozen", name)))
     }
 
     pub fn clone_repository(&self, link: &str) -> Done {

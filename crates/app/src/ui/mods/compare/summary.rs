@@ -101,7 +101,7 @@ impl DetailsView {
             .flex()
             .flex_col()
             .child(
-                label(theme, theme.heading(), c.ink, put(&say!("Textures of the game")))
+                label(theme, theme.heading(), c.ink, put(&say!("Vanilla textures")))
                     .font_weight(theme.semibold),
             )
             .child(
@@ -110,7 +110,7 @@ impl DetailsView {
                     .sized_text(theme, theme.body())
                     .text_color(c.ink2)
                     .child(put(&say!(
-                        "Each texture of the game an active mod replaces, beside the version the game shows. Keeping the game's sets every mod's version of it aside."
+                        "Vanilla textures replaced by your active mods. Keeping a vanilla one sets aside every mod's version of it."
                     ))),
             )
             .child(group_title(theme, put(&say!("So far"))))

@@ -91,7 +91,7 @@ impl Mods {
                         )
                         .child(
                             Btn::new("bulk-category", put(&say!("Category…")))
-                                .tip(put(&say!("Files every selected mod under a category")))
+                                .tip(put(&say!("Sets the category of the selected mods")))
                                 .pops(move |above, window, cx| {
                                     let at = gpui::point(above.left(), above.top());
                                     let _ = filing.update(cx, |mods, cx| {

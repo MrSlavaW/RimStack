@@ -164,7 +164,7 @@ impl CompareView {
         self.listed = Rc::new(
             self.comparison
                 .as_ref()
-                .map(|c| c.named(&filter).into_iter().cloned().collect())
+                .map(|c| c.filtered(&filter).into_iter().cloned().collect())
                 .unwrap_or_default(),
         );
     }
@@ -424,7 +424,7 @@ impl Render for CompareView {
             match (self.sides, &self.comparison) {
                 (Some(_), _) => put(&say!("These two mods share no textures now.")),
                 (None, None) => put(&say!("Counting textures…")),
-                (None, Some(_)) => put(&say!("No active mod replaces a texture of the game")),
+                (None, Some(_)) => put(&say!("No active mod replaces a vanilla texture")),
             }
         });
         let body = match (&texture, self.mode) {

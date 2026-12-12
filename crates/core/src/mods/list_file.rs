@@ -45,7 +45,7 @@ pub fn read(text: &str) -> Result<Vec<String>> {
         _ => share::ids_in(text),
     };
     match found.is_empty() {
-        true => Err(Error::format(said!("No list of mods was found in it"))),
+        true => Err(Error::format(said!("No mod list found in this file"))),
         false => Ok(found),
     }
 }

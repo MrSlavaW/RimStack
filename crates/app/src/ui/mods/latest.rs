@@ -81,16 +81,16 @@ impl DetailsView {
             let frozen = !details.frozen.is_empty();
             let (said, shown, tip, to) = match frozen {
                 true => (
-                    put(&say!("Follow its updates again")),
+                    put(&say!("Unfreeze")),
                     "play",
-                    put(&say!("Updates move this mod to its newest commit again.")),
+                    put(&say!("Lets this mod update again.")),
                     Go::FollowUpdates(id),
                 ),
                 false => (
                     put(&say!("Freeze")),
                     "pause",
                     put(&say!(
-                        "Keeps this mod at the commit it is at: no update moves it until it follows its updates again."
+                        "Keeps this mod at its current commit. Updates skip it until you unfreeze it."
                     )),
                     Go::Freeze(id, None),
                 ),
@@ -110,7 +110,7 @@ impl DetailsView {
                         .sized_text(theme, theme.body())
                         .text_color(c.ink2)
                         .child(put(&say!(
-                            "Frozen at {}: no update moves it",
+                            "Frozen at {}. Updates skip it.",
                             short(&details.frozen)
                         )))
                         .into_any_element(),
@@ -217,7 +217,7 @@ fn commit_row(
                     .icon("pause")
                     .spoken(put(&say!("Freeze at {}", short(&commit.hash))))
                     .tip(put(&say!(
-                        "Puts the mod's folder at this commit and keeps it there. Local changes are never lost: Git stops instead."
+                        "Switches the mod to this commit and keeps it there. Your local changes are never overwritten."
                     )))
                     .on_click(move |_, _, cx| go(Go::Freeze(id, Some(hash.clone())), cx)),
             )
