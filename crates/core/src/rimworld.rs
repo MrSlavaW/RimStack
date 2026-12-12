@@ -1,6 +1,7 @@
 pub mod about;
 pub mod call_graph;
 pub mod code;
+pub mod defs;
 pub mod dotnet;
 pub mod engine;
 pub mod game;

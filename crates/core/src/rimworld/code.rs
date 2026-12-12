@@ -1,18 +1,12 @@
-use crate::rimworld::dotnet::{Assembly, Does, Patch, Type};
+use crate::rimworld::defs::{self, Asked};
+use crate::rimworld::dotnet::{Assembly, Does, Method, Patch, Type};
 use crate::rimworld::game::{Game, When, drawing};
+use crate::rimworld::loadfolders;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Extending these says nothing about what a mod is for.
 const MOD_ITSELF: [&str; 2] = ["Verse.Mod", "Verse.ModSettings"];
-
-/// Extending these adds nothing to the game's world.
-const HOOKS: [&str; 4] = [
-    "Verse.GameComponent",
-    "Verse.MapComponent",
-    "RimWorld.Planet.WorldComponent",
-    "Verse.Def",
-];
 
 /// What the game's types that draw its world, not its interface, are named after.
 const PICTURING: [&str; 10] = [
@@ -39,12 +33,16 @@ pub struct Aim {
 }
 
 impl Aim {
-    /// A change to how the world looks: a pawn's pose, a thing's picture, an effect.
     fn is_picture(&self) -> bool {
-        let of_type = self.target.rsplit('.').next().unwrap_or_default();
-        let method = self.method.strip_prefix("get_").unwrap_or(&self.method);
-        PICTURING.iter().any(|named| of_type.starts_with(named)) || method.starts_with("Draw")
+        is_picture(&self.target, &self.method)
     }
+}
+
+/// It sets how the world looks: a pawn's pose, a thing's picture, an effect.
+fn is_picture(of_type: &str, method: &str) -> bool {
+    let of_type = of_type.rsplit('.').next().unwrap_or_default();
+    let method = method.strip_prefix("get_").unwrap_or(method);
+    PICTURING.iter().any(|named| of_type.starts_with(named)) || method.starts_with("Draw")
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -52,34 +50,41 @@ pub struct Facts {
     pub types: usize,
     /// Not counting the settings page.
     pub drawing: usize,
+    /// Those that put code of the mod's where the game runs it.
     pub adding: usize,
+    /// Those of `adding` that set how the world looks.
+    pub picturing: usize,
     pub patches: usize,
     pub on_playing: usize,
     /// Those of `on_playing` that change how the world looks.
     pub on_picture: usize,
     pub on_interface: usize,
+    /// Those of `on_interface` on a type that draws.
+    pub on_drawing: usize,
     pub on_loading: usize,
     pub replacing: usize,
+    /// It has something of its own for the game, not only what its code works with.
+    pub has_content: bool,
 }
 
 impl Facts {
+    /// An action asked for by a click runs from the interface too: without a thing drawn, it
+    /// changes how the game plays.
     pub fn is_interface(&self) -> bool {
-        let mostly = |part: usize, whole: usize| whole > 0 && part * 2 >= whole;
-        let draws_more = self.drawing > 0 && self.drawing >= self.adding * 2;
-        let much_of_it = self.drawing * 5 >= self.types || mostly(self.on_interface, self.patches);
-        draws_more && much_of_it
+        let draws = self.drawing + self.on_drawing > 0;
+        draws && self.drawing + self.on_interface >= self.adding + self.on_playing
     }
 
     /// Performance mods count here too: a faster method and a changed one are the same patch.
-    /// Animations and effects do not: most of what they patch draws the world.
+    /// Animations and effects do not: most of what they change draws the world.
     pub fn is_tweak(&self) -> bool {
-        self.patches >= 3
-            && self.on_playing * 2 >= self.patches
-            && self.adding == 0
-            && self.on_picture * 2 <= self.on_playing
+        let picture = self.picturing + self.on_picture;
+        let all = self.adding + self.on_playing + self.on_interface;
+        all > 0 && picture * 2 <= all
     }
 
-    fn add_types(&mut self, types: &[Type], game: &Game) {
+    /// Each type with the game's type it comes down to.
+    fn add_types<'a>(&mut self, types: &'a [Type], game: &Game) -> Vec<(&'a str, Option<String>)> {
         let draws = drawing(types, game.drawing_types());
         let by_name: HashMap<&str, &Type> = types.iter().map(|t| (t.name.as_str(), t)).collect();
         let root = |t: &Type| -> Option<String> {
@@ -92,29 +97,42 @@ impl Facts {
             }
             Some(parent)
         };
-        for t in types {
+        let roots: Vec<_> = types.iter().map(|t| (t.name.as_str(), root(t))).collect();
+        for (t, (_, from)) in types.iter().zip(&roots) {
             self.types += 1;
-            let from = root(t);
             let from = from.as_deref().unwrap_or_default();
             if MOD_ITSELF.contains(&from) {
                 continue;
             }
             if draws.contains(&t.name) {
                 self.drawing += 1;
-            } else if game.has(from) && !HOOKS.contains(&from) {
-                self.adding += 1;
+                continue;
             }
+            let runs = |m: &&Method| game.method(from, &m.name).is_some_and(|r| r.when.is_some());
+            let mut run = t
+                .methods
+                .iter()
+                .filter(|m| !m.name.starts_with('.'))
+                .filter(runs)
+                .peekable();
+            self.adding += usize::from(run.peek().is_some());
+            self.picturing += usize::from(run.any(|m| is_picture(from, &m.name)));
         }
+        roots
     }
 
-    fn add_aim(&mut self, aim: &Aim) {
+    fn add_aim(&mut self, aim: &Aim, game: &Game) {
         self.patches += 1;
         match aim.when {
             Some(When::Playing) => {
                 self.on_playing += 1;
                 self.on_picture += usize::from(aim.is_picture());
             }
-            Some(When::Interface) => self.on_interface += 1,
+            Some(When::Interface) => {
+                self.on_interface += 1;
+                let draws = game.drawing_types().contains(&aim.target);
+                self.on_drawing += usize::from(draws);
+            }
             Some(When::Loading) => self.on_loading += 1,
             None => {}
         }
@@ -130,16 +148,17 @@ pub struct Code {
 }
 
 impl Code {
-    /// Looked-up members aim with no patch kinds.
-    pub fn add(
+    /// Looked-up members aim with no patch kinds. Gives each type with the game's type it comes
+    /// down to.
+    pub fn add<'a>(
         &mut self,
-        types: &[Type],
+        types: &'a [Type],
         patches: &[Patch],
         looked_up: &[(String, String)],
         hand_applied: &[Patch],
         game: &Game,
-    ) {
-        self.facts.add_types(types, game);
+    ) -> Vec<(&'a str, Option<String>)> {
+        let roots = self.facts.add_types(types, game);
         for p in patches {
             let when = game.method(&p.target, &p.method).and_then(|runs| runs.when);
             self.aim(&p.target, &p.method, p.does, when);
@@ -154,6 +173,7 @@ impl Code {
                 self.aim(&p.target, &p.method, p.does, runs.when);
             }
         }
+        roots
     }
 
     fn aim(&mut self, target: &str, method: &str, does: Does, when: Option<When>) {
@@ -169,20 +189,19 @@ impl Code {
         }
     }
 
-    fn finish(mut self) -> Self {
+    fn finish(mut self, game: &Game) -> Self {
         self.aims
             .sort_by(|a, b| (&a.target, &a.method).cmp(&(&b.target, &b.method)));
         for aim in &self.aims {
-            self.facts.add_aim(aim);
+            self.facts.add_aim(aim, game);
         }
         self
     }
 }
 
-fn assembly_folders(mod_root: &Path, game_version: &str) -> Vec<PathBuf> {
+fn assembly_folders(mod_root: &Path, loaded: &[PathBuf]) -> Vec<PathBuf> {
     let has_code = |folder: PathBuf| Some(folder.join("Assemblies")).filter(|f| f.is_dir());
-    let loaded = crate::rimworld::loadfolders::folders(mod_root, game_version, &|_| false);
-    let found: Vec<PathBuf> = loaded.into_iter().filter_map(has_code).collect();
+    let found: Vec<PathBuf> = loaded.iter().cloned().filter_map(has_code).collect();
     if !found.is_empty() {
         return found;
     }
@@ -196,7 +215,9 @@ fn assembly_folders(mod_root: &Path, game_version: &str) -> Vec<PathBuf> {
 /// say nothing about the mod.
 pub fn read(mod_root: &Path, game_version: &str, game: &Game) -> Code {
     let mut code = Code::default();
-    for folder in assembly_folders(mod_root, game_version) {
+    let mut asked = Asked::default();
+    let loaded = loadfolders::folders(mod_root, game_version, &|_| false);
+    for folder in assembly_folders(mod_root, &loaded) {
         let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
         for dll in files.map(|e| e.path()) {
             if !dll
@@ -212,17 +233,26 @@ pub fn read(mod_root: &Path, game_version: &str, game: &Game) -> Code {
                 continue;
             };
             if assembly.references().iter().any(|r| r == "Assembly-CSharp") {
-                code.add(
-                    &assembly.types(),
+                let types = assembly.types();
+                let roots = code.add(
+                    &types,
                     &assembly.patches(),
                     &assembly.looked_up(),
                     &assembly.hand_applied(),
                     game,
                 );
+                let roots = roots
+                    .into_iter()
+                    .map(|(name, root)| (name.to_string(), root));
+                asked.types.extend(roots);
+                asked.names.extend(assembly.names());
+                asked.saved.extend(defs::saved(&assembly.given_outside()));
             }
         }
     }
-    code.finish()
+    let may_load = loadfolders::every_folder(mod_root, game_version);
+    code.facts.has_content = asked.adds_content(&may_load, game);
+    code.finish(game)
 }
 
 #[cfg(test)]
@@ -300,7 +330,8 @@ mod tests {
             a_type("My.Dialog", Some("Verse.Window"), &[]),
             a_type("My.SubDialog", Some("My.Dialog"), &[]),
             a_type("My.Painter", None, &[("Draw", true)]),
-            a_type("My.Robot", Some("Verse.Pawn"), &[]),
+            a_type("My.Robot", Some("Verse.Pawn"), &[("Kill", false)]),
+            a_type("My.Note", Some("Verse.Thing"), &[("Read", false)]),
             a_type("My.Cache", Some("Verse.MapComponent"), &[]),
             a_type(
                 "My.Settings",
@@ -316,8 +347,8 @@ mod tests {
         ];
         let mut code = Code::default();
         code.add(&types, &[], &[], &[], &game());
-        let facts = code.finish().facts;
-        assert_eq!((facts.types, facts.drawing, facts.adding), (8, 3, 1));
+        let facts = code.finish(&game()).facts;
+        assert_eq!((facts.types, facts.drawing, facts.adding), (9, 3, 1));
     }
 
     #[test]
@@ -339,7 +370,7 @@ mod tests {
         let mut code = Code::default();
         let by_hand = [patch("Verse.Pawn", "Kill", PREFIX)];
         code.add(&[], &patches, &looked_up, &by_hand, &game());
-        let code = code.finish();
+        let code = code.finish(&game());
         let aims: Vec<(String, Option<When>)> = code
             .aims
             .iter()
@@ -377,20 +408,28 @@ mod tests {
     }
 
     #[test]
-    fn code_is_interface_only_when_the_facts_are_plain() {
-        let facts = |types, drawing, adding, patches, on_interface| Facts {
-            types,
-            drawing,
-            adding,
-            patches,
-            on_interface,
+    fn code_is_interface_when_it_draws_and_does_no_more_to_how_the_game_plays() {
+        let draws = Facts {
+            drawing: 1,
+            on_interface: 2,
+            on_playing: 3,
             ..Facts::default()
         };
-        assert!(facts(168, 39, 0, 20, 12).is_interface());
-        assert!(facts(37, 6, 0, 13, 13).is_interface());
-        assert!(!facts(298, 3, 216, 36, 2).is_interface());
-        assert!(!facts(9, 0, 0, 4, 4).is_interface());
-        assert!(!Facts::default().is_interface());
+        assert!(draws.is_interface());
+        let plays_more = Facts { adding: 1, ..draws };
+        assert!(!plays_more.is_interface() && plays_more.is_tweak());
+        let asked_by_a_click = Facts {
+            drawing: 0,
+            on_playing: 0,
+            ..draws
+        };
+        assert!(!asked_by_a_click.is_interface() && asked_by_a_click.is_tweak());
+        let on_a_window = Facts {
+            on_drawing: 1,
+            ..asked_by_a_click
+        };
+        assert!(on_a_window.is_interface());
+        assert!(!Facts::default().is_interface() && !Facts::default().is_tweak());
     }
 
     #[test]
@@ -416,7 +455,7 @@ mod tests {
                 .collect();
             let mut code = Code::default();
             code.add(&[], &patches, &[], &[], &game);
-            code.finish().facts
+            code.finish(&game).facts
         };
         let animation = facts(&[0, 1, 2, 3]);
         assert_eq!((animation.on_playing, animation.on_picture), (4, 3));

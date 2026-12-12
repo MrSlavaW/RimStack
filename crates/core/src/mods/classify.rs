@@ -18,9 +18,6 @@ pub struct Standing {
     pub dependents: usize,
 }
 
-/// A mod with defs counts as interface only from this many drawing types.
-const OWN_WINDOWS: usize = 5;
-
 pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if standing.official {
         return Category::Game;
@@ -31,11 +28,13 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if standing.dependents >= 2 {
         return Category::Libraries;
     }
-    let few_windows = kinds.defs && facts.drawing < OWN_WINDOWS;
-    if facts.is_interface() && !few_windows {
+    if facts.has_content {
+        return Category::Content;
+    }
+    if facts.is_interface() {
         return Category::Interface;
     }
-    if !kinds.defs && facts.is_tweak() {
+    if facts.is_tweak() {
         return Category::Tweaks;
     }
     if kinds.defs || kinds.assemblies {
@@ -95,48 +94,35 @@ mod tests {
     }
 
     #[test]
-    fn code_that_is_interface_decides_also_beside_defs() {
+    fn what_a_mod_adds_to_the_game_comes_before_its_code() {
         let alone = Standing::default();
         let with_defs = Kinds { defs: true, ..CODE };
         assert_eq!(classify(with_defs, &draws(), alone), Category::Interface);
-        let two_windows = Facts {
-            types: 3,
-            drawing: 2,
-            ..Facts::default()
+        let adds = Facts {
+            has_content: true,
+            ..draws()
         };
-        assert_eq!(classify(with_defs, &two_windows, alone), Category::Content);
-        assert_eq!(classify(CODE, &two_windows, alone), Category::Interface);
+        assert_eq!(classify(with_defs, &adds, alone), Category::Content);
     }
 
     #[test]
-    fn code_that_changes_how_the_game_plays_and_adds_nothing_is_a_tweak() {
+    fn code_that_changes_how_the_game_plays_is_a_tweak_however_little_it_is() {
         let alone = Standing::default();
-        let ticking = Facts {
-            types: 12,
-            patches: 6,
-            on_playing: 6,
+        let one_patch = Facts {
+            types: 2,
+            patches: 1,
+            on_playing: 1,
             ..Facts::default()
         };
-        assert_eq!(classify(CODE, &ticking, alone), Category::Tweaks);
+        assert_eq!(classify(CODE, &one_patch, alone), Category::Tweaks);
         let with_defs = Kinds { defs: true, ..CODE };
-        assert_eq!(classify(with_defs, &ticking, alone), Category::Content);
-        let adds = Facts {
-            adding: 1,
-            ..ticking
+        assert_eq!(classify(with_defs, &one_patch, alone), Category::Tweaks);
+        let on_loading = Facts {
+            on_playing: 0,
+            on_loading: 1,
+            ..one_patch
         };
-        assert_eq!(classify(CODE, &adds, alone), Category::Content);
-        let two_patches = Facts {
-            patches: 2,
-            on_playing: 2,
-            ..ticking
-        };
-        assert_eq!(classify(CODE, &two_patches, alone), Category::Content);
-        let elsewhere = Facts {
-            on_playing: 2,
-            on_loading: 4,
-            ..ticking
-        };
-        assert_eq!(classify(CODE, &elsewhere, alone), Category::Content);
+        assert_eq!(classify(CODE, &on_loading, alone), Category::Content);
     }
 
     #[test]

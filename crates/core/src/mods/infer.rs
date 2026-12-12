@@ -20,6 +20,7 @@ pub struct Scanned {
 }
 
 use crate::base::path_text::has_extension;
+use crate::base::walk::subfolder;
 
 fn dlls_of(load_folders: &[PathBuf]) -> Vec<PathBuf> {
     let mut found = Vec::new();
@@ -40,14 +41,6 @@ fn dlls_of(load_folders: &[PathBuf]) -> Vec<PathBuf> {
 fn xml_files(dir: &Path, into: &mut Vec<PathBuf>) {
     let is_xml = |file: &PathBuf| has_extension(file, "xml");
     into.extend(crate::base::walk::files(dir).into_iter().filter(is_xml));
-}
-
-pub(crate) fn subfolder(folder: &Path, name: &str) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(folder).ok()?;
-    let found = entries
-        .flatten()
-        .find(|e| e.file_name().eq_ignore_ascii_case(name));
-    found.map(|e| e.path()).filter(|p| p.is_dir())
 }
 
 fn between<'a>(text: &'a str, open: &'a str, close: &'a str) -> impl Iterator<Item = &'a str> {

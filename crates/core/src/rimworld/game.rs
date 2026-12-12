@@ -1,4 +1,5 @@
 use crate::rimworld::call_graph::{Graph, NEVER};
+use crate::rimworld::defs::{self, Def};
 use crate::rimworld::dotnet::{Assembly, Base, Layout, Type};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -63,6 +64,7 @@ struct Known {
 pub struct Game {
     draws: HashSet<String>,
     types: HashMap<String, Known>,
+    defs: HashMap<String, Def>,
     ships: HashSet<String>,
 }
 
@@ -137,6 +139,7 @@ impl Game {
         Some(Self {
             draws,
             types,
+            defs: defs::of_game(&assembly, &layout),
             ships: HashSet::new(),
         })
     }
@@ -176,6 +179,11 @@ impl Game {
 
     pub(crate) fn drawing_types(&self) -> &HashSet<String> {
         &self.draws
+    }
+
+    /// What the game does with the defs of a type; `None` for a type it has not.
+    pub fn def(&self, type_name: &str) -> Option<Def> {
+        self.defs.get(type_name).copied()
     }
 
     pub fn has(&self, type_name: &str) -> bool {
@@ -228,6 +236,7 @@ impl Game {
         Self {
             draws: drawing(types, &HashSet::new()),
             types: types.iter().map(|t| (t.name.clone(), known(t))).collect(),
+            defs: HashMap::new(),
             ships: HashSet::new(),
         }
     }
