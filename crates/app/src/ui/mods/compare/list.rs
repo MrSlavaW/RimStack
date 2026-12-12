@@ -2,7 +2,8 @@ use super::*;
 
 impl CompareView {
     pub(super) fn list(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let shown = self.listed.clone();
+        let (shown, laid) = (self.listed.clone(), self.rows.clone());
+        let chosen_row = self.chosen_row();
         let (chosen, me, drawn) = (self.chosen, cx.entity().downgrade(), theme.clone());
         let row = Self::row_height(theme);
         let list = rows(
@@ -15,8 +16,19 @@ impl CompareView {
                 let theme = &drawn;
                 let c = &theme.colours;
                 range
-                    .filter_map(|at| {
+                    .filter_map(|row_at| {
+                        let (at, depth) = match laid.get(row_at)? {
+                            Row::Texture { at, depth } => (*at, *depth),
+                            folder => {
+                                let current = chosen_row == Some(row_at);
+                                return folder_row(theme, folder, row_at, current, list_width, &me);
+                            }
+                        };
                         let texture = shown.get(at)?;
+                        let left = match depth {
+                            0 => theme::GAP_WIDE,
+                            _ => theme::GAP_LARGE * depth as f32 + theme.icon() + theme::GAP_TINY,
+                        };
                         let current = at == chosen;
                         let me = me.clone();
                         Some(
@@ -42,7 +54,7 @@ impl CompareView {
                                 .child(
                                     div()
                                         .absolute()
-                                        .left(theme::GAP_WIDE)
+                                        .left(left)
                                         .right(theme::GAP_WIDE + theme::GAP_HAIR)
                                         .top_0()
                                         .bottom_0()
@@ -183,4 +195,76 @@ impl CompareView {
             )
             .into_any_element()
     }
+}
+
+fn folder_row(
+    theme: &Theme,
+    row: &Row,
+    at: usize,
+    current: bool,
+    width: Pixels,
+    me: &gpui::WeakEntity<CompareView>,
+) -> Option<AnyElement> {
+    let Row::Folder {
+        path,
+        name,
+        depth,
+        textures,
+        open,
+    } = row
+    else {
+        return None;
+    };
+    let c = &theme.colours;
+    let (me, path) = (me.clone(), path.clone());
+    let chevron = match open {
+        true => "chevron-down",
+        false => "chevron-right",
+    };
+    let row = div()
+        .id(("compare-folder", at))
+        .relative()
+        .w(width)
+        .h(theme.row())
+        .cursor_pointer()
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(theme::GAP_SMALL)
+                .right(theme::GAP_SMALL)
+                .rounded(theme::CORNER)
+                .when(current, |d| d.bg(c.chosen))
+                .when(!current, |d| d.hover(|d| d.bg(with_alpha(c.hover, 0.04)))),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(theme::GAP_LARGE * (*depth + 1) as f32)
+                .right(theme::GAP_WIDE + theme::GAP_HAIR)
+                .top_0()
+                .bottom_0()
+                .flex()
+                .items_center()
+                .gap(theme::GAP_TINY)
+                .child(icon(chevron, theme.icon(), c.ink2))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .sized_text(theme, theme.body())
+                        .font_weight(theme.semibold)
+                        .text_color(c.ink)
+                        .child(name.clone()),
+                )
+                .child(label(theme, theme.small(), c.ink2, count(*textures))),
+        )
+        .on_click(move |_, _, cx| {
+            let _ = me.update(cx, |view, cx| view.fold(&path, cx));
+        });
+    Some(row.into_any_element())
 }

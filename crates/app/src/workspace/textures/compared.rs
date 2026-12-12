@@ -91,7 +91,10 @@ pub struct Comparison {
 
 impl Comparison {
     pub(super) fn of(earlier: Side, later: Option<Side>, both: impl Iterator<Item = Pair>) -> Self {
+        let mut both: Vec<Pair> = both.collect();
+        both.sort_by(|one, other| super::folders::order(&one.name, &other.name));
         let textures: Vec<Shared> = both
+            .into_iter()
             .enumerate()
             .map(|(at, pair)| {
                 let (name, one, other) = (pair.name, pair.earlier, pair.later);

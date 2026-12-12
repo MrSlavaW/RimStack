@@ -1,8 +1,9 @@
 use super::Mods;
+use super::compare::CompareView;
 use super::edit_tests::opened_with;
 use super::notes::Picking;
 use crate::workspace::load_order::Side;
-use gpui::{Entity, HeadlessAppContext};
+use gpui::{Context, Entity, HeadlessAppContext};
 use rimstack_core::mods::library::ModId;
 
 fn active_id(mods: &Mods, nth: usize) -> ModId {
@@ -281,4 +282,78 @@ fn every_texture_of_the_game_the_active_mods_replace_is_in_one_list() {
     cx.update(|cx| mods.update(cx, |mods, cx| mods.compared_named(last, cx)));
     let filter = cx.update(|cx| view.read(cx).filter.read(cx).text().to_string());
     assert_eq!(filter, last);
+}
+
+#[test]
+fn the_folders_of_a_comparison_close_and_the_keys_pass_over_them() {
+    let (_tmp, mut cx, mods) = opened_with(|root| {
+        textures_of_the_game(root);
+        let inside = root.join("fx/game/Mods/fixture-038/Textures/Things/Building");
+        std::fs::create_dir_all(&inside).unwrap();
+        image::RgbaImage::new(4, 4)
+            .save(inside.join("Door.png"))
+            .unwrap();
+        let square = crate::workspace::textures::game::packed_square(4, [9, 9, 9, 255]);
+        crate::workspace::textures::game::pack(
+            &root.join("fx/game/Assets.zip"),
+            &[
+                ("Resources/Textures/Things/Wall.psd.dds", &square),
+                ("Resources/Textures/Things/Shared.png.dds", &square),
+                ("Resources/Textures/Things/Building/Door.png.dds", &square),
+            ],
+        );
+    });
+    cx.update(|cx| mods.update(cx, |mods, cx| mods.compare_every_mod(cx)));
+    let view = cx.update(|cx| mods.read(cx).comparing.clone()).unwrap();
+    for _ in 0..300 {
+        if cx.update(|cx| view.read(cx).comparison().is_some()) {
+            break;
+        }
+        crate::ui::made_up::step(&cx);
+    }
+    let told = |cx: &mut HeadlessAppContext,
+                act: fn(&mut CompareView, &mut Context<CompareView>)| {
+        cx.update(|cx| view.update(cx, act));
+        cx.run_until_parked();
+        cx.update(|cx| (view.read(cx).names(), view.read(cx).chosen_name()))
+    };
+    let (shared, wall, door) = ("things/shared", "things/wall", "things/building/door");
+    let (all, chosen) = told(&mut cx, |_, _| {});
+    assert_eq!(all, ["things/", shared, wall, "things/building/", door]);
+    assert_eq!(chosen, shared);
+
+    told(&mut cx, |view, cx| view.step(1, cx));
+    let (_, chosen) = told(&mut cx, |view, cx| view.step(1, cx));
+    assert_eq!(chosen, door, "the folder's own row is passed over");
+    let (listed, chosen) = told(&mut cx, |view, cx| view.fold("things/building", cx));
+    assert_eq!(listed, ["things/", shared, wall, "things/building/"]);
+    assert_eq!(chosen, door, "closing its folder leaves the texture shown");
+    let (_, chosen) = told(&mut cx, |view, cx| view.step(-1, cx));
+    assert_eq!(chosen, wall);
+    let (_, chosen) = told(&mut cx, |view, cx| view.step(1, cx));
+    assert_eq!(chosen, wall, "what a closed folder holds is passed over");
+
+    let typed = |text: &'static str| {
+        move |view: &mut CompareView, cx: &mut Context<CompareView>| {
+            view.filter
+                .update(cx, |filter, cx| filter.set_text(text, cx))
+        }
+    };
+    cx.update(|cx| view.update(cx, typed("door")));
+    let (listed, chosen) = told(&mut cx, |_, _| {});
+    assert_eq!(listed, ["things/", "things/building/", door]);
+    assert_eq!(
+        chosen, door,
+        "what is looked for is never in a closed folder"
+    );
+    cx.update(|cx| view.update(cx, typed("")));
+    let (listed, _) = told(&mut cx, |_, _| {});
+    assert_eq!(listed.len(), 4, "closed as it was before");
+
+    let (listed, _) = told(&mut cx, |view, cx| view.fold_all(cx));
+    assert_eq!(listed.len(), 5, "one press opens all where any is closed");
+    let (listed, _) = told(&mut cx, |view, cx| view.fold_all(cx));
+    assert_eq!(listed, ["things/"]);
+    let (listed, _) = told(&mut cx, |view, cx| view.fold_all(cx));
+    assert_eq!(listed.len(), 5);
 }

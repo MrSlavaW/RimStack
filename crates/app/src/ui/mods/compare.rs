@@ -1,3 +1,4 @@
+mod folders;
 mod list;
 mod picture;
 mod summary;
@@ -11,9 +12,9 @@ use crate::ui::notices;
 use crate::ui::rows::{Scrolling, bar, rows};
 use crate::ui::text_field::{Edited, TextField};
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{TextSized, label, with_alpha};
+use crate::ui::widgets::{TextSized, icon, label, with_alpha};
 use crate::words::{count, put};
-use crate::workspace::textures::{Comparison, Difference, Shared};
+use crate::workspace::textures::{Comparison, Difference, Row, Shared};
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Pixels, Point, Render, SharedString, Size,
@@ -22,7 +23,7 @@ use gpui::{
 use rimstack_core::mods::library::ModId;
 use rimstack_core::say;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 struct Cutting;
@@ -73,6 +74,10 @@ pub struct CompareView {
     places: (usize, usize),
     comparison: Option<Rc<Comparison>>,
     listed: Rc<Vec<Shared>>,
+    /// The textures listed and their folders, without what a closed one holds.
+    rows: Rc<Vec<Row>>,
+    closed: BTreeSet<String>,
+    closed_found: BTreeSet<String>,
     /// Each picture's pixels, read once until the textures are read again.
     sizes: RefCell<HashMap<String, Option<(u32, u32)>>>,
     /// The keys come here when it is first shown.
@@ -111,9 +116,7 @@ impl CompareView {
         let theme = cx.global::<Theme>().clone();
         let filter = cx.new(|cx| TextField::new(theme.body(), cx));
         cx.subscribe(&filter, |view, _, _: &Edited, cx| {
-            view.chosen = 0;
-            view.refilter(cx);
-            cx.notify();
+            view.follow_filter(cx);
         })
         .detach();
         let scroll = Scrolling::default();
@@ -126,6 +129,9 @@ impl CompareView {
             places,
             comparison: None,
             listed: Rc::default(),
+            rows: Rc::default(),
+            closed: BTreeSet::new(),
+            closed_found: BTreeSet::new(),
             sizes: RefCell::default(),
             focused_once: false,
             filter,
@@ -157,16 +163,6 @@ impl CompareView {
             None => view.reload(cx),
         }
         view
-    }
-
-    fn refilter(&mut self, cx: &gpui::App) {
-        let filter = self.filter.read(cx).text().to_string();
-        self.listed = Rc::new(
-            self.comparison
-                .as_ref()
-                .map(|c| c.filtered(&filter).into_iter().cloned().collect())
-                .unwrap_or_default(),
-        );
     }
 
     /// A picture's pixels, its header read the first time it is asked for.
@@ -263,20 +259,6 @@ impl CompareView {
         );
     }
 
-    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
-        let last = self.listed.len().saturating_sub(1) as isize;
-        self.chosen = (self.chosen as isize + by).clamp(0, last.max(0)) as usize;
-        self.difference = None;
-        let theme = cx.global::<Theme>().clone();
-        let tops = self.tops(&theme);
-        if self.chosen + 1 < tops.len() {
-            self.scroll
-                .borrow_mut()
-                .contain(tops[self.chosen], tops[self.chosen + 1]);
-        }
-        cx.notify();
-    }
-
     fn done(&mut self, cx: &mut Context<Self>) {
         cx.emit(Told::Done);
     }
@@ -302,11 +284,6 @@ impl CompareView {
         theme
             .sized(40.)
             .max(theme.line(theme.body()) + theme.line(theme.small()) + theme::GAP_TINY * 2.)
-    }
-
-    fn tops(&self, theme: &Theme) -> Rc<[Pixels]> {
-        let row = Self::row_height(theme);
-        (0..=self.listed.len()).map(|at| row * at as f32).collect()
     }
 
     #[cfg(test)]
@@ -517,21 +494,48 @@ impl Render for CompareView {
                                 &theme,
                                 theme.small(),
                                 c.ink2,
-                                put(&say!("{} shared", total)),
+                                match self.listed.len() == total {
+                                    true => put(&say!("{} shared", count(total))),
+                                    false => put(&say!(
+                                        "{} of {}",
+                                        count(self.listed.len()),
+                                        count(total)
+                                    )),
+                                },
                             )),
                     )
                     .child(
-                        div().px(theme::GAP_LARGE).pb(theme::GAP).child(
-                            Field {
-                                id: "compare-filter",
-                                text: &self.filter,
-                                icon: "",
-                                placeholder: put(&say!("Filter textures")),
-                                found: None,
-                                keys: None,
-                            }
-                            .render(&theme, window, cx),
-                        ),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(theme::GAP_SMALL)
+                            .px(theme::GAP_LARGE)
+                            .pb(theme::GAP)
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Field {
+                                        id: "compare-filter",
+                                        text: &self.filter,
+                                        icon: "",
+                                        placeholder: put(&say!("Filter textures")),
+                                        found: None,
+                                        keys: None,
+                                    }
+                                    .render(&theme, window, cx),
+                                ),
+                            )
+                            .when_some(self.all_open(), |d, open| {
+                                let (shown, tip) = match open {
+                                    true => ("chevron-down", say!("Close all folders")),
+                                    false => ("chevron-right", say!("Open all folders")),
+                                };
+                                d.child(
+                                    Btn::new("compare-fold-all", "")
+                                        .icon(shown)
+                                        .tip(put(&tip))
+                                        .on_click(cx.listener(|view, _, _, cx| view.fold_all(cx))),
+                                )
+                            }),
                     )
                     .child(self.list(&theme, cx))
                     .child(
