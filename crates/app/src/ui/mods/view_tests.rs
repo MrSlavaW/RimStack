@@ -383,10 +383,9 @@ fn edges_at(text_scale: Option<f32>, shares: &str, drags: &[(&str, f32)]) {
     let was = lefts(&mut cx);
     drag(&mut cx, "version", &[300., 900.]);
     let now = lefts(&mut cx);
-    let grew = now[3] - was[3];
     assert!(
-        (0. ..900.).contains(&grew) && now[..3] == was[..3],
-        "dragged far, Version grows only by what Updated can give: {was:?} {now:?}"
+        (now[3] - was[3] - 900.).abs() < 1. && now[..3] == was[..3],
+        "dragged far, Version goes on past the list, which scrolls: {was:?} {now:?}"
     );
     assert_eq!(view_at(&mut cx), view_first);
     cx.update(|cx| {
@@ -623,7 +622,7 @@ fn a_column_and_a_divider_move_by_their_keys() {
                 is_held: false,
                 prefer_character_input: false,
             };
-            mods.nudge_grip(Grip::Inactive, &right, cx);
+            mods.nudge_grip(Grip::Inactive, &right, gpui::px(1440.), cx);
             assert_eq!(mods.layout.inactive_width, before + step);
         })
     });
