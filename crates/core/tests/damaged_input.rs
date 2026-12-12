@@ -4,7 +4,7 @@ use rimstack_core::{
     base::markup, base::vdf, base::zipnames, kept::notes, kept::owntheme, mods::community,
     mods::ddsaudit, mods::share, mods::sort, rimworld::about, rimworld::dotnet,
     rimworld::engine::Engine, rimworld::loadfolders, rimworld::logs, rimworld::modsconfig,
-    rimworld::rimsaves, rimworld::steamworks, rimworld::workshop, sources::changes,
+    rimworld::savemods, rimworld::steamworks, rimworld::workshop, sources::changes,
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
@@ -188,9 +188,9 @@ fn no_text_parser_panics_on_thirty_thousand_made_up_texts() {
         let _ = workshop::installed_sizes(made);
         let _ = share::ids_in(made);
         let _ = loadfolders::declared(made, "1.6");
-        let _ = rimsaves::parse_settings(made);
-        let _ = rimsaves::parse_meta(made);
-        let _ = rimsaves::split(made);
+        let _ = savemods::parse_settings(made);
+        let _ = savemods::parse_meta(made);
+        let _ = savemods::split(made);
         let _ = community::parse(made);
         let _ = community::works_on(made);
         let _ = notes::tags_in(made);

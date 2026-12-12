@@ -10,7 +10,7 @@ pub mod logs;
 pub mod modsconfig;
 pub mod official;
 pub mod paths;
-pub mod rimsaves;
+pub mod savemods;
 pub mod saves;
 pub mod startup;
 pub mod steam_log;
