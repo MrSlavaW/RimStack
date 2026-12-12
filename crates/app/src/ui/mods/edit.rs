@@ -570,9 +570,7 @@ impl Mods {
                     crate::ui::navigate::Go::Section(crate::ui::section::Section::Mods),
                     cx,
                 );
-                if let Some(id) = said.mod_id {
-                    self.show_mod(id, cx)
-                }
+                self.show_listed(said.mod_id, &said.package_id, cx);
             }
         }
     }

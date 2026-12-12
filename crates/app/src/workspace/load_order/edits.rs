@@ -170,6 +170,34 @@ impl LoadOrder {
         self.settle(app);
     }
 
+    /// `GroupedList::unfolded_row`, of a mod by its package id where it is not installed.
+    pub fn unfolded_row(
+        &mut self,
+        app: &App,
+        side: Side,
+        mod_id: Option<ModId>,
+        package: &str,
+    ) -> Option<usize> {
+        let mods = self.list(side).mods();
+        let index = match mod_id {
+            Some(_) => mods.iter().position(|m| m.installed == mod_id)?,
+            None => mods
+                .iter()
+                .position(|m| m.installed.is_none() && m.id == package)?,
+        };
+        let row = self.list_mut(side).unfolded_row(index);
+        self.settle(app);
+        row
+    }
+
+    pub fn lists(&self, side: Side, mod_id: Option<ModId>, package: &str) -> bool {
+        let mods = self.list(side).mods();
+        mods.iter().any(|m| match mod_id {
+            Some(_) => m.installed == mod_id,
+            None => m.installed.is_none() && m.id == package,
+        })
+    }
+
     pub fn keep_folds_of(&mut self, earlier: &LoadOrder) {
         self.active.keep_folds_of(&earlier.active);
         self.inactive.keep_folds_of(&earlier.inactive);

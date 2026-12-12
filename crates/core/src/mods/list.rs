@@ -510,6 +510,19 @@ impl GroupedList {
         self.rebuild();
     }
 
+    /// The row of the mod at `index`, its category and tag unfolded; `None` while the filter
+    /// leaves it out.
+    pub fn unfolded_row(&mut self, index: usize) -> Option<usize> {
+        let m = self.mods.get(index)?;
+        let sub = (m.category, m.sub.clone());
+        let folded = self.collapsed.remove(&m.category) | self.collapsed_subs.remove(&sub);
+        if folded {
+            self.rebuild();
+        }
+        let at = |row: &Row| matches!(row, Row::Mod { index: of } if *of == index);
+        self.rows.iter().position(at)
+    }
+
     pub fn keep_folds_of(&mut self, earlier: &GroupedList) {
         self.collapsed.clone_from(&earlier.collapsed);
         self.collapsed_subs.clone_from(&earlier.collapsed_subs);

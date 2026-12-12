@@ -23,6 +23,7 @@ use std::rc::Rc;
 pub struct Placed {
     pub view: Rc<Cell<Bounds<Pixels>>>,
     pub order: Rc<Cell<Bounds<Pixels>>>,
+    pub more: Rc<Cell<Bounds<Pixels>>>,
 }
 
 pub(super) fn placed(control: impl IntoElement, at: Rc<Cell<Bounds<Pixels>>>) -> gpui::Div {
@@ -292,6 +293,7 @@ pub(super) fn columns(
 pub enum Menu {
     View,
     InactiveOrder,
+    More,
 }
 
 impl Mods {
@@ -300,6 +302,7 @@ impl Mods {
         let at = match menu {
             Menu::View => self.layout.menu_buttons.view.get(),
             Menu::InactiveOrder => self.layout.menu_buttons.order.get(),
+            Menu::More => self.layout.menu_buttons.more.get(),
         };
         if at.size.width <= px(0.) {
             return false;
@@ -307,6 +310,7 @@ impl Mods {
         match menu {
             Menu::View => self.view_menu(at, window, cx),
             Menu::InactiveOrder => self.inactive_order_menu(at, window, cx),
+            Menu::More => self.more_menu(at, window, cx),
         }
         true
     }

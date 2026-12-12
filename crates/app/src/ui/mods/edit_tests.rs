@@ -338,3 +338,56 @@ fn the_filter_edits_by_word_and_undoes_its_own_text_not_the_load_order() {
     );
     assert_eq!(press(&mut cx, "home ctrl-delete"), " ");
 }
+
+#[test]
+fn an_error_in_the_menu_shows_its_mod_though_not_installed_folded_and_filtered_out() {
+    let (_tmp, mut cx, mods) = opened_with(|root| {
+        let config = root.join("fx/config/Config/ModsConfig.xml");
+        let kept = std::fs::read_to_string(&config).unwrap();
+        let gone = "    <li>fixture.gone</li>\n  </activeMods>";
+        std::fs::write(&config, kept.replace("  </activeMods>", gone)).unwrap();
+    });
+    let gone_row = |mods: &Mods| {
+        let rows = &mods.active.rows;
+        rows.iter().position(|r| !r.is_header && r.mod_id.is_none())
+    };
+    cx.update(|cx| {
+        mods.update(cx, |mods, cx| {
+            assert!(gone_row(mods).is_some(), "listed, not installed");
+            let list = mods.list.read(cx).order.list(Side::Active);
+            let gone = list.mods().iter().find(|m| m.installed.is_none());
+            let category = gone.unwrap().category;
+            mods.toggle_category(Side::Active, category, cx);
+            mods.filter_by("001", cx);
+        })
+    });
+    for _ in 0..50 {
+        crate::ui::made_up::step(&cx);
+    }
+    cx.update(|cx| {
+        let mods = mods.read(cx);
+        assert_eq!(mods.list.read(cx).order.list(Side::Active).matching(), 1);
+        assert!(gone_row(mods).is_none());
+    });
+    let window = cx.update(|cx| cx.windows()[0]);
+    cx.update_window(window, |_, window, cx| {
+        mods.update(cx, |mods, cx| {
+            mods.more_menu(gpui::Bounds::default(), window, cx)
+        });
+    })
+    .unwrap();
+    for key in ["down", "down", "enter"] {
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+        })
+        .unwrap();
+    }
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let mods = mods.read(cx);
+        assert_eq!(mods.filter_text(cx), "", "the filter that hid it is gone");
+        assert!(gone_row(mods).is_some(), "its row is shown");
+    });
+}
