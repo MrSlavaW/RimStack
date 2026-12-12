@@ -113,7 +113,8 @@ pub fn place(
     preferred.clamp(earliest, latest)
 }
 
-fn without_loops(count: usize, rules: &[Rule]) -> (Vec<Rule>, Vec<Rule>) {
+/// The rules that hold together, and those given up to break a loop.
+pub(super) fn without_loops(count: usize, rules: &[Rule]) -> (Vec<Rule>, Vec<Rule>) {
     let valid: Vec<Rule> = rules
         .iter()
         .copied()

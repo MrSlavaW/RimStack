@@ -268,6 +268,8 @@ pub struct Library {
     pub unreadable: usize,
     names: HashMap<String, String>,
     pub categories: Vec<Category>,
+    /// What each would be filed under if no mod needed it.
+    unneeded: Vec<Category>,
     pub game_assemblies: HashSet<String>,
 }
 
@@ -284,6 +286,13 @@ impl Library {
     pub fn category_of(&self, id: ModId) -> Option<Category> {
         let ours = id.reading() == self.reading;
         ours.then(|| self.categories.get(id.index()).copied())
+            .flatten()
+    }
+
+    /// Its category by what it holds, whatever mods need it.
+    pub fn category_unneeded(&self, id: ModId) -> Option<Category> {
+        let ours = id.reading() == self.reading;
+        ours.then(|| self.unneeded.get(id.index()).copied())
             .flatten()
     }
 
@@ -512,12 +521,19 @@ pub fn build(mods: Vec<Installed>, active: &[String], game_version: &str) -> Lib
         }
     }
     let ahead = before_game(&mods, game_version);
-    let category = |m: &Installed| {
+    let standing = |m: &Installed| {
         let key = m.key();
-        let standing = Standing {
+        Standing {
             official: m.source == Source::Official,
             before_game: key.as_ref().is_some_and(|k| ahead.contains(k)),
             dependents: key.and_then(|k| dependents.get(&k).copied()).unwrap_or(0),
+        }
+    };
+    let category = |m: &Installed| classify(m.kinds, &m.code.facts, standing(m));
+    let unneeded = |m: &Installed| {
+        let standing = Standing {
+            dependents: 0,
+            ..standing(m)
         };
         classify(m.kinds, &m.code.facts, standing)
     };
@@ -531,6 +547,7 @@ pub fn build(mods: Vec<Installed>, active: &[String], game_version: &str) -> Lib
         reading: mod_id::next_reading(),
         game_version: game_version.to_string(),
         categories: mods.iter().map(category).collect(),
+        unneeded: mods.iter().map(unneeded).collect(),
         unreadable: mods.iter().filter(|m| m.about.is_err()).count(),
         ..Library::default()
     };
