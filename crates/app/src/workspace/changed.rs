@@ -3,11 +3,13 @@ use rimstack_core::kept::launches;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::sources::changes::{self, AtLaunch, Note};
 use rimstack_core::sources::downloads::{self, Changed};
+use rimstack_core::sources::git::{self, History};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 pub const MOST_NOTES: usize = 4;
+const MOST_COMMITS: usize = 12;
 
 pub const MOST_ASKED: usize = 40;
 
@@ -174,19 +176,18 @@ impl App {
     pub fn repository_of(&self, id: ModId) -> String {
         let loaded = self.library();
         let found = loaded.as_ref().as_ref().ok().and_then(|(l, _)| l.get(id));
-        found
-            .and_then(|m| rimstack_core::sources::git::page(&m.path))
-            .unwrap_or_default()
+        found.and_then(|m| git::page(&m.path)).unwrap_or_default()
     }
 
-    pub fn commits_of(&self, id: ModId) -> Vec<Note> {
+    pub fn commits_of(&self, id: ModId) -> History {
         let loaded = self.library();
         let Some(m) = loaded.as_ref().as_ref().ok().and_then(|(l, _)| l.get(id)) else {
-            return Vec::new();
+            return History::default();
         };
-        let mut commits = changes::git_notes(&m.path, 0);
-        commits.truncate(MOST_NOTES);
-        commits
+        git::history(&m.path, MOST_COMMITS).unwrap_or_else(|problem| {
+            rimstack_core::problem!("{}: {problem}", m.path.display());
+            History::default()
+        })
     }
 }
 

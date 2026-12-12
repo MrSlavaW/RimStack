@@ -51,6 +51,12 @@ pub enum Action {
     UpdateFromGit {
         mod_id: ModId,
     },
+    Freeze {
+        mod_id: ModId,
+    },
+    FollowUpdates {
+        mod_id: ModId,
+    },
     FileUnder {
         ids: Vec<ModId>,
     },
@@ -176,6 +182,7 @@ struct Subject {
     workshop_page: String,
     steam_page: String,
     repository: String,
+    frozen: String,
     group_choices: Option<Vec<String>>,
     sub: String,
     version_ok: bool,
@@ -210,6 +217,7 @@ impl Subject {
             workshop_page: about.workshop_page.unwrap_or_default(),
             steam_page: about.steam_page.unwrap_or_default(),
             repository,
+            frozen: about.frozen,
             group_choices: Some(about.group_choices),
             sub: about.sub,
             version_ok: about.version_ok,
@@ -232,6 +240,7 @@ impl Subject {
             workshop_page: String::new(),
             steam_page: String::new(),
             repository: String::new(),
+            frozen: String::new(),
             group_choices: None,
             sub: String::new(),
             version_ok: false,
@@ -423,15 +432,28 @@ impl LoadOrder {
         let repository = Action::OpenUrl {
             url: subject.repository.clone(),
         };
-        vec![
+        let mut group = vec![
             Entry::title(say!("Git")),
             Entry::item(say!("Repository"), "link", repository),
-            Entry::item(
-                say!("Update"),
-                "download",
-                Action::UpdateFromGit { mod_id: id },
-            ),
-        ]
+        ];
+        let (update, freeze, follow) = (
+            Action::UpdateFromGit { mod_id: id },
+            Action::Freeze { mod_id: id },
+            Action::FollowUpdates { mod_id: id },
+        );
+        if !subject.frozen.is_empty() {
+            group.push(Entry::item(
+                say!("Follow its updates again"),
+                "play",
+                follow,
+            ));
+            return group;
+        }
+        group.push(Entry::item(say!("Update"), "download", update));
+        if !subject.workshop {
+            group.push(Entry::item(say!("Freeze at this commit"), "pause", freeze));
+        }
+        group
     }
 
     fn filing(at: &Clicked, subject: &Subject) -> Vec<Entry> {
@@ -648,7 +670,26 @@ mod tests {
         let entries = menu(&mut order, &app, "ann.roads", &["ann.roads"]);
         let texts = shown(&entries);
         let at = texts.iter().position(|t| t == "# Git").unwrap();
-        assert_eq!(texts[at + 1..at + 3], ["Repository", "Update"]);
+        assert_eq!(
+            texts[at + 1..at + 4],
+            ["Repository", "Update", "Freeze at this commit"]
+        );
+        let id = order
+            .list(Side::Active)
+            .mods()
+            .iter()
+            .chain(order.list(Side::Inactive).mods());
+        let id = id
+            .filter_map(|m| m.installed)
+            .find(|&id| app.mod_path(id).is_some_and(|p| p.ends_with("roads")));
+        app.change_notes(&[id.unwrap()], crate::changes::Changes::NOTES, |note| {
+            note.frozen = "0123456789".into()
+        });
+        let frozen = shown(&menu(&mut order, &app, "ann.roads", &["ann.roads"]));
+        assert_eq!(
+            frozen[at + 1..at + 3],
+            ["Repository", "Follow its updates again"]
+        );
         assert!(matches!(
             &entries[at + 1].action,
             Some(Action::OpenUrl { url }) if url == "https://github.com/ann/roads"

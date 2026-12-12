@@ -194,6 +194,12 @@ impl Mods {
             Action::UpdateFromGit { mod_id } => {
                 crate::ui::navigate::go(crate::ui::navigate::Go::UpdateFromGit(*mod_id), cx)
             }
+            Action::Freeze { mod_id } => {
+                crate::ui::navigate::go(crate::ui::navigate::Go::Freeze(*mod_id, None), cx)
+            }
+            Action::FollowUpdates { mod_id } => {
+                crate::ui::navigate::go(crate::ui::navigate::Go::FollowUpdates(*mod_id), cx)
+            }
             Action::FileUnder { ids } => {
                 let ids = ids.clone();
                 cx.defer_in(window, move |mods, window, cx| {

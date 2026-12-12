@@ -329,6 +329,21 @@ impl Downloads {
         );
     }
 
+    pub fn freeze(&mut self, id: ModId, commit: Option<String>, cx: &mut Context<Self>) {
+        let app = crate::ui::app(cx);
+        self.task(say!("Freezing…"), None, move || app.freeze(id, commit), cx);
+    }
+
+    pub fn follow_updates(&mut self, id: ModId, cx: &mut Context<Self>) {
+        let app = crate::ui::app(cx);
+        self.task(
+            say!("Following updates again…"),
+            None,
+            move || app.follow_updates(id),
+            cx,
+        );
+    }
+
     pub fn clone_repository(&mut self, at: usize, cx: &mut Context<Self>) {
         let link = self
             .looked_up

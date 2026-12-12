@@ -24,6 +24,9 @@ pub enum Go {
     Redownload(ModId),
     Unsubscribe(ModId),
     UpdateFromGit(ModId),
+    /// Its checkout kept at a commit, the one it is at where none is named.
+    Freeze(ModId, Option<String>),
+    FollowUpdates(ModId),
     Problem(
         super::problem::Act,
         Box<crate::workspace::load_order::ProblemSaid>,
