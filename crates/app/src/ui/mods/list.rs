@@ -356,6 +356,10 @@ impl ModList {
         true
     }
 
+    pub fn row_top(&self, at: usize) -> Pixels {
+        self.tops[at]
+    }
+
     pub fn top_row(&self) -> usize {
         let top = self.scroll.borrow().top();
         self.tops

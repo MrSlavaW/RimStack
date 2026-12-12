@@ -31,6 +31,7 @@ impl Mods {
             })
         };
         let row = row_of(self, cx).or_else(|| {
+            self.before_filter = None;
             self.clear_filter(cx);
             self.edit_list(cx, |list, _| list.order.set_filter(""));
             row_of(self, cx)

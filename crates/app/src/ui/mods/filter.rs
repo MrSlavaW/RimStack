@@ -154,8 +154,14 @@ impl Mods {
     }
 
     pub(super) fn filter_changed(&mut self, composed: String, cx: &mut Context<Self>) {
+        if !composed.is_empty() {
+            self.keep_spots(cx);
+        }
         self.edit_list(cx, |list, _| list.order.set_filter(&composed));
         self.show(cx);
+        if composed.is_empty() {
+            self.return_to_spots(cx);
+        }
         self.keep_left_filter(composed, cx);
     }
 
