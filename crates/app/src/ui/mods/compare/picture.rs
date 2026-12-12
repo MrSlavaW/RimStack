@@ -59,6 +59,11 @@ impl CompareView {
         });
         let (dark, light) = (c.ctl, c.seg);
         let me = cx.entity().downgrade();
+        let side = match id {
+            "compare-earlier" | "slider-under" => Some(true),
+            "compare-later" | "slider-over" => Some(false),
+            _ => None,
+        };
         div()
             .id(id)
             .role(gpui::Role::Image)
@@ -128,6 +133,17 @@ impl CompareView {
                     c.ink2,
                     put(&say!("This picture cannot be shown.")),
                 ))
+            })
+            .when_some(side, |d, earlier| {
+                d.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |view, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        if let Some(texture) = view.texture() {
+                            view.open_menu(&texture, Some(earlier), event.position, window, cx);
+                        }
+                    }),
+                )
             })
             .when(self.zoom > 0., |d| {
                 d.cursor_grab()

@@ -30,7 +30,7 @@ impl CompareView {
                             _ => theme::GAP_LARGE * depth as f32 + theme.icon() + theme::GAP_TINY,
                         };
                         let current = at == chosen;
-                        let me = me.clone();
+                        let (me, asked, of) = (me.clone(), me.clone(), texture.clone());
                         Some(
                             div()
                                 .id(("compare-texture", at))
@@ -96,6 +96,14 @@ impl CompareView {
                                         cx.notify();
                                     });
                                 })
+                                .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                                    let _ = asked.update(cx, |view, cx| {
+                                        view.chosen = at;
+                                        view.difference = None;
+                                        view.open_menu(&of, None, event.position, window, cx);
+                                        cx.notify();
+                                    });
+                                })
                                 .into_any_element(),
                         )
                     })
@@ -120,17 +128,7 @@ impl CompareView {
     ) -> AnyElement {
         let c = &theme.colours;
         let kept = texture.keeps_earlier == earlier;
-        let comparison = self.comparison.clone();
-        let name = comparison
-            .as_ref()
-            .map(|c| {
-                if earlier {
-                    c.earlier.name.clone()
-                } else {
-                    texture.later_name.clone()
-                }
-            })
-            .unwrap_or_default();
+        let name = self.side_name(texture, earlier);
         let file = if earlier {
             self.earlier_file(texture)
         } else {

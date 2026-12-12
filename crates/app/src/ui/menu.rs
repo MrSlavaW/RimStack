@@ -516,3 +516,14 @@ pub(crate) fn redraw(cx: &mut App) {
         menu.update(cx, |_, cx| cx.notify());
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) fn texts(cx: &App) -> Vec<String> {
+    let shown = cx.global::<Shown>().0.read(cx);
+    let text = |entry: &Entry| match entry {
+        Entry::Item(item) => item.text.to_string(),
+        Entry::Title(text) | Entry::Note(text) => text.to_string(),
+        Entry::Line => "-".into(),
+    };
+    shown.entries.iter().map(text).collect()
+}

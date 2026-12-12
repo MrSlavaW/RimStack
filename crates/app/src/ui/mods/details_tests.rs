@@ -205,6 +205,34 @@ fn a_mod_is_compared_with_the_game_s_own_textures() {
 }
 
 #[test]
+fn a_texture_compared_is_opened_from_its_menu_and_its_folder_where_it_has_one() {
+    let menu_of = |setup: fn(&std::path::Path), open: fn(&mut Mods, &mut Context<Mods>), one| {
+        let (_tmp, mut cx, mods) = opened_with(setup);
+        cx.update(|cx| mods.update(cx, open));
+        let view = cx.update(|cx| mods.read(cx).comparing.clone()).unwrap();
+        let window = cx.update(|cx| cx.windows()[0]);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                let texture = view.comparison().unwrap().textures[0].clone();
+                view.open_menu(&texture, one, gpui::Point::default(), window, cx);
+            });
+            crate::ui::menu::texts(cx)
+        })
+        .unwrap()
+    };
+    let (image, folder) = ("Open image", "Open folder");
+    let with_game = menu_of(textures_of_the_game, compare_first_with_game, None);
+    assert_eq!(with_game[..3], ["RimWorld", image, "-"], "it has no folder");
+    assert_eq!(with_game[4..], [image, folder]);
+    let of_mods = menu_of(
+        shared_textures,
+        |mods, cx| mods.compare_first(cx),
+        Some(true),
+    );
+    assert_eq!(of_mods, [image, folder]);
+}
+
+#[test]
 fn stepping_to_a_texture_of_the_game_not_unpacked_yet_stays_in_difference() {
     let (_tmp, mut cx, mods) = opened_with(|root| {
         textures_of_the_game(root);

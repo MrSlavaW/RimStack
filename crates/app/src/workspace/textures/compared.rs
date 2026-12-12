@@ -41,6 +41,17 @@ pub struct Shared {
     pub packed: Option<Packed>,
 }
 
+impl Shared {
+    /// `None` for one in the game's own pack.
+    pub fn on_disk(&self, earlier: bool) -> Option<&str> {
+        match earlier {
+            true => self.packed.is_none().then_some(&self.earlier_shown),
+            false => Some(&self.later_shown),
+        }
+        .map(String::as_str)
+    }
+}
+
 /// A texture both sides have.
 pub(super) struct Pair {
     pub name: String,

@@ -3,8 +3,8 @@ use crate::App;
 use rayon::prelude::*;
 use rimstack_core::base::atomic_file;
 use rimstack_core::base::error::Error;
-use rimstack_core::mods::conflicts;
 use rimstack_core::mods::library::{Installed, Library, ModId};
+use rimstack_core::mods::{conflicts, hidden};
 use rimstack_core::rimworld::gametextures::{self, Packed};
 use rimstack_core::rimworld::paths::Source;
 use std::collections::BTreeMap;
@@ -138,6 +138,26 @@ impl App {
         atomic_file::write(file, png.into_inner())
     }
 
+    /// The picture of one side, as a file other programs can open: they know a picture by its
+    /// extension, which one set aside has lost.
+    pub fn picture_to_open(&self, shared: &Shared, earlier: bool) -> Result<PathBuf, Error> {
+        let Some(file) = shared.on_disk(earlier).map(Path::new) else {
+            self.unpack(shared)?;
+            return Ok(PathBuf::from(&shared.earlier_shown));
+        };
+        let Some(original) = hidden::original_of(file) else {
+            return Ok(file.to_path_buf());
+        };
+        let bytes = std::fs::read(file).map_err(|e| Error::file(file, e))?;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (file, &bytes).hash(&mut hasher);
+        let extension = original.extension().unwrap_or_default().to_string_lossy();
+        let name = format!("{UNPACKED}{:016x}.{extension}", hasher.finish());
+        let copy = self.data_dir().join("cache").join(name);
+        atomic_file::write(&copy, bytes)?;
+        Ok(copy)
+    }
+
     /// The pictures an earlier comparison unpacked.
     pub fn forget_unpacked(&self) {
         self.forget_cached(UNPACKED);
@@ -265,9 +285,17 @@ mod tests {
         assert!(!textures.join("Wall.png").exists());
         let again = app.compare_textures(core, roads).unwrap();
         assert_eq!((again.total, again.kept_earlier), (1, 1));
-        app.keep_textures(&[&again.textures[0]], false).unwrap();
+        let aside = &again.textures[0];
+        let opened = app.picture_to_open(aside, false).unwrap();
+        assert_ne!(opened, Path::new(&aside.later_shown));
+        assert!(image::open(&opened).is_ok(), "its extension is back");
+        let of_game = app.picture_to_open(aside, true).unwrap();
+        assert_eq!(of_game, Path::new(&aside.earlier_shown));
+        app.keep_textures(&[aside], false).unwrap();
         assert!(textures.join("Wall.png").is_file());
         app.forget_unpacked();
-        assert!(!Path::new(&wall.earlier_shown).exists());
+        assert!(!Path::new(&wall.earlier_shown).exists() && !opened.exists());
+        let used = app.picture_to_open(wall, false).unwrap();
+        assert_eq!(used, textures.join("Wall.png"));
     }
 }

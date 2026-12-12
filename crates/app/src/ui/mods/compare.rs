@@ -1,6 +1,7 @@
 mod faint;
 mod folders;
 mod list;
+mod open;
 mod picture;
 mod summary;
 
@@ -18,7 +19,7 @@ use crate::words::{count, put};
 use crate::workspace::textures::{Comparison, Difference, Opacity, Row, Shared};
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Pixels, Point, Render, SharedString, Size,
+    KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, SharedString, Size,
     StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px,
 };
 use rimstack_core::mods::library::ModId;
