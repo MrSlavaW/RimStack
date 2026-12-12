@@ -10,6 +10,8 @@ use std::path::PathBuf;
 pub struct Side {
     pub id: ModId,
     pub name: String,
+    #[serde(skip)]
+    pub folder: PathBuf,
 }
 
 #[derive(Serialize, Clone, Default, PartialEq)]
@@ -30,8 +32,22 @@ pub struct Shared {
     pub keeps_earlier: bool,
     pub your_choice: bool,
     pub used: Sentence,
+    pub later_name: String,
+    /// The other active mods' own versions, which the game would turn to without the later one.
+    #[serde(skip)]
+    pub others: Vec<PathBuf>,
     /// The earlier one is in the game's own pack: `App::unpack` writes what is shown of it.
     #[serde(skip)]
+    pub packed: Option<Packed>,
+}
+
+/// A texture both sides have.
+pub(super) struct Pair {
+    pub name: String,
+    pub earlier: Held,
+    pub later: Held,
+    pub later_name: String,
+    pub others: Vec<PathBuf>,
     pub packed: Option<Packed>,
 }
 
@@ -62,9 +78,10 @@ impl Held {
 #[serde(rename_all = "camelCase")]
 pub struct Comparison {
     pub earlier: Side,
-    pub later: Side,
-    #[serde(skip)]
-    pub later_folder: PathBuf,
+    /// `None` where each texture has its own mod: every active one beside the game.
+    pub later: Option<Side>,
+    /// The mods of the later side and how many textures each has, the most first.
+    pub mods: Vec<(String, usize)>,
     #[serde(skip)]
     pub textures: Vec<Shared>,
     pub total: usize,
@@ -73,19 +90,16 @@ pub struct Comparison {
 }
 
 impl Comparison {
-    pub(super) fn of(
-        [earlier, later]: [Side; 2],
-        later_folder: PathBuf,
-        both: impl Iterator<Item = (String, Held, Held, Option<Packed>)>,
-    ) -> Self {
+    pub(super) fn of(earlier: Side, later: Option<Side>, both: impl Iterator<Item = Pair>) -> Self {
         let textures: Vec<Shared> = both
             .enumerate()
-            .map(|(at, (name, one, other, packed))| {
+            .map(|(at, pair)| {
+                let (name, one, other) = (pair.name, pair.earlier, pair.later);
                 let keeps_earlier = other.hidden && !one.hidden;
                 let your_choice = one.hidden || other.hidden;
                 let user = match keeps_earlier {
                     true => &earlier.name,
-                    false => &later.name,
+                    false => &pair.later_name,
                 };
                 Shared {
                     file: name.rsplit('/').next().unwrap_or(&name).to_string(),
@@ -103,14 +117,22 @@ impl Comparison {
                         true => said!("{}, chosen", user),
                         false => Sentence::Plain(user.clone()),
                     },
-                    packed,
+                    later_name: pair.later_name,
+                    others: pair.others,
+                    packed: pair.packed,
                 }
             })
             .collect();
+        let mut mods = std::collections::BTreeMap::<&str, usize>::new();
+        for texture in &textures {
+            *mods.entry(&texture.later_name).or_default() += 1;
+        }
+        let mut mods: Vec<_> = mods.into_iter().map(|(m, n)| (m.to_string(), n)).collect();
+        mods.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
         Comparison {
             earlier,
             later,
-            later_folder,
+            mods,
             total: textures.len(),
             kept_earlier: textures.iter().filter(|t| t.keeps_earlier).count(),
             yours: textures.iter().filter(|t| t.your_choice).count(),
@@ -118,11 +140,15 @@ impl Comparison {
         }
     }
 
+    /// By the texture's name, or its mod's where they are of several.
     pub fn named(&self, filter: &str) -> Vec<&Shared> {
         let filter = filter.trim().to_lowercase();
         self.textures
             .iter()
-            .filter(|t| t.name.to_lowercase().contains(&filter))
+            .filter(|t| {
+                t.name.to_lowercase().contains(&filter)
+                    || self.later.is_none() && t.later_name.to_lowercase().contains(&filter)
+            })
             .collect()
     }
 }

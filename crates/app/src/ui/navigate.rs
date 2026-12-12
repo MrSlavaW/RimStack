@@ -19,6 +19,8 @@ pub enum Go {
     Distrust(ModId),
     SearchedInMods,
     FindBroken,
+    /// Every texture of the game the active mods replace, beside the game's own.
+    CompareWithGame,
     Browse(String),
     Subscribe(String),
     Redownload(ModId),

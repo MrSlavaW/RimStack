@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 mod compared;
 pub(crate) mod game;
 mod spare;
-use compared::Held;
 pub use compared::{Comparison, Shared, Side};
+use compared::{Held, Pair};
 pub use spare::SpareFound;
 
 const PROGRESS_EVERY: usize = 20;
@@ -384,7 +384,6 @@ impl App {
         if game::is_the_game(one) {
             return self.compare_with_game(library, earlier, later);
         }
-        let (one_name, other_name) = (one.display_name(), other.display_name());
         let first = conflicts::files_with_hidden(&self.loaded_folders(library, earlier));
         let mut second = conflicts::files_with_hidden(&self.loaded_folders(library, later));
         let both = first
@@ -393,15 +392,24 @@ impl App {
                 let other = second.remove(&name)?;
                 Some((name, one, other))
             })
-            .map(|(name, one, other)| (name, Held::of(one), Held::of(other), None));
-        let sides = [(earlier, one_name), (later, other_name)].map(|(id, name)| Side {
+            .map(|(name, one, held)| Pair {
+                name,
+                earlier: Held::of(one),
+                later: Held::of(held),
+                later_name: other.display_name().to_string(),
+                others: Vec::new(),
+                packed: None,
+            });
+        let side = |id, m: &Installed| Side {
             id,
-            name: name.to_string(),
-        });
-        Some(Comparison::of(sides, other.path.clone(), both))
+            name: m.display_name().to_string(),
+            folder: m.path.clone(),
+        };
+        let (earlier, later) = (side(earlier, one), side(later, other));
+        Some(Comparison::of(earlier, Some(later), both))
     }
 
-    /// Keeping the earlier mod's renames the later one's file;
+    /// Keeping the earlier mod's renames the later one's file, and any other mod's;
     /// keeping the later one's restores every file.
     pub fn keep_textures(&self, chosen: &[&Shared], keep_earlier: bool) -> Result<(), Error> {
         let file = self.hidden_file();
@@ -410,7 +418,10 @@ impl App {
             hidden.unhide(&shared.earlier)?;
             hidden.unhide(&shared.later)?;
             match keep_earlier {
-                true => hidden.hide(&shared.later),
+                true => [&shared.later]
+                    .into_iter()
+                    .chain(&shared.others)
+                    .try_for_each(|file| hidden.hide(file)),
                 false => Ok(()),
             }
         });
@@ -424,19 +435,22 @@ impl App {
         comparison: &Comparison,
         keep_earlier: bool,
     ) -> Result<Sentence, Error> {
+        let Some(later) = &comparison.later else {
+            return Ok(Sentence::default());
+        };
         let all: Vec<&Shared> = comparison.textures.iter().collect();
         self.keep_textures(&all, keep_earlier)?;
         if !keep_earlier {
             return Ok(Sentence::default());
         }
-        let (n, name) = (all.len(), comparison.later.name.as_str());
+        let (n, name) = (all.len(), later.name.as_str());
         let aside = say_n!(
             n,
             "Set aside {} texture of {}",
             "Set aside {} textures of {}",
             name
         );
-        let folder = comparison.later_folder.to_string_lossy();
+        let folder = later.folder.to_string_lossy();
         self.note(aside.clone(), format!("unhide {folder}"));
         Ok(aside)
     }

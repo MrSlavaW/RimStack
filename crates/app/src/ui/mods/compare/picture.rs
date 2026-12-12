@@ -173,7 +173,7 @@ impl CompareView {
         let names = self
             .comparison
             .as_ref()
-            .map(|c| (c.earlier.name.clone(), c.later.name.clone()))
+            .map(|c| (c.earlier.name.clone(), texture.later_name.clone()))
             .unwrap_or_default();
         let [keep_earlier, keep_later] =
             [true, false].map(|earlier| match texture.keeps_earlier == earlier {

@@ -151,6 +151,11 @@ impl Textures {
             })
             .when(self.refuses(), |d| {
                 d.child(
+                    Btn::new("compare-all-game", put(&say!("Compare with the game's textures")))
+                        .tip(put(&say!("Every texture of the game your active mods replace, in one list beside the game's own")))
+                        .on_click(|_, _, cx| crate::ui::navigate::go(crate::ui::navigate::Go::CompareWithGame, cx)),
+                )
+                .child(
                         Btn::new("find-spare", put(&say!("Find spare DDS files")))
                             .enabled(!busy)
                             .tip(put(&say!("Decodes each DDS beside a PNG in the Workshop mods and finds those that show the same picture. From 1.7 the game makes its own from the PNG, so these only take room.")))

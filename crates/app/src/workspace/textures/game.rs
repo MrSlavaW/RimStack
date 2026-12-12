@@ -1,5 +1,6 @@
-use super::compared::{Comparison, Held, Shared, Side};
+use super::compared::{Comparison, Held, Pair, Shared, Side};
 use crate::App;
+use rayon::prelude::*;
 use rimstack_core::base::atomic_file;
 use rimstack_core::base::error::Error;
 use rimstack_core::mods::conflicts;
@@ -56,27 +57,69 @@ impl App {
         let cache = self.data_dir().join("cache");
         let both = own.into_iter().filter_map(|(name, own)| {
             let packed = packed.remove(&name)?;
-            let theirs = Held {
-                file: PathBuf::new(),
-                hidden: false,
-                shown: unpacked_file(&cache, &packed)
-                    .to_string_lossy()
-                    .into_owned(),
-                bytes: packed.entry.length,
-            };
-            Some((name, theirs, Held::of(own), Some(packed)))
+            Some(Pair {
+                name,
+                earlier: held_packed(&cache, &packed),
+                later: Held::of(own),
+                later_name: m.display_name().to_string(),
+                others: Vec::new(),
+                packed: Some(packed),
+            })
         });
-        let sides = [
-            Side {
-                id: game,
-                name: "RimWorld".into(),
-            },
-            Side {
-                id,
-                name: m.display_name().to_string(),
-            },
-        ];
-        Some(Comparison::of(sides, m.path.clone(), both))
+        let later = Side {
+            id,
+            name: m.display_name().to_string(),
+            folder: m.path.clone(),
+        };
+        Some(Comparison::of(the_game(library, game), Some(later), both))
+    }
+
+    /// Every texture of the game an active mod replaces, beside the version the game shows:
+    /// the last loaded that is not set aside, or the last of all once every one is.
+    pub fn compare_every_mod_with_game(&self) -> Option<Comparison> {
+        let game = self.game_itself()?;
+        let loaded = self.library();
+        let (library, _) = loaded.as_ref().as_ref().ok()?;
+        let active = self.active_keys(library);
+        let arranged = library.arrange(self.session().current());
+        let mods: Vec<&Installed> = arranged
+            .active
+            .iter()
+            .filter_map(|m| library.get(m.installed?))
+            .filter(|m| m.source != Source::Official)
+            .collect();
+        let packed = self.game_textures();
+        let found: Vec<_> = mods
+            .par_iter()
+            .map(|m| {
+                let folders = self.folders_read(library, &m.path, &active);
+                let mut own = conflicts::files_with_hidden(&folders);
+                own.retain(|name, _| packed.contains_key(name));
+                own
+            })
+            .collect();
+        let mut versions = BTreeMap::<String, Vec<(&Installed, (PathBuf, bool))>>::new();
+        for (m, own) in mods.into_iter().zip(found) {
+            for (name, held) in own {
+                versions.entry(name).or_default().push((m, held));
+            }
+        }
+        let cache = self.data_dir().join("cache");
+        let both = versions.into_iter().filter_map(|(name, mut versions)| {
+            let packed = packed.get(&name)?.clone();
+            let used = versions.iter().rposition(|(_, (_, hidden))| !hidden);
+            let (m, held) = versions.remove(used.unwrap_or(versions.len() - 1));
+            let others = versions.into_iter().filter(|(_, (_, hidden))| !hidden);
+            Some(Pair {
+                name,
+                earlier: held_packed(&cache, &packed),
+                later: Held::of(held),
+                later_name: m.display_name().to_string(),
+                others: others.map(|(_, (file, _))| file).collect(),
+                packed: Some(packed),
+            })
+        });
+        Some(Comparison::of(the_game(library, game), None, both))
     }
 
     /// Where a side is in the game's own pack, writes its picture where it is shown from.
@@ -98,6 +141,23 @@ impl App {
     /// The pictures an earlier comparison unpacked.
     pub fn forget_unpacked(&self) {
         self.forget_cached(UNPACKED);
+    }
+}
+
+fn the_game(library: &Library, id: ModId) -> Side {
+    Side {
+        id,
+        name: "RimWorld".into(),
+        folder: library.get(id).map(|m| m.path.clone()).unwrap_or_default(),
+    }
+}
+
+fn held_packed(cache: &Path, packed: &Packed) -> Held {
+    Held {
+        file: PathBuf::new(),
+        hidden: false,
+        shown: unpacked_file(cache, packed).to_string_lossy().into_owned(),
+        bytes: packed.entry.length,
     }
 }
 

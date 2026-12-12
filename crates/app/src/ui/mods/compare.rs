@@ -67,7 +67,9 @@ fn ordinal(n: usize) -> String {
 }
 
 pub struct CompareView {
-    sides: (ModId, ModId),
+    /// `None` for every active mod beside the game.
+    sides: Option<(ModId, ModId)>,
+    reading: crate::jobs::Lane,
     places: (usize, usize),
     comparison: Option<Rc<Comparison>>,
     listed: Rc<Vec<Shared>>,
@@ -101,7 +103,11 @@ pub struct CompareView {
 }
 
 impl CompareView {
-    pub fn new(sides: (ModId, ModId), places: (usize, usize), cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        sides: Option<(ModId, ModId)>,
+        places: (usize, usize),
+        cx: &mut Context<Self>,
+    ) -> Self {
         let theme = cx.global::<Theme>().clone();
         let filter = cx.new(|cx| TextField::new(theme.body(), cx));
         cx.subscribe(&filter, |view, _, _: &Edited, cx| {
@@ -116,6 +122,7 @@ impl CompareView {
             .set_reduce_motion(theme.appearance.reduce_motion);
         let mut view = Self {
             sides,
+            reading: crate::jobs::Lane::default(),
             places,
             comparison: None,
             listed: Rc::default(),
@@ -140,10 +147,15 @@ impl CompareView {
             focus: cx.focus_handle(),
             keeping: false,
         };
-        view.comparison = crate::ui::app(cx)
-            .compare_textures(sides.0, sides.1)
-            .map(Rc::new);
-        view.refilter(cx);
+        match sides {
+            Some((earlier, later)) => {
+                view.comparison = crate::ui::app(cx)
+                    .compare_textures(earlier, later)
+                    .map(Rc::new);
+                view.refilter(cx);
+            }
+            None => view.reload(cx),
+        }
         view
     }
 
@@ -171,10 +183,20 @@ impl CompareView {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let (earlier, later) = self.sides;
-        self.comparison = crate::ui::app(cx)
-            .compare_textures(earlier, later)
-            .map(Rc::new);
+        let app = crate::ui::app(cx);
+        match self.sides {
+            Some((earlier, later)) => self.show(app.compare_textures(earlier, later), cx),
+            None => self.reading.run(
+                "every mod beside the game",
+                cx,
+                move |_| app.compare_every_mod_with_game(),
+                Self::show,
+            ),
+        }
+    }
+
+    fn show(&mut self, comparison: Option<Comparison>, cx: &mut Context<Self>) {
+        self.comparison = comparison.map(Rc::new);
         self.refilter(cx);
         self.sizes.borrow_mut().clear();
         self.chosen = self.chosen.min(self.listed.len().saturating_sub(1));
@@ -201,9 +223,11 @@ impl CompareView {
         let Some(comparison) = self.comparison.clone().filter(|_| !self.keeping) else {
             return;
         };
+        let Some(later) = comparison.later.as_ref().map(|later| later.id) else {
+            return;
+        };
         self.keeping = true;
         let app = crate::ui::app(cx);
-        let later = comparison.later.id;
         let comparison = (*comparison).clone();
         crate::jobs::run(
             "keep textures",
@@ -396,10 +420,13 @@ impl Render for CompareView {
             ],
         };
         let zoom_at = ZOOMS.iter().position(|z| *z == self.zoom).unwrap_or(0);
-        let title = texture
-            .as_ref()
-            .map(|t| t.name.clone())
-            .unwrap_or_else(|| put(&say!("These two mods share no textures now.")));
+        let title = texture.as_ref().map(|t| t.name.clone()).unwrap_or_else(|| {
+            match (self.sides, &self.comparison) {
+                (Some(_), _) => put(&say!("These two mods share no textures now.")),
+                (None, None) => put(&say!("Counting textures…")),
+                (None, Some(_)) => put(&say!("No active mod replaces a texture of the game")),
+            }
+        });
         let body = match (&texture, self.mode) {
             (None, _) => div().flex_1(),
             (Some(texture), 0) => div()
@@ -412,7 +439,7 @@ impl Render for CompareView {
                 .child(self.side(&theme, texture, true, cx))
                 .child(self.side(&theme, texture, false, cx)),
             (Some(texture), 1) => self.slider(&theme, texture, cx),
-            (Some(_), _) => {
+            (Some(texture), _) => {
                 let said = match &self.difference {
                     Some((_, Ok(found))) if found.differing == 0 => {
                         put(&say!("The two pictures are the same"))
@@ -425,10 +452,7 @@ impl Render for CompareView {
                             "{:.1}",
                             100. * found.differing as f64 / found.total.max(1) as f64
                         ),
-                        self.comparison
-                            .as_ref()
-                            .map(|c| c.later.name.clone())
-                            .unwrap_or_default()
+                        texture.later_name.clone()
                     )),
                     Some((_, Err(problem))) => problem.clone(),
                     None => String::new(),
@@ -618,8 +642,22 @@ impl Mods {
             .list(crate::workspace::load_order::Side::Active);
         let place = |id| list.position_of(id).map_or(0, |at| at + 1);
         let places = (place(earlier), place(later));
+        self.show_comparison(Some((earlier, later)), places, cx);
+    }
+
+    /// Every texture of the game the active mods replace, in one list.
+    pub fn compare_every_mod(&mut self, cx: &mut Context<Self>) {
+        self.show_comparison(None, (0, 0), cx);
+    }
+
+    fn show_comparison(
+        &mut self,
+        sides: Option<(ModId, ModId)>,
+        places: (usize, usize),
+        cx: &mut Context<Self>,
+    ) {
         crate::ui::app(cx).forget_unpacked();
-        let view = cx.new(|cx| CompareView::new((earlier, later), places, cx));
+        let view = cx.new(|cx| CompareView::new(sides, places, cx));
         cx.subscribe(&view, |mods, _, told: &Told, cx| match told {
             Told::Compared(compared) => mods.show_compared(compared.clone(), cx),
             Told::Done => mods.close_compare(cx),

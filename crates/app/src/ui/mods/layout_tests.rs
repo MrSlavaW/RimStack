@@ -271,6 +271,18 @@ fn a_comparison_with_the_game_fits() {
     );
 }
 
+#[test]
+fn every_mod_compared_with_the_game_fits() {
+    fits(
+        "every mod beside the game",
+        20,
+        Options::default(),
+        super::details_tests::textures_of_the_game,
+        |mods, cx| mods.compare_every_mod(cx),
+        &[],
+    );
+}
+
 /// In a window tall enough for the facts to be drawn without scrolling.
 #[test]
 fn the_facts_of_a_mod_that_replaces_the_game_s_textures_fit() {

@@ -241,3 +241,44 @@ fn stepping_to_a_texture_of_the_game_not_unpacked_yet_stays_in_difference() {
     settled(&mut cx, 1);
     assert_eq!(cx.update(|cx| view.read(cx).mode), 2);
 }
+
+#[test]
+fn every_texture_of_the_game_the_active_mods_replace_is_in_one_list() {
+    let (tmp, mut cx, mods) = opened_with(textures_of_the_game);
+    cx.update(|cx| crate::ui::navigate::go(crate::ui::navigate::Go::CompareWithGame, cx));
+    cx.run_until_parked();
+    let view = cx.update(|cx| mods.read(cx).comparing.clone()).unwrap();
+    let compared = |cx: &mut HeadlessAppContext| {
+        for _ in 0..300 {
+            if let Some(found) = cx.update(|cx| view.read(cx).comparison()) {
+                return found;
+            }
+            crate::ui::made_up::step(cx);
+        }
+        panic!("the mods were not compared with the game");
+    };
+    let all = compared(&mut cx);
+    assert_eq!((all.total, all.kept_earlier), (2, 0));
+    let last = "Fixture Mod 035";
+    assert_eq!(all.mods, [(last.to_string(), 2)], "the last loaded is used");
+    assert_eq!(all.textures[0].others.len(), 1);
+    assert_eq!(all.named("mod 035").len(), 2);
+    assert_eq!(all.named("mod 038").len(), 0);
+
+    let file = |n: &str| {
+        let of = format!("fx/game/Mods/fixture-{n}/Textures/Things/Shared.png");
+        tmp.path().join(of).is_file()
+    };
+    let app = cx.update(|cx| crate::ui::app(cx));
+    crate::jobs::waiting_here(|| app.keep_textures(&[&all.textures[0]], true)).unwrap();
+    assert!(!file("035") && !file("038"), "no mod's version is left");
+    let again = crate::jobs::waiting_here(|| app.compare_every_mod_with_game()).unwrap();
+    assert_eq!((again.total, again.kept_earlier), (2, 1));
+    crate::jobs::waiting_here(|| app.keep_textures(&[&again.textures[0]], false)).unwrap();
+    assert!(file("035") && !file("038"), "the one shown is used again");
+
+    cx.run_until_parked();
+    cx.update(|cx| mods.update(cx, |mods, cx| mods.compared_named(last, cx)));
+    let filter = cx.update(|cx| view.read(cx).filter.read(cx).text().to_string());
+    assert_eq!(filter, last);
+}

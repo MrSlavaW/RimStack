@@ -115,7 +115,7 @@ impl CompareView {
                 if earlier {
                     c.earlier.name.clone()
                 } else {
-                    c.later.name.clone()
+                    texture.later_name.clone()
                 }
             })
             .unwrap_or_default();

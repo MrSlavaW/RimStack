@@ -269,6 +269,17 @@ impl Shell {
                     .update(cx, |mods, cx| mods.next_problem(cx));
             }),
         );
+        let packed = super::app(cx).library_if_read().is_some_and(|loaded| {
+            let loaded = loaded.as_ref().as_ref();
+            loaded.is_ok_and(|(library, _)| !library.engine().dds_loads_faster())
+        });
+        push(
+            !demo && packed,
+            say!("Compare with the game's textures"),
+            &order,
+            none.clone(),
+            Rc::new(|_, _, cx| super::navigate::go(super::navigate::Go::CompareWithGame, cx)),
+        );
         push(
             !demo,
             say!("Saved lists"),

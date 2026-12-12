@@ -216,6 +216,12 @@ impl Shell {
                 self.go(Section::Mods, cx);
             }
             Go::FindBroken => self.start_hunt(cx),
+            Go::CompareWithGame => {
+                self.go(Section::Mods, cx);
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.compare_every_mod(cx));
+            }
             Go::Browse(text) => {
                 let (text, workshop) = (text.clone(), self.workshop(cx));
                 workshop.update(cx, |workshop, cx| workshop.browse(text, cx));
