@@ -9,6 +9,8 @@ pub struct Kinds {
     pub patches: bool,
     pub assemblies: bool,
     pub textures: bool,
+    /// How many of the game's textures it has its own of; 0 unless those are most of its own.
+    pub retextured: usize,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -27,6 +29,10 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     }
     if standing.dependents >= 2 {
         return Category::Libraries;
+    }
+    // A window's few icons may all be the game's too: there is more code than pictures then.
+    if kinds.retextured > facts.types + facts.patches {
+        return Category::Textures;
     }
     if facts.has_content {
         return Category::Content;
@@ -56,6 +62,7 @@ mod tests {
         patches: false,
         assemblies: true,
         textures: false,
+        retextured: 0,
     };
 
     fn draws() -> Facts {
@@ -126,6 +133,25 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_of_the_game_s_textures_is_textures_unless_it_is_more_code() {
+        let alone = Standing::default();
+        let retextured = |retextured| Kinds {
+            defs: true,
+            textures: true,
+            retextured,
+            ..CODE
+        };
+        assert_eq!(
+            classify(retextured(40), &draws(), alone),
+            Category::Textures
+        );
+        assert_eq!(
+            classify(retextured(5), &draws(), alone),
+            Category::Interface
+        );
+    }
+
+    #[test]
     fn without_interface_code_the_folders_decide() {
         let (alone, none) = (Standing::default(), Facts::default());
         let only = |defs, patches, assemblies, textures| Kinds {
@@ -133,6 +159,7 @@ mod tests {
             patches,
             assemblies,
             textures,
+            retextured: 0,
         };
         assert_eq!(classify(CODE, &none, alone), Category::Content);
         assert_eq!(

@@ -5,10 +5,13 @@ use crate::base::translate::named;
 use crate::base::versions::latest;
 use crate::said;
 
+use crate::mods::conflicts;
 use crate::mods::list::{Category, Mod};
 use crate::rimworld::about::{self, About};
 use crate::rimworld::engine::Engine;
+use crate::rimworld::gametextures;
 use crate::rimworld::id;
+use crate::rimworld::loadfolders;
 use crate::rimworld::paths::{ModRoot, Paths, Source};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -226,6 +229,24 @@ pub fn read_code(mods: &mut [Installed], game: Option<&Game>, game_version: &str
     mods.par_iter_mut()
         .filter(|m| m.kinds.assemblies && m.source != Source::Official)
         .for_each(|m| m.code = crate::rimworld::code::read(&m.path, game_version, game));
+}
+
+/// `game` is the game's folder: up to 1.6 its textures cannot be read, and none counts.
+fn read_textures(mods: &mut [Installed], game: &Path, game_version: &str) {
+    let of_game = gametextures::packed(game);
+    if of_game.is_empty() {
+        return;
+    }
+    mods.par_iter_mut()
+        .filter(|m| m.kinds.textures && m.source != Source::Official)
+        .for_each(|m| {
+            let folders = loadfolders::every_folder(&m.path, game_version);
+            let own = conflicts::files_with_hidden(&folders);
+            let same = own.keys().filter(|name| of_game.contains_key(*name));
+            m.kinds.retextured = Some(same.count())
+                .filter(|same| same * 2 >= own.len())
+                .unwrap_or_default();
+        });
 }
 
 fn before_game(mods: &[Installed], game_version: &str) -> std::collections::HashSet<String> {
@@ -584,6 +605,9 @@ pub fn load(paths: &Paths) -> Result<Library, Error> {
         || paths.game.as_deref().and_then(Game::find),
     );
     read_code(&mut mods, game.as_ref(), version);
+    if let Some(game) = &paths.game {
+        read_textures(&mut mods, game, version);
+    }
     let mut library = build(mods, &active, version);
     library.game_assemblies = game.as_ref().map(|g| g.ships().clone()).unwrap_or_default();
     Ok(library)
