@@ -3,10 +3,13 @@ use super::super::chosen::DetailsView;
 use crate::ui::button::Btn;
 use crate::ui::card::group_title;
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{TextSized, label};
+use crate::ui::widgets::{TextSized, btn_width, elide_middle, label};
 use crate::words::put;
 use crate::workspace::textures::Comparison;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
+use gpui::{
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Pixels, Styled, Window,
+    div,
+};
 use rimstack_core::{say, say_n};
 
 impl DetailsView {
@@ -14,8 +17,24 @@ impl DetailsView {
         &self,
         theme: &Theme,
         comparison: &Comparison,
+        inner: Pixels,
+        window: &Window,
     ) -> AnyElement {
         let c = &theme.colours;
+        let keep_all = |name: &str| {
+            let room = inner
+                - btn_width(
+                    window,
+                    theme,
+                    &put(&say!("Keep all from {}", "")),
+                    false,
+                    false,
+                );
+            put(&say!(
+                "Keep all from {}",
+                elide_middle(window, theme, name, theme.small(), room)
+            ))
+        };
         let (earlier, later) = (
             comparison.earlier.name.clone(),
             comparison.later.name.clone(),
@@ -66,9 +85,9 @@ impl DetailsView {
                     .flex()
                     .flex_wrap()
                     .gap(theme::GAP_SMALL)
-                    .child(Btn::new("keep-all-later", put(&say!("Keep all from {}", later.clone()))).on_click(self.on_mods(|mods, cx| mods.keep_all_compared(false, cx))))
+                    .child(Btn::new("keep-all-later", keep_all(&later)).on_click(self.on_mods(|mods, cx| mods.keep_all_compared(false, cx))))
                     .child(
-                        Btn::new("keep-all-earlier", put(&say!("Keep all from {}", earlier)))
+                        Btn::new("keep-all-earlier", keep_all(&earlier))
                             .tip(put(&say_n!(total, "Sets aside {} file in {} by renaming it; Undo renames it back.", "Sets aside {} files in {} by renaming them; Undo renames them back.", later.clone())))
                             .on_click(self.on_mods(|mods, cx| mods.keep_all_compared(true, cx))),
                     ),

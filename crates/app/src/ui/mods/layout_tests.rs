@@ -260,6 +260,34 @@ fn a_texture_comparison_fits() {
 }
 
 #[test]
+fn a_comparison_with_the_game_fits() {
+    fits(
+        "the comparison with the game",
+        20,
+        Options::default(),
+        super::details_tests::textures_of_the_game,
+        super::details_tests::compare_first_with_game,
+        &[],
+    );
+}
+
+/// In a window tall enough for the facts to be drawn without scrolling.
+#[test]
+fn the_facts_of_a_mod_that_replaces_the_game_s_textures_fit() {
+    let choose: Act = |mods, cx| {
+        super::details_tests::choose_first_replacing(mods, cx);
+    };
+    let tall = |theme: &Theme| size(theme.sized(1000.), theme.sized(1400.));
+    for scale in TEXT_SIZES {
+        let textures = super::details_tests::textures_of_the_game;
+        let seen = drawn(scale, &tall, &Options::default(), textures, choose);
+        let drawn = |text: &str| seen.iter().any(|one| one.text == text);
+        assert!(drawn("Replaces") && drawn("Compare"), "at {scale}");
+        assert_eq!(faults(&seen), Vec::<String>::new(), "at {scale}");
+    }
+}
+
+#[test]
 fn every_column_fits_in_both_lists() {
     let all: Act = |mods, cx| {
         for column in ["updated", "downloaded", "activated", "size"] {

@@ -212,7 +212,7 @@ impl CompareView {
                     .child(self.picture(
                         theme,
                         "slider-under",
-                        texture.earlier_shown.clone(),
+                        self.earlier_file(texture),
                         false,
                         cx,
                     ))

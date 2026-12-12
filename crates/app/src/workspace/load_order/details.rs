@@ -179,6 +179,7 @@ pub struct NotInstalled {
 pub struct Textures {
     pub count: usize,
     pub dds_made: usize,
+    pub of_the_game: usize,
 }
 
 #[derive(Serialize, PartialEq)]
@@ -392,6 +393,7 @@ impl LoadOrder {
         Textures {
             count: app.texture_count(&m.path),
             dds_made: app.texture_manifest().made_in(&m.path),
+            of_the_game: app.game_textures_replaced(id),
         }
     }
 

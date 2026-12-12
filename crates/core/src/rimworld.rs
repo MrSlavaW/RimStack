@@ -4,6 +4,7 @@ pub mod code;
 pub mod dotnet;
 pub mod engine;
 pub mod game;
+pub mod gametextures;
 pub mod id;
 pub mod loadfolders;
 pub mod logs;

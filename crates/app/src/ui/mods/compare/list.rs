@@ -1,29 +1,10 @@
 use super::*;
 
 impl CompareView {
-    pub(super) fn list(
-        &self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn list(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let shown = self.listed.clone();
         let (chosen, me, drawn) = (self.chosen, cx.entity().downgrade(), theme.clone());
         let row = Self::row_height(theme);
-        let width = theme.sized(290.) - theme::GAP_WIDE * 2. - theme::GAP_HAIR;
-        let names: Vec<String> = shown
-            .iter()
-            .map(|t| {
-                elide_start_in(
-                    window,
-                    theme,
-                    theme.family.clone(),
-                    &t.file,
-                    theme.body(),
-                    width,
-                )
-            })
-            .collect();
         let list = rows(
             "compare-rows",
             self.scroll.clone(),
@@ -68,12 +49,19 @@ impl CompareView {
                                         .flex()
                                         .flex_col()
                                         .justify_center()
-                                        .child(label(
-                                            theme,
-                                            theme.body(),
-                                            if current { c.on_selected } else { c.ink },
-                                            names[at].clone(),
-                                        ))
+                                        .child(
+                                            div()
+                                                .overflow_hidden()
+                                                .whitespace_nowrap()
+                                                .text_ellipsis_start()
+                                                .sized_text(theme, theme.body())
+                                                .text_color(if current {
+                                                    c.on_selected
+                                                } else {
+                                                    c.ink
+                                                })
+                                                .child(texture.file.clone()),
+                                        )
                                         .child(
                                             div()
                                                 .overflow_hidden()
@@ -132,11 +120,15 @@ impl CompareView {
             })
             .unwrap_or_default();
         let file = if earlier {
-            texture.earlier_shown.clone()
+            self.earlier_file(texture)
         } else {
             texture.later_shown.clone()
         };
         let found = self.pixels_of(&file);
+        let place = match earlier {
+            true => self.places.0,
+            false => self.places.1,
+        };
         let facts: Vec<String> = [
             found.map(|(w, h)| format!("{w} × {h}")),
             Some(kilobytes(if earlier {
@@ -144,14 +136,7 @@ impl CompareView {
             } else {
                 texture.later_bytes
             })),
-            Some(put(&say!(
-                "loads {}",
-                ordinal(if earlier {
-                    self.places.0
-                } else {
-                    self.places.1
-                })
-            ))),
+            (place > 0).then(|| put(&say!("loads {}", ordinal(place)))),
         ]
         .into_iter()
         .flatten()
