@@ -3,7 +3,7 @@ use crate::ui::menu::{self, Entry as Shown};
 use crate::ui::notices;
 use crate::ui::prompt::{self, Line, Question};
 use crate::ui::text_field::TextField;
-use crate::ui::theme::{CATEGORY_NAMES, SWATCHES, Theme};
+use crate::ui::theme::{CATEGORY_NAMES, SWATCHES, Theme, own_swatch};
 use crate::words::put;
 use crate::workspace::load_order::{Action, Clicked, Entry, Side};
 use crate::workspace::upkeep::Line as AskLine;
@@ -83,7 +83,7 @@ impl Mods {
         let category = category as usize;
         let theme = cx.global::<Theme>().clone();
         let chosen = theme.appearance.swatch_of(category).map(str::to_string);
-        let own = SWATCHES.get(category).map_or("", |s| s.0);
+        let own = own_swatch(category).0;
         let current = chosen.clone().unwrap_or_else(|| own.to_string());
         let paint = move |name: &'static str| {
             move |_: &mut Window, cx: &mut gpui::App| {

@@ -13,6 +13,7 @@ use crate::rimworld::gametextures;
 use crate::rimworld::id;
 use crate::rimworld::loadfolders;
 use crate::rimworld::paths::{ModRoot, Paths, Source};
+use crate::rimworld::sounds;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -246,6 +247,15 @@ fn read_textures(mods: &mut [Installed], game: &Path, game_version: &str) {
             m.kinds.retextured = Some(same.count())
                 .filter(|same| same * 2 >= own.len())
                 .unwrap_or_default();
+        });
+}
+
+fn read_sounds(mods: &mut [Installed], game_version: &str) {
+    mods.par_iter_mut()
+        .filter(|m| m.source != Source::Official)
+        .for_each(|m| {
+            let folders = loadfolders::every_folder(&m.path, game_version);
+            m.kinds.sounds = sounds::mostly(&folders);
         });
 }
 
@@ -605,6 +615,7 @@ pub fn load(paths: &Paths) -> Result<Library, Error> {
         || paths.game.as_deref().and_then(Game::find),
     );
     read_code(&mut mods, game.as_ref(), version);
+    read_sounds(&mut mods, version);
     if let Some(game) = &paths.game {
         read_textures(&mut mods, game, version);
     }

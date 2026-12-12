@@ -11,6 +11,8 @@ pub struct Kinds {
     pub textures: bool,
     /// How many of the game's textures it has its own of; 0 unless those are most of its own.
     pub retextured: usize,
+    /// How many sounds and songs it brings; 0 unless it is mostly those.
+    pub sounds: usize,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -34,6 +36,9 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if kinds.retextured > facts.types + facts.patches {
         return Category::Textures;
     }
+    if kinds.sounds > facts.at_work() {
+        return Category::Sound;
+    }
     if facts.is_interface() {
         return Category::Interface;
     }
@@ -41,7 +46,7 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
         return Category::Content;
     }
     let has_code = facts.types > 0;
-    if has_code && kinds.textures && facts.is_silent() {
+    if has_code && kinds.textures && facts.at_work() == 0 {
         return Category::Textures;
     }
     if has_code && !facts.is_picture() {
@@ -67,6 +72,7 @@ mod tests {
         assemblies: true,
         textures: false,
         retextured: 0,
+        sounds: 0,
     };
 
     fn draws() -> Facts {
@@ -178,6 +184,26 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_of_sounds_is_sound_unless_its_code_does_more() {
+        let alone = Standing::default();
+        let plays = Facts {
+            types: 12,
+            patches: 2,
+            on_playing: 2,
+            ..Facts::default()
+        };
+        let with = |sounds| Kinds { sounds, ..CODE };
+        assert_eq!(classify(with(3), &plays, alone), Category::Sound);
+        assert_eq!(classify(with(2), &plays, alone), Category::Tweaks);
+        let songs = Kinds {
+            defs: true,
+            sounds: 80,
+            ..Kinds::default()
+        };
+        assert_eq!(classify(songs, &Facts::default(), alone), Category::Sound);
+    }
+
+    #[test]
     fn without_interface_code_the_folders_decide() {
         let (alone, none) = (Standing::default(), Facts::default());
         let only = |defs, patches, assemblies, textures| Kinds {
@@ -185,7 +211,7 @@ mod tests {
             patches,
             assemblies,
             textures,
-            retextured: 0,
+            ..Kinds::default()
         };
         assert_eq!(classify(CODE, &none, alone), Category::Content);
         assert_eq!(

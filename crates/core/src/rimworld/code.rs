@@ -87,9 +87,9 @@ impl Facts {
         self.unasked > self.types + self.patches
     }
 
-    /// Nothing the game is seen to run.
-    pub fn is_silent(&self) -> bool {
-        self.adding + self.on_playing + self.on_interface + self.drawing == 0
+    /// How much of it the game is seen to run.
+    pub fn at_work(&self) -> usize {
+        self.adding + self.on_playing + self.on_interface + self.drawing
     }
 
     /// Animations and effects: most of what it changes draws the world.
@@ -489,7 +489,7 @@ mod tests {
             ..on_a_window
         };
         assert!(!mostly_clicks.is_interface());
-        assert!(!Facts::default().is_interface() && Facts::default().is_silent());
+        assert!(!Facts::default().is_interface() && Facts::default().at_work() == 0);
     }
 
     #[test]

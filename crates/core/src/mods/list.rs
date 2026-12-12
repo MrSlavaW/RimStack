@@ -15,30 +15,31 @@ pub enum Category {
     Content,
     Patches,
     Textures,
+    Sound,
     Interface,
     Tweaks,
     Last,
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::Loaders,
         Category::Game,
         Category::Libraries,
         Category::Content,
         Category::Patches,
         Category::Textures,
+        Category::Sound,
         Category::Interface,
         Category::Tweaks,
         Category::Last,
     ];
 
     pub fn from_label(label: &str) -> Option<Self> {
-        // Notes written before the tweaks joined still say "Performance".
-        let label = if label == "Performance" {
-            Category::Tweaks.label()
-        } else {
-            label
+        // What older notes call it.
+        let label = match label {
+            "Performance" | "Performance & tweaks" => Category::Tweaks.label(),
+            _ => label,
         };
         Self::ALL.into_iter().find(|c| c.label() == label)
     }
@@ -52,6 +53,7 @@ impl Category {
             Category::Content => "content",
             Category::Patches => "patches",
             Category::Textures => "textures",
+            Category::Sound => "sound",
             Category::Interface => "interface",
             Category::Tweaks => "tweaks",
             Category::Last => "last",
@@ -72,8 +74,9 @@ impl Category {
             Category::Content => "Content",
             Category::Patches => "Patches",
             Category::Textures => "Textures",
+            Category::Sound => "Sound",
             Category::Interface => "Interface",
-            Category::Tweaks => "Performance & tweaks",
+            Category::Tweaks => "Gameplay & tweaks",
             Category::Last => "Loads last",
         }
     }
