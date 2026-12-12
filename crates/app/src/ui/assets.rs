@@ -46,6 +46,8 @@ icons![
     "list",
     "minus",
     "package",
+    "panel-left-close",
+    "panel-left-open",
     "pause",
     "play",
     "plug",

@@ -298,3 +298,40 @@ fn the_load_order_shown_by_group_fits() {
         &[],
     );
 }
+
+fn with_fresh_mods<const WIDE: u32>(mods: &mut Mods, cx: &mut Context<Mods>) {
+    mods.toggle_column(Side::Inactive, "updated", cx);
+    mods.layout.inactive_width = cx.global::<Theme>().sized(WIDE as f32);
+    mods.reads.fresh = 3;
+}
+
+#[test]
+fn the_inactive_mods_header_is_one_line_at_any_width() {
+    let widths: [(u32, Act); 5] = [
+        (200, with_fresh_mods::<200>),
+        (260, with_fresh_mods::<260>),
+        (300, with_fresh_mods::<300>),
+        (340, with_fresh_mods::<340>),
+        (500, with_fresh_mods::<500>),
+    ];
+    let shape = |theme: &Theme| size(theme.sized(1300.), theme.sized(600.));
+    for scale in TEXT_SIZES {
+        let below_title = widths.map(|(wide, act)| {
+            let seen = drawn(scale, &shape, &Options::default(), nothing, act);
+            let faults = faults(&seen);
+            assert!(faults.is_empty(), "{wide} at {scale}: {faults:?}");
+            let top = |text: &str| {
+                let of = seen.iter().filter(|one| one.text.as_ref() == text);
+                of.min_by(|a, b| a.bounds.left().partial_cmp(&b.bounds.left()).unwrap())
+                    .unwrap_or_else(|| panic!("no {text} at {wide}, {scale}"))
+                    .bounds
+                    .top()
+            };
+            top("Name") - top("Inactive")
+        });
+        assert!(
+            below_title.iter().all(|apart| *apart == below_title[4]),
+            "the headings under the title at {scale}: {below_title:?}"
+        );
+    }
+}
