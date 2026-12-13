@@ -1,6 +1,7 @@
 use super::Mods;
 use crate::ui::menu::{self, Entry};
 use crate::ui::notices;
+use crate::ui::theme::{self, Theme};
 use crate::words::put;
 use crate::workspace::load_order::{LoadOrder, Side};
 use gpui::{Context, Pixels, Point, Window};
@@ -167,22 +168,22 @@ impl Mods {
                 let _ = me.update(cx, |mods, cx| mods.file_under(&ids, label, cx));
             }
         };
+        let theme = cx.global::<Theme>().clone();
         let mut entries: Vec<Entry> = vec![
             Entry::item(put(&say!("Automatic")), file(""))
-                .icon(if chosen == Some("") { "check" } else { "" })
+                .icon("zap")
+                .ring(chosen == Some(""))
                 .into(),
             Entry::Line,
         ];
         for label in labels {
-            let item = Entry::item(put(&Sentence::said(label, Vec::new())), file(label));
-            entries.push(
-                if chosen == Some(label) {
-                    item.icon("check")
-                } else {
-                    item
-                }
-                .into(),
-            );
+            let mut item = Entry::item(put(&Sentence::said(label, Vec::new())), file(label));
+            if let Some(at) = theme::CATEGORY_NAMES.iter().position(|name| *name == label) {
+                item = item
+                    .icon(theme::CATEGORY_ICONS[at])
+                    .tint(theme.category_colour(at));
+            }
+            entries.push(item.ring(chosen == Some(label)).into());
         }
         menu::open_at(at, entries, window, cx);
     }
