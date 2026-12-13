@@ -59,6 +59,7 @@ pub struct SettingsReport {
     pub version_aside_for: Option<String>,
     pub file_hints: bool,
     pub dim_left_out: bool,
+    pub tag_headings: bool,
     pub git_for_workshop: bool,
     pub auto_updates: bool,
     pub auto_updates_asked: bool,

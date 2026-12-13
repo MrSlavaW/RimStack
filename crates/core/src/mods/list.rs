@@ -454,14 +454,12 @@ impl GroupedList {
         each.filter(|(_, m)| same(m)).map(|(at, _)| at).collect()
     }
 
+    /// The first tags of a category's mods, with headings of their own or not.
     pub fn subs(&self, category: Category) -> Vec<String> {
         let in_it = self.mods.iter().filter(|m| m.category == category);
-        let names: std::collections::BTreeSet<&str> = in_it.map(|m| m.sub.as_str()).collect();
-        names
-            .into_iter()
-            .filter(|n| !n.is_empty())
-            .map(String::from)
-            .collect()
+        let names: std::collections::BTreeSet<&String> =
+            in_it.filter_map(|m| m.tags.first()).collect();
+        names.into_iter().cloned().collect()
     }
 
     /// Positions in `Row::Mod` stay load-order positions.

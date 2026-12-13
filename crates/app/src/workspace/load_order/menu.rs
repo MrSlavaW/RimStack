@@ -453,13 +453,13 @@ impl LoadOrder {
         group
     }
 
-    /// The chosen mods listed under the tag `tag`.
+    /// The chosen mods whose first tag is `tag`.
     fn tagged(&self, chosen: &[ModId], tag: &str) -> Vec<ModId> {
         let listed = |id: &&ModId| {
             [Side::Active, Side::Inactive].into_iter().any(|side| {
                 let mods = self.list(side).mods();
                 mods.iter()
-                    .any(|m| m.installed == Some(**id) && m.sub == tag)
+                    .any(|m| m.installed == Some(**id) && m.tags.first().is_some_and(|t| t == tag))
             })
         };
         chosen.iter().filter(listed).copied().collect()

@@ -90,6 +90,7 @@ fn arranged(app: &App, library: &Library) -> rimstack_core::mods::library::Arran
         m.load_micros = took.map(|ms| (ms * 1000.0) as u32);
     }
     let notes = app.notes().reading();
+    let tag_headings = app.settings().switch(Switch::TagHeadings);
     let steam_record = app.steam_record();
     let (times, sizes) = (&steam_record.times, &steam_record.sizes);
     for m in now.active.iter_mut().chain(now.inactive.iter_mut()) {
@@ -101,7 +102,9 @@ fn arranged(app: &App, library: &Library) -> rimstack_core::mods::library::Arran
         let key = installed.and_then(|i| i.key());
         if let Some(note) = key.and_then(|k| notes.get(&k)) {
             m.tags = note.tags.clone();
-            m.sub = note.group().to_string();
+            if tag_headings {
+                m.sub = note.group().to_string();
+            }
             if let Some(chosen) = Category::from_kept(&note.category) {
                 m.category = chosen;
                 m.filed = chosen;
@@ -410,6 +413,7 @@ impl LoadOrder {
         let settings = app.settings();
         let switches = [
             Switch::DimLeftOut,
+            Switch::TagHeadings,
             Switch::CommunityRules,
             Switch::FileHints,
             Switch::VersionWarnings,

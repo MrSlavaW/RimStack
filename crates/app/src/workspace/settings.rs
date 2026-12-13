@@ -100,6 +100,7 @@ pub fn effects(name: &str) -> Changes {
             "language" => Changes::LANGUAGE,
             "gitForWorkshop" => Changes::UPDATES,
             "showMature" => Changes::SOURCE,
+            "tagHeadings" => Changes::NOTES,
             "logsKept" => Changes::LOGS,
             "communityRules" | "fileHints" | "versionWarnings" | "versionAsideFor" => {
                 Changes::PROBLEMS
@@ -163,6 +164,7 @@ impl App {
             version_aside_for: owned("versionAsideFor"),
             file_hints: settings.switch(Switch::FileHints),
             dim_left_out: settings.switch(Switch::DimLeftOut),
+            tag_headings: settings.switch(Switch::TagHeadings),
             git_for_workshop: settings.switch(Switch::GitForWorkshop),
             auto_updates: settings.switch(Switch::AutoUpdates),
             auto_updates_asked: settings.get(Switch::AutoUpdates.name()).is_some(),

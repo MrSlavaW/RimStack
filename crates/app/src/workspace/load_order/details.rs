@@ -328,12 +328,12 @@ impl LoadOrder {
         }
         let chosen = Category::from_kept(&note.category);
         said.category = chosen.or(library.category_of(id)).map(Category::label);
+        said.sub = note.group().to_string();
         said.note = note.text;
         said.category_chosen = chosen.map_or("", Category::label).to_string();
         let listed = [&self.active, &self.inactive]
             .into_iter()
             .find_map(|list| Some((list, list.mods().iter().find(|x| x.installed == Some(id))?)));
-        said.sub = listed.map(|(_, x)| x.sub.clone()).unwrap_or_default();
         let beside = listed
             .map(|(list, x)| list.subs(x.category))
             .unwrap_or_default();

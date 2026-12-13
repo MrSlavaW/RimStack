@@ -812,6 +812,30 @@ fn times_the_mods_tab_on_this_machines_install() {
 }
 
 #[test]
+fn tag_headings_can_be_hidden_and_the_tags_stay() {
+    let (_tmp, app) = installed();
+    let mut order = LoadOrder::read(&app, true, None);
+    let id = roads(&order, Side::Inactive);
+    app.set_note(id, "Travel, keep", "");
+    order.sync(&app);
+    let headings = |order: &LoadOrder| {
+        let rows = order.rows(&app, Side::Inactive);
+        rows.iter().filter(|row| row.is_sub).count()
+    };
+    assert_eq!(headings(&order), 1);
+    let read = LoadOrder::settings_read(&app);
+    app.keep_setting("tagHeadings", "off").unwrap();
+    assert_ne!(LoadOrder::settings_read(&app), read);
+    order.sync(&app);
+    assert_eq!(headings(&order), 0);
+    let roads = &order.list(Side::Inactive).mods()[0];
+    assert_eq!(roads.tags, ["Travel", "keep"]);
+    let category = roads.category;
+    assert_eq!(order.list(Side::Inactive).subs(category), ["Travel"]);
+    assert_eq!(order.details(&app, id).sub, "Travel");
+}
+
+#[test]
 fn only_the_settings_the_lists_read_count_as_read() {
     let tmp = tempfile::tempdir().unwrap();
     let app = App::new(
