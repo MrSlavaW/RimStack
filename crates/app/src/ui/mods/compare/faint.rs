@@ -1,7 +1,6 @@
 use super::*;
 
 impl CompareView {
-    /// Both pictures' opacity, read off the window's thread once they are on disk.
     pub(super) fn want_opacity(&mut self, texture: &Shared, cx: &mut Context<Self>) {
         let files = [self.earlier_file(texture), texture.later_shown.clone()];
         let known = |file: &String| file.is_empty() || self.opacity.contains_key(file);
@@ -44,7 +43,6 @@ impl CompareView {
             .any(|file| self.opacity_of(file).is_some_and(|o| o.raised.is_some()))
     }
 
-    /// The file a picture is drawn from: raised where that is asked for.
     pub(super) fn drawn_from(&self, file: &str) -> String {
         let raised = self.opacity_of(file).filter(|_| self.raised);
         let raised = raised.and_then(|opacity| opacity.raised.clone());

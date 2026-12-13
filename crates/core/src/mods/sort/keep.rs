@@ -9,7 +9,6 @@ use std::collections::VecDeque;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Own {
     pub group: usize,
-    /// What others build on: it may be taken to an earlier group, never to a later one.
     pub never_later: bool,
     /// Put there by hand: it moves only where nothing else can.
     pub chosen: bool,
@@ -42,13 +41,11 @@ pub(super) fn groups(own: &[Own], after: &[Vec<usize>], order: &[usize]) -> Vec<
 
     let mut least = vec![0; own.len()];
     for &m in order {
+        let mut reached = group[m];
         if leaves[m] {
-            group[m] = group[m].max(least[m]);
+            group[m] = reached.max(least[m]);
+            reached = least[m];
         }
-        let reached = match leaves[m] {
-            true => least[m],
-            false => group[m],
-        };
         for &later in &after[m] {
             least[later] = least[later].max(reached);
         }

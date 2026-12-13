@@ -1,5 +1,3 @@
-//! What a mod brings to be heard: the files of its `Sounds` folders, its sounds and its songs.
-
 use crate::base::path_text::has_extension;
 use crate::base::walk;
 use roxmltree::Document;

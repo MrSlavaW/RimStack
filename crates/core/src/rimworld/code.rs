@@ -82,12 +82,10 @@ impl Facts {
         self.drawing + patched > self.adding + self.on_playing + self.content
     }
 
-    /// More defs for the game to pick from than code.
     pub fn is_mostly_defs(&self) -> bool {
         self.unasked > self.types + self.patches
     }
 
-    /// How much of it the game is seen to run.
     pub fn at_work(&self) -> usize {
         self.adding + self.on_playing + self.on_interface + self.drawing
     }

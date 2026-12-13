@@ -20,7 +20,6 @@ pub enum Row {
     },
 }
 
-/// Whether `name` is inside `folder`, at any depth.
 pub fn is_in(name: &str, folder: &str) -> bool {
     let rest = name.strip_prefix(folder);
     rest.is_some_and(|rest| rest.starts_with('/'))

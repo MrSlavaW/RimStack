@@ -14,7 +14,6 @@ const FILLS_A_CARD: &str = "SpecialDisplayStats";
 /// The game's types that write a save are all named so.
 const SAVES: &str = "Verse.Scribe";
 
-/// What the game does with the defs of one type.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Def {
     /// The player can open a card about one.
@@ -56,14 +55,12 @@ pub(crate) fn of_game(assembly: &Assembly, layout: &Layout) -> HashMap<String, D
     found
 }
 
-/// What a mod's assemblies say of its defs.
 #[derive(Debug, Clone, Default)]
 pub struct Asked {
     /// Each type, and the game's type it comes down to.
     pub types: HashMap<String, Option<String>>,
     /// The names and texts in its code, the names of the defs it asks for among them.
     pub names: HashSet<String>,
-    /// The types it writes in a saved game.
     pub saved: HashSet<String>,
 }
 

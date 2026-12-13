@@ -31,7 +31,6 @@ impl CompareView {
         self.rows = Rc::new(rows(&listed, self.closed(cx)));
     }
 
-    /// The first texture shown from a row on, one way or the other.
     fn next_texture(&self, from: usize, by: isize) -> Option<usize> {
         let mut at = from;
         loop {
@@ -77,7 +76,6 @@ impl CompareView {
         cx.notify();
     }
 
-    /// Whether every folder is open; `None` without any.
     pub(super) fn all_open(&self) -> Option<bool> {
         let mut folders = self.rows.iter().filter_map(|row| match row {
             Row::Folder { open, .. } => Some(*open),
@@ -87,7 +85,6 @@ impl CompareView {
         Some(first && folders.all(|open| open))
     }
 
-    /// Opens every folder, or closes every one where all are open.
     pub(in crate::ui::mods) fn fold_all(&mut self, cx: &mut Context<Self>) {
         *self.closed(cx) = match self.all_open() {
             Some(true) => every_folder(&self.listed),

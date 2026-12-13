@@ -412,7 +412,7 @@ impl Mods {
                         Ok(()) => app.rescan_soon(),
                         Err(problem) => {
                             let said = crate::words::said_of(&problem);
-                            crate::ui::notices::say(said, crate::ui::notices::Tone::Err, cx)
+                            notices::say(said, notices::Tone::Err, cx)
                         }
                     }
                 }),

@@ -3,12 +3,10 @@ use crate::base::error::Error;
 use image::RgbaImage;
 use std::path::Path;
 
-/// The most opaque pixel of a picture, from 0 to 255.
 fn peak(picture: &RgbaImage) -> u8 {
     picture.pixels().map(|pixel| pixel[3]).max().unwrap_or(0)
 }
 
-/// Every pixel's opacity raised alike, until the most opaque one hides what is behind it.
 fn raise(picture: &mut RgbaImage) {
     let peak = u32::from(peak(picture).max(1));
     for pixel in picture.pixels_mut() {

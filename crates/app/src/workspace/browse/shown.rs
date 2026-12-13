@@ -9,7 +9,6 @@ use rimstack_core::{say, say_n};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
-/// A Workshop item among the mods read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     pub mod_id: ModId,

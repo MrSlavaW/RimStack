@@ -103,7 +103,6 @@ pub struct CompareView {
     opacity: HashMap<String, Option<Opacity>>,
     measured: Option<[String; 2]>,
     measuring: crate::jobs::Lane,
-    /// Faint pictures are drawn with their opacity raised.
     raised: bool,
     dragged: Option<(Point<Pixels>, Point<f32>)>,
     boxes: Rc<RefCell<HashMap<&'static str, Size<Pixels>>>>,

@@ -120,8 +120,8 @@ pub struct Mod {
     pub filed: Category,
     /// `filed` was chosen by hand.
     pub chosen: bool,
-    /// The mod a rule about which keeps it out of `filed`: it loads after this one where
-    /// `category` is an earlier one, before it where a later one.
+    /// The mod that keeps it out of `filed`: one that loads after it where `category` is an
+    /// earlier one, before it where a later one.
     pub held_by: String,
 }
 
@@ -142,7 +142,6 @@ impl Mod {
         }
     }
 
-    /// `held_said` beside its name: its own category and the mod it loads before or after.
     pub fn held_in_short(&self) -> Sentence {
         let side = match self.category < self.filed {
             true => say!("before {}", self.held_by),

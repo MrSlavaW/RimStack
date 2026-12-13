@@ -207,7 +207,6 @@ impl Game {
         &self.draws
     }
 
-    /// What the game does with the defs of a type; `None` for a type it has not.
     pub fn def(&self, type_name: &str) -> Option<Def> {
         self.defs.get(type_name).copied()
     }

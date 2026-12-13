@@ -1,5 +1,3 @@
-//! What can be done with a Workshop item where it stands: on a card, in the details, in its menu.
-
 use super::Workshop;
 use crate::ui::button::Btn;
 use crate::ui::menu::{self, Entry};
