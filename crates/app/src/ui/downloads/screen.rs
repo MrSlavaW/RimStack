@@ -261,7 +261,7 @@ impl Downloads {
                     .spoken(put(&say!("What changed in {}", row.name.clone())))
                     .tip(put(&say!("The mod's change notes on the Workshop.")))
                     .icon("external-link")
-                    .on_click(move |_, _, cx| cx.open_url(&notes)),
+                    .on_click(move |_, _, cx| crate::ui::open_page(&notes, cx)),
             )
             .into_any_element()
     }
@@ -599,7 +599,7 @@ impl Downloads {
                     d.child(
                         Btn::new(("replacement", at), put(&say!("Replacement"))).tip(put(&say!("Workshop page of the replacement")))
                             .icon("external-link")
-                            .on_click(move |_, _, cx| cx.open_url(&page)),
+                            .on_click(move |_, _, cx| crate::ui::open_page(&page, cx)),
                     )
                 })
                 .child(

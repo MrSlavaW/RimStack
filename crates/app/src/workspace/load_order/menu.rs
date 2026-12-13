@@ -241,7 +241,7 @@ impl LoadOrder {
             Vec::new()
         };
         let mut groups = vec![self.moving(at, &subject, many)];
-        groups.push(Self::opening(&subject));
+        groups.push(Self::opening(app, &subject));
         groups.push(Self::fetching(at, &subject));
         let mut workshop = if subject.workshop {
             Self::workshop(app, at, &subject)
@@ -320,7 +320,7 @@ impl LoadOrder {
         vec![Entry::item(text, icon, action).off(self.previewing())]
     }
 
-    fn opening(subject: &Subject) -> Vec<Entry> {
+    fn opening(app: &App, subject: &Subject) -> Vec<Entry> {
         let mut group = Vec::new();
         if !subject.path.is_empty() {
             let action = Action::OpenFolder {
@@ -330,7 +330,7 @@ impl LoadOrder {
         }
         if !subject.url.is_empty() {
             let action = Action::OpenUrl {
-                url: subject.url.clone(),
+                url: app.page_address(&subject.url),
             };
             group.push(Entry::item(say!("Mod's own page"), "link", action));
         }

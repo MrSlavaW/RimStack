@@ -62,7 +62,7 @@ impl Downloads {
                             asked.title.clone().unwrap_or_default()
                         )))
                         .icon("external-link")
-                        .on_click(move |_, _, cx| cx.open_url(&page)),
+                        .on_click(move |_, _, cx| crate::ui::open_page(&page, cx)),
                 )
             })
             .into_any_element()

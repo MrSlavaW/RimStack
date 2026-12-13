@@ -531,7 +531,7 @@ impl Workshop {
     fn followed(&mut self, link: &str, cx: &mut Context<Self>) {
         match follow(link) {
             Followed::Item(id) => self.select(id, cx),
-            Followed::Outside(url) => cx.open_url(&url),
+            Followed::Outside(url) => super::open_page(&url, cx),
             Followed::Nothing => {}
         }
     }

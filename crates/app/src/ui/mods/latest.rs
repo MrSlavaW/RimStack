@@ -70,7 +70,7 @@ impl DetailsView {
                     .icon("external-link")
                     .spoken(put(&say!("Change notes of {}", details.name.clone())))
                     .tip(put(&say!("The mod's change notes on the Workshop.")))
-                    .on_click(move |_, _, cx| cx.open_url(&page))
+                    .on_click(move |_, _, cx| crate::ui::open_page(&page, cx))
                     .into_any_element(),
             );
         }

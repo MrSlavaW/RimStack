@@ -80,7 +80,7 @@ impl Downloads {
                         .spoken(put(&say!("Change notes of {}", row.name.clone())))
                         .tip(put(&say!("The mod's change notes on the Workshop.")))
                         .icon("external-link")
-                        .on_click(move |_, _, cx| cx.open_url(&notes)),
+                        .on_click(move |_, _, cx| crate::ui::open_page(&notes, cx)),
                 )
             });
         let said = shown.said.iter().map(|note| {
@@ -305,7 +305,7 @@ impl Downloads {
             "enter" => crate::ui::navigate::go(crate::ui::navigate::Go::ShowMod(shown[at].0), cx),
             "n" => {
                 if let Some(id) = &shown[at].1 {
-                    cx.open_url(&crate::ui::change_notes(id));
+                    crate::ui::open_page(&crate::ui::change_notes(id), cx);
                 }
             }
             _ => return,

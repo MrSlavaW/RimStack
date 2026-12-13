@@ -273,7 +273,9 @@ impl DetailsView {
                 .child(
                     Btn::new("replacement-open", put(&say!("Open")))
                         .icon("external-link")
-                        .on_click(move |_, _, cx| cx.open_url(&crate::ui::workshop_page(&id))),
+                        .on_click(move |_, _, cx| {
+                            crate::ui::open_page(&crate::ui::workshop_page(&id), cx)
+                        }),
                 )
                 .into_any_element(),
             div()
@@ -737,7 +739,7 @@ impl DetailsView {
         let mut shown = Vec::new();
         shown.extend(self.before_play(theme, details, inner, window));
         if !details.description_blocks.is_empty() {
-            let link: Link = Rc::new(|url, _, cx| cx.open_url(url));
+            let link: Link = Rc::new(|url, _, cx| crate::ui::open_page(url, cx));
             let text =
                 self.description
                     .holding(

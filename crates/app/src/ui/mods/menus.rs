@@ -288,7 +288,7 @@ impl Mods {
                     cx,
                 );
             }
-            _ => cx.open_url(&crate::ui::workshop_page(target)),
+            _ => crate::ui::open_page(&crate::ui::workshop_page(target), cx),
         }
     }
 

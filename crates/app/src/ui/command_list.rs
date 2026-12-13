@@ -335,7 +335,7 @@ impl Shell {
                 say!("Workshop page of {}", name.clone()),
                 &chosen,
                 none.clone(),
-                Rc::new(move |_, _, cx| cx.open_url(&super::workshop_page(&folder))),
+                Rc::new(move |_, _, cx| super::open_page(&super::workshop_page(&folder), cx)),
             );
             let package = about.package_id.clone();
             push(

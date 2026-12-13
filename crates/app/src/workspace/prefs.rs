@@ -143,6 +143,15 @@ impl App {
         self.keep_pref(group, "side", &width.round().to_string())
     }
 
+    /// Where a page opens: in Steam, for a page of Steam's site where that was chosen.
+    pub fn page_address(&self, page: &str) -> String {
+        let in_steam = self.prefs().flag("Appearance", "workshopInSteam") == Some(true);
+        in_steam
+            .then(|| rimstack_core::rimworld::workshop::in_steam(page))
+            .flatten()
+            .unwrap_or_else(|| page.to_string())
+    }
+
     fn prefs_file(&self) -> PathBuf {
         self.settings_dir.join("RimStack.conf")
     }
@@ -299,6 +308,22 @@ mod tests {
                 .unwrap()
                 .contains(crate::changes::Changes::THEME)
         );
+    }
+
+    #[test]
+    fn pages_of_steam_s_site_open_where_the_setting_says() {
+        let (_tmp, app) = installed();
+        let page = crate::ui::workshop_page("2009463077");
+        assert_eq!(app.page_address(&page), page);
+        app.keep_pref("Appearance", "workshopInSteam", "true")
+            .unwrap();
+        let in_steam = "steam://url/CommunityFilePage/2009463077";
+        assert_eq!(app.page_address(&page), in_steam);
+        let elsewhere = "https://github.com/ann/roads";
+        assert_eq!(app.page_address(elsewhere), elsewhere);
+        app.keep_pref("Appearance", "workshopInSteam", "false")
+            .unwrap();
+        assert_eq!(app.page_address(&page), page);
     }
 
     #[test]

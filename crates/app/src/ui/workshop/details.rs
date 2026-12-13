@@ -263,13 +263,13 @@ impl Workshop {
                 .child(
                     Btn::new("details-page", put(&say!("Workshop page")))
                         .icon("external-link")
-                        .on_click(move |_, _, cx| cx.open_url(&crate::ui::workshop_page(&page))),
+                        .on_click(move |_, _, cx| crate::ui::open_page(&crate::ui::workshop_page(&page), cx)),
                 )
                 .child(
                     Btn::new("details-notes", put(&say!("Change notes")))
                         .icon("history")
                         .tip(put(&say!("The item's change notes on its Workshop page.")))
-                        .on_click(move |_, _, cx| cx.open_url(&crate::ui::change_notes(&notes))),
+                        .on_click(move |_, _, cx| crate::ui::open_page(&crate::ui::change_notes(&notes), cx)),
                 )
                 .children(removal.map(acts::removal_button))
                 .into_any_element(),

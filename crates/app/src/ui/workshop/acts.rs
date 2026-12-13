@@ -106,7 +106,9 @@ pub(super) fn menu(
         entries.push(act.icon(icon).into());
     }
     let page = crate::ui::workshop_page(&row.id);
-    let open = Entry::item(put(&say!("Workshop page")), move |_, cx| cx.open_url(&page));
+    let open = Entry::item(put(&say!("Workshop page")), move |_, cx| {
+        crate::ui::open_page(&page, cx)
+    });
     entries.push(open.icon("external-link").into());
     if let Some(removal) = row.removal(&active) {
         let (text, icon) = removal_said(removal);

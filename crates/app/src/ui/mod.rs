@@ -202,6 +202,10 @@ pub fn workshop_page(id: &str) -> String {
     format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}")
 }
 
+pub fn open_page(page: &str, cx: &Cx) {
+    cx.open_url(&app(cx).page_address(page));
+}
+
 pub fn change_notes(id: &str) -> String {
     format!("https://steamcommunity.com/sharedfiles/filedetails/changelog/{id}")
 }

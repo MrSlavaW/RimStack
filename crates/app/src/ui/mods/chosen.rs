@@ -577,7 +577,7 @@ impl DetailsView {
                             .icon("external-link")
                             .tip(page)
                             .on_click(move |_, _, cx| {
-                                cx.open_url(&crate::ui::workshop_page(&folder))
+                                crate::ui::open_page(&crate::ui::workshop_page(&folder), cx)
                             }),
                         )
                     })
