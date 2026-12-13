@@ -1,3 +1,5 @@
+mod acts;
+mod card;
 mod details;
 mod screen;
 mod side;
@@ -539,6 +541,27 @@ impl Workshop {
             cx,
             move || app.add_to_list(&id, with_requirements).note(),
             |_, note, cx| tell(note, cx),
+        );
+    }
+
+    fn activate_collection(&mut self, id: String, cx: &mut Context<Self>) {
+        let app = super::app(cx);
+        crate::jobs::run(
+            "collection activated",
+            cx,
+            move || {
+                let mods = app.mods_of_collection(&id)?;
+                Ok((mods, app.add_to_list(&id, false).note()))
+            },
+            |_, read: Result<_, rimstack_core::base::error::Error>, cx| match read {
+                Ok((mods, note)) => {
+                    tell(note.filter(|(_, refused)| !refused), cx);
+                    super::navigate::go(super::navigate::Go::Activate(mods), cx);
+                }
+                Err(problem) => {
+                    notices::say(crate::words::said_of(&problem), notices::Tone::Err, cx)
+                }
+            },
         );
     }
 

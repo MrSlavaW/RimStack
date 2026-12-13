@@ -208,6 +208,38 @@ fn content_folders_are_found_at_any_depth_but_not_in_its_source() {
 }
 
 #[test]
+fn a_mod_whose_textures_are_mostly_the_game_s_counts_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (game, mods) = (dir.path().join("game"), dir.path().join("mods"));
+    fs::create_dir_all(&game).unwrap();
+    let packed = ["A", "B", "C"].map(|name| format!("Resources/Textures/Things/{name}.png.dds"));
+    let held: Vec<(&str, &[u8])> = packed.iter().map(|p| (p.as_str(), &b""[..])).collect();
+    let pack = crate::base::zips::zip_holding(&held);
+    fs::write(game.join("Assets.zip"), pack).unwrap();
+    for (folder, textures) in [
+        ("most", &["A.png", "B.png", "New.png"][..]),
+        ("few", &["A.png", "New.png", "Newer.png"]),
+    ] {
+        add_mod(&mods, folder, &about(folder, folder, &[]), &[]);
+        let things = mods.join(folder).join("Textures/Things");
+        fs::create_dir_all(&things).unwrap();
+        for texture in textures {
+            fs::write(things.join(texture), "").unwrap();
+        }
+    }
+    let mut found = scan(&[ModRoot {
+        path: mods,
+        source: Source::Local,
+    }]);
+    read_textures(&mut found, &game, "1.7");
+    let counted: Vec<_> = found
+        .iter()
+        .map(|m| (m.folder.as_str(), m.kinds.retextured))
+        .collect();
+    assert_eq!(counted, [("few", 0), ("most", 2)]);
+}
+
+#[test]
 fn active_ids_resolve_in_order_whatever_their_case() {
     let (_tmp, roots) = sample();
     let mods = scan(&roots);

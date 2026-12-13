@@ -93,6 +93,10 @@ impl Builder {
         self.row(METHOD_DEF, &[rva, 0, flags, name, signature, 1])
     }
 
+    pub fn method_spec(&mut self, method: u32, given: u32) {
+        self.row(super::METHOD_SPEC, &[method << 1, given]);
+    }
+
     pub fn field(&mut self, name: &str) -> u32 {
         let (name, signature) = (self.string(name), self.blob(&[0x06, 0x1c]));
         self.row(super::FIELD, &[0, name, signature])

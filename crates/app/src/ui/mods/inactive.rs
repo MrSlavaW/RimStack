@@ -3,14 +3,16 @@ use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{Btn, Chip, btn_width, chip_width, label, measure};
 use crate::words::{count, put};
 use crate::workspace::load_order::Side;
-use gpui::{Context, FontWeight, ParentElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{
+    Context, FontWeight, ParentElement, Pixels, Styled, Window, div, prelude::FluentBuilder, px,
+};
 use rimstack_core::say;
 
 impl Mods {
     pub(super) fn inactive_pane(
         &mut self,
         theme: &Theme,
-        width: gpui::Pixels,
+        width: Pixels,
         drawer: bool,
         window: &Window,
         cx: &mut Context<Self>,
@@ -23,17 +25,26 @@ impl Mods {
             false => put(&say!("Hide")),
         };
         let fresh = (self.reads.fresh > 0).then(|| put(&say!("{} new", count(self.reads.fresh))));
-        let named = measure(window, theme, &title, theme.heading(), FontWeight::BOLD)
-            + theme::GAP * 2.
-            + measure(window, theme, &counted, theme.body(), FontWeight::NORMAL)
-            + fresh.as_deref().map_or(px(0.), |said| {
-                chip_width(window, theme, said, false) + theme::GAP
-            });
-        let acts = btn_width(window, theme, &order, true, true)
+        let title_wide = measure(window, theme, &title, theme.heading(), FontWeight::BOLD)
             + theme::GAP
-            + btn_width(window, theme, &hide, false, false);
+            + measure(window, theme, &counted, theme.body(), FontWeight::NORMAL);
+        let fresh_wide = fresh.as_deref().map_or(px(0.), |said| {
+            theme::GAP + chip_width(window, theme, said, false)
+        });
         let room = width - theme::GAP_CARD - theme::GAP_LARGE;
-        let stacked = named + acts + theme::GAP > room;
+        let fits = |order: &str, hide: &str, fresh: Pixels| {
+            let buttons = btn_width(window, theme, order, true, true)
+                + theme::GAP
+                + btn_width(window, theme, hide, hide.is_empty(), false);
+            title_wide + fresh + theme::GAP * 2. + buttons <= room
+        };
+        let order_worded = fits(&order, &hide, fresh_wide);
+        let hide_worded = order_worded || fits("", &hide, fresh_wide);
+        let fresh = fresh.filter(|_| hide_worded || fits("", "", fresh_wide));
+        let hide_button = |id: &'static str, icon: &'static str| match hide_worded {
+            true => Btn::new(id, hide.clone()),
+            false => Btn::new(id, "").icon(icon).spoken(hide.clone()),
+        };
         let buttons = div()
             .flex()
             .flex_none()
@@ -41,7 +52,7 @@ impl Mods {
             .gap(theme::GAP)
             .child({
                 let me = cx.entity().downgrade();
-                let button = Btn::new("inactive-order", order)
+                let button = Btn::new("inactive-order", if order_worded { order } else { String::new() })
                     .icon("arrow-up-down")
                     .tip(put(&say!("Order the inactive mods")))
                     .spoken(put(&say!("Order the inactive mods")))
@@ -51,10 +62,10 @@ impl Mods {
                 super::columns::placed(button, self.layout.menu_buttons.order.clone())
             })
             .child(match drawer {
-                true => Btn::new("pin-inactive", hide)
+                true => hide_button("pin-inactive", "panel-left-open")
                     .tip(put(&say!("Beside the load order, always open")))
                     .on_click(cx.listener(|mods, _, _, cx| mods.set_hidden(false, cx))),
-                false => Btn::new("hide-inactive", hide)
+                false => hide_button("hide-inactive", "panel-left-close")
                     .tip(put(&say!(
                         "Folds the list into a bar at the left edge; its button opens the list over the load order"
                     )))
@@ -116,17 +127,14 @@ impl Mods {
             .child(
                 div()
                     .flex()
-                    .when(stacked, |d| d.flex_col().items_end())
-                    .when(!stacked, |d| d.items_center())
+                    .items_center()
                     .pl(theme::GAP_CARD)
                     .pr(theme::GAP_LARGE)
                     .gap(theme::GAP)
-                    .when(stacked, |d| d.gap_0())
                     .child(
                         div()
                             .flex()
                             .flex_1()
-                            .w_full()
                             .items_center()
                             .gap(theme::GAP)
                             .h(theme.header())
@@ -150,7 +158,7 @@ impl Mods {
                                 )
                             }),
                     )
-                    .child(buttons.when(stacked, |d| d.mb(theme::GAP))),
+                    .child(buttons),
             )
             .children(mirror)
             .children(activate)

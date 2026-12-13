@@ -106,6 +106,29 @@ impl Downloads {
                 )
                 .into_any_element()
         }));
+        let mods: Vec<String> = queue
+            .installed
+            .iter()
+            .chain(&queue.items)
+            .filter(|asked| asked.title.is_some())
+            .map(|asked| asked.id.clone())
+            .collect();
+        if !mods.is_empty() {
+            let activate = move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                crate::ui::navigate::go(crate::ui::navigate::Go::Activate(mods.clone()), cx)
+            };
+            body.push(
+                div()
+                    .flex()
+                    .child(
+                        Btn::new("activate-looked-up", put(&say!("Activate these mods")))
+                            .icon("check")
+                            .tip(put(&say!("Activates the installed mods now, and the missing ones once downloaded. You can undo it.")))
+                            .on_click(activate),
+                    )
+                    .into_any_element(),
+            );
+        }
         body.extend(
             queue
                 .repositories

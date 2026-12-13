@@ -1,14 +1,16 @@
 use super::App;
 use crate::changes::Changes;
+use rimstack_core::base::atomic_file;
 use rimstack_core::base::error::Error;
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::kept::{journal, lists};
 use rimstack_core::mods::library::ModId;
-use rimstack_core::mods::share;
+use rimstack_core::mods::{list_file, share};
 use rimstack_core::rimworld::modsconfig;
 use rimstack_core::say;
 use rimstack_core::sources::rentry;
 use serde::Serialize;
+use std::path::{Path, PathBuf};
 
 const CORE: &str = "ludeon.rimworld";
 
@@ -234,6 +236,33 @@ impl App {
         Ok(share::ids_in(&text))
     }
 
+    pub fn ids_in_file(&self, file: &Path) -> Result<Vec<String>, Error> {
+        let text = std::fs::read(file).map_err(|e| Error::file(file, e))?;
+        list_file::read(&String::from_utf8_lossy(&text)).map_err(|e| e.of(file.display()))
+    }
+
+    /// The load order as edited, as text in a `.txt` and as `ModsConfig.xml` in any other,
+    /// `.xml` added to a name without an extension: the file written.
+    pub fn export_list(&self, file: &Path, active: &[ModId]) -> Result<PathBuf, Error> {
+        let mut file = file.to_path_buf();
+        if file.extension().is_none() {
+            file.set_extension("xml");
+        }
+        let as_text = file
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("txt"));
+        let text = match as_text {
+            true => self.listing(active),
+            false => {
+                let paths = self.paths();
+                let version = paths.full_game_version.as_deref().unwrap_or_default();
+                list_file::written_as_xml(version, self.session().current())
+            }
+        };
+        atomic_file::write(&file, text)?;
+        Ok(file)
+    }
+
     /// Blocks on the network.
     pub fn publish_list(&self, listing: &str) -> Result<rentry::Published, Error> {
         rentry::publish(listing)
@@ -318,5 +347,26 @@ mod tests {
         );
         assert_eq!(app.snapshot_named(&snapshot).unwrap(), ["a.b"]);
         assert_eq!(app.original_list(), None);
+    }
+
+    #[test]
+    fn a_load_order_written_to_a_file_is_read_back_from_it() {
+        let (tmp, app) = installed();
+        let ids: Vec<String> = ["ludeon.rimworld", "gone.mod"].map(String::from).to_vec();
+        app.session().record(ids.clone());
+        let file = app.export_list(&tmp.path().join("shared/My list"), &[]);
+        let file = file.unwrap();
+        assert!(file.ends_with("My list.xml"));
+        assert_eq!(app.ids_in_file(&file).unwrap(), ids);
+        assert!(app.ids_in_file(&tmp.path().join("absent.xml")).is_err());
+
+        let library = app.library();
+        let (library, _) = library.as_ref().as_ref().unwrap();
+        let active: Vec<ModId> = library.active.iter().filter_map(|m| m.installed).collect();
+        let text = app.export_list(&tmp.path().join("list.TXT"), &active);
+        assert_eq!(
+            app.ids_in_file(&text.unwrap()).unwrap(),
+            ["ludeon.rimworld"]
+        );
     }
 }

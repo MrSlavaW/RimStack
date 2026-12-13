@@ -609,6 +609,44 @@ fn mods_moved_together_inside_a_list_are_one_step() {
 }
 
 #[test]
+fn several_mods_filed_at_once_go_to_the_category_chosen_unless_a_rule_holds_one() {
+    let (tmp, app) = installed();
+    with_more_mods(&tmp);
+    let mut order = LoadOrder::read(&app, true, None);
+    let three = ["ann.roads", "ann.hats", "ann.bridges"];
+    let ids = ids_of(&order, Side::Inactive, &three);
+    order.take_all(&app, Side::Inactive, &ids, None);
+    assert_eq!(order.chosen_category(&ids), Some(""));
+
+    let textures = Category::Textures.label();
+    assert_eq!(order.file_under(&app, &ids[..2], textures), None);
+    assert_eq!(order.chosen_category(&ids[..2]), Some(textures));
+    assert_eq!(order.chosen_category(&ids), None);
+    let mut landed = keys(&order, Side::Active);
+    assert_eq!(landed[..2], ["ludeon.rimworld", "ann.bridges"]);
+    landed[2..].sort();
+    assert_eq!(landed[2..], ["ann.hats", "ann.roads"]);
+    assert!(rimstack_core::mods::ordering::tidy(
+        order.list(Side::Active).mods()
+    ));
+
+    app.change_rule(ids[0], ids[2], true);
+    order.file_under(&app, &ids[..2], "");
+    assert_eq!(
+        order.file_under(&app, &ids[..2], textures),
+        None,
+        "one filed by hand stays, and the other comes to it"
+    );
+    order.file_under(&app, &ids[..2], "");
+    order.file_under(&app, &ids[2..], Category::Content.label());
+    let said = order
+        .file_under(&app, &ids[..2], textures)
+        .unwrap()
+        .to_string();
+    assert!(said.starts_with("Sits among Content because"), "{said}");
+}
+
+#[test]
 fn the_inverse_of_a_selection_is_the_rest_of_its_list() {
     let (tmp, app) = installed();
     with_more_mods(&tmp);

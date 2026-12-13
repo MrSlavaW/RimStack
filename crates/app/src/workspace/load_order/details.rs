@@ -122,6 +122,8 @@ pub struct Details {
     pub note: String,
     pub category_chosen: String,
     pub version_ok: bool,
+    /// The commit its Git checkout is kept at; empty where it follows its updates.
+    pub frozen: String,
     pub problems_ignored: usize,
     pub made_for: Option<String>,
     pub replaced_by: Option<String>,
@@ -177,6 +179,7 @@ pub struct NotInstalled {
 pub struct Textures {
     pub count: usize,
     pub dds_made: usize,
+    pub of_the_game: usize,
 }
 
 #[derive(Serialize, PartialEq)]
@@ -262,6 +265,7 @@ impl LoadOrder {
             preview: m.preview.as_ref().map(|p| p.to_string_lossy().into_owned()),
             tags: note.tags.join(", "),
             version_ok: note.version_ok,
+            frozen: note.frozen.clone(),
             problems_ignored: note.ignored.len(),
             replaced_by: replaced.map(|new| new.name.clone()),
             replaced_by_id: replaced.map(|new| new.workshop_id.clone()),
@@ -357,12 +361,7 @@ impl LoadOrder {
             let listed = &self.active.mods()[at];
             said.category = Some(listed.filed.label());
             if !listed.held_by.is_empty() {
-                let among = Sentence::named(listed.category.label());
-                said.held = say!(
-                    "Sits among {} because {} has to load after it.",
-                    among.inside(),
-                    listed.held_by
-                );
+                said.held = listed.held_said();
             }
             let own = self.troubles.get(at).map(Vec::as_slice).unwrap_or_default();
             said.problems = own.iter().map(|t| ProblemSaid::of(listed, t)).collect();
@@ -394,6 +393,7 @@ impl LoadOrder {
         Textures {
             count: app.texture_count(&m.path),
             dds_made: app.texture_manifest().made_in(&m.path),
+            of_the_game: app.game_textures_replaced(id),
         }
     }
 

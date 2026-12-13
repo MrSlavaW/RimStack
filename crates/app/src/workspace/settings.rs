@@ -227,7 +227,7 @@ impl App {
             .count();
         let kept = config
             .as_deref()
-            .and_then(rimstack_core::rimworld::rimsaves::settings);
+            .and_then(rimstack_core::rimworld::savemods::settings);
         let last = rimstack_core::kept::launches::read(&self.launches_file()).pop();
         let ignored = self.replacements_ignored();
         let replacements = match &*self.library() {
@@ -245,7 +245,7 @@ impl App {
         let community = (*self.community()).as_ref().map_or(0, |c| c.len());
         let saved = match folders {
             0 | 1 => Sentence::Number(saves as i64),
-            _ => say!("{} in {} RimSaves folders", saves, folders),
+            _ => say!("{} in {} folders", saves, folders),
         };
         let counts = [
             (say!("Saves"), saved),

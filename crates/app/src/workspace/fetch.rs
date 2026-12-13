@@ -1,5 +1,7 @@
 use super::App;
+use crate::changes::Changes;
 use rimstack_core::base::error::{Error, Result};
+use rimstack_core::base::locks::Shared;
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::sources::{git, redownload};
@@ -106,12 +108,20 @@ impl App {
             Ok(found) => found,
             Err(problem) => return Done::told(Err(problem)),
         };
+        let frozen = self.frozen_at(id);
+        if !frozen.is_empty() {
+            return Done::told(Err(Error::refused(said!(
+                "{} is frozen at {}. Unfreeze it first.",
+                name,
+                git::short(&frozen)
+            ))));
+        }
         let updated = git::update(&folder);
         match &updated {
             Ok(_) => self.checkout_updated(&folder),
             Err(problem) => self.checkout_refused(&folder, problem.sentence()),
         }
-        self.publish(crate::changes::Changes::UPDATES);
+        self.publish(Changes::UPDATES);
         Done::of_a_write(match updated {
             Ok(commit) => Ok(say!("Updated {}: {}", name, commit)),
             Err(problem) => Err(Error::new(
@@ -119,6 +129,62 @@ impl App {
                 said!("Not updated: {}", problem.within()),
             )),
         })
+    }
+
+    /// The commit a mod's checkout is kept at; empty where it follows its updates.
+    pub fn frozen_at(&self, id: ModId) -> String {
+        let loaded = self.library();
+        let key = loaded.as_ref().as_ref().ok();
+        let key = key.and_then(|(library, _)| library.get(id)?.key());
+        let notes = self.notes().reading();
+        key.and_then(|key| notes.get(&key))
+            .map(|note| note.frozen.clone())
+            .unwrap_or_default()
+    }
+
+    /// Kept at a commit, the one its folder is at where none is given: no check or update
+    /// moves it until `follow_updates`.
+    pub fn freeze(&self, id: ModId, commit: Option<String>) -> Done {
+        let (folder, name) = match self.mod_folder(id) {
+            Ok(found) => found,
+            Err(problem) => return Done::told(Err(problem)),
+        };
+        let frozen = git::head(&folder).and_then(|at| {
+            let wanted = commit.unwrap_or_else(|| at.clone());
+            let moves = wanted != at;
+            if moves {
+                git::move_to(&folder, &wanted)?;
+            }
+            Ok((wanted, moves))
+        });
+        let (at, wrote) = match frozen {
+            Ok(frozen) => frozen,
+            Err(problem) => {
+                return Done::told(Err(Error::new(
+                    problem.kind(),
+                    said!("Not frozen: {}", problem.within()),
+                )));
+            }
+        };
+        if let Ok(count) = git::behind_last_fetched(&folder) {
+            self.checkout_behind(&folder, count as u64);
+        }
+        let changes = Changes::NOTES | Changes::UPDATES;
+        self.change_notes(&[id], changes, |note| note.frozen = at.clone());
+        Done {
+            note: Ok(say!("Froze {} at {}", name, git::short(&at))),
+            wrote,
+        }
+    }
+
+    pub fn follow_updates(&self, id: ModId) -> Done {
+        let name = match self.mod_folder(id) {
+            Ok((_, name)) => name,
+            Err(problem) => return Done::told(Err(problem)),
+        };
+        let changes = Changes::NOTES | Changes::UPDATES;
+        self.change_notes(&[id], changes, |note| note.frozen.clear());
+        Done::told(Ok(say!("{} is no longer frozen", name)))
     }
 
     pub fn clone_repository(&self, link: &str) -> Done {
@@ -138,7 +204,7 @@ impl App {
         Done::told(match redownload::install(self.data_dir()) {
             Ok(_) => {
                 self.look_for_steamcmd();
-                self.publish(crate::changes::Changes::DOWNLOAD_LIST);
+                self.publish(Changes::DOWNLOAD_LIST);
                 Ok(say!("SteamCMD installed"))
             }
             Err(problem) => Err(Error::new(
@@ -250,6 +316,60 @@ mod tests {
         assert_eq!(gone.note.unwrap_err().kind(), Kind::Refused);
         let not_git = app.update_checkout(roads);
         assert!(not_git.note.is_err() && !not_git.wrote);
+    }
+
+    #[test]
+    fn a_frozen_checkout_is_neither_due_nor_updated_until_it_follows_its_updates_again() {
+        let (tmp, app) = installed();
+        let (origin, roads) = (
+            tmp.path().join("origin"),
+            tmp.path().join("game/Mods/roads"),
+        );
+        let git = |dir: &std::path::Path, args: &[&str]| {
+            let ran = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(ran.status.success(), "{ran:?}");
+        };
+        fs::rename(&roads, &origin).unwrap();
+        git(&origin, &["init", "--quiet", "-b", "main"]);
+        git(&origin, &["add", "."]);
+        git(&origin, &["commit", "--quiet", "-m", "first"]);
+        fs::write(origin.join("new.txt"), "2").unwrap();
+        git(&origin, &["add", "."]);
+        git(&origin, &["commit", "--quiet", "-m", "second"]);
+        let (from, to) = (origin.to_str().unwrap(), roads.to_str().unwrap());
+        git(tmp.path(), &["clone", "--quiet", from, to]);
+        app.rescan();
+        let id_of_roads = || {
+            let loaded = app.library();
+            let (library, _) = loaded.as_ref().as_ref().unwrap();
+            library.ids().find(|(_, m)| m.folder == "roads").unwrap().0
+        };
+        let id = id_of_roads();
+        let history = app.commits_of(id);
+        let first = history.commits.iter().find(|c| c.text == "first").unwrap();
+
+        let frozen = app.freeze(id, Some(first.hash.clone()));
+        assert!(frozen.note.is_ok() && frozen.wrote);
+        assert!(!roads.join("new.txt").exists());
+        let row = &app.kept_updates().unwrap().checkouts[0];
+        assert!(!row.due());
+        assert_eq!(row.behind, Some(1));
+        let refused = app.update_checkout(id);
+        assert_eq!(refused.note.unwrap_err().kind(), Kind::Refused);
+
+        app.follow_updates(id).note.unwrap();
+        assert!(app.kept_updates().unwrap().checkouts[0].due());
+        app.update_checkout(id).note.unwrap();
+        assert!(roads.join("new.txt").exists());
+        let in_place = app.freeze(id, None);
+        assert!(in_place.note.is_ok() && !in_place.wrote);
+        assert_eq!(app.frozen_at(id), app.commits_of(id).at);
     }
 
     #[test]

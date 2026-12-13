@@ -3,7 +3,7 @@ use crate::ui::menu::{self, Entry as Shown};
 use crate::ui::notices;
 use crate::ui::prompt::{self, Line, Question};
 use crate::ui::text_field::TextField;
-use crate::ui::theme::{CATEGORY_NAMES, SWATCHES, Theme};
+use crate::ui::theme::{CATEGORY_NAMES, SWATCHES, Theme, own_swatch};
 use crate::words::put;
 use crate::workspace::load_order::{Action, Clicked, Entry, Side};
 use crate::workspace::upkeep::Line as AskLine;
@@ -83,7 +83,7 @@ impl Mods {
         let category = category as usize;
         let theme = cx.global::<Theme>().clone();
         let chosen = theme.appearance.swatch_of(category).map(str::to_string);
-        let own = SWATCHES.get(category).map_or("", |s| s.0);
+        let own = own_swatch(category).0;
         let current = chosen.clone().unwrap_or_else(|| own.to_string());
         let paint = move |name: &'static str| {
             move |_: &mut Window, cx: &mut gpui::App| {
@@ -141,7 +141,7 @@ impl Mods {
                 let action = std::rc::Rc::new(action);
                 let mut item = menu::Entry::item(put(&text), move |window, cx| {
                     let action = action.clone();
-                    let _ = me.update(cx, |mods, cx| mods.run(&action, window, cx));
+                    let _ = me.update(cx, |mods, cx| mods.run(&action, at, window, cx));
                 })
                 .off(entry.off);
                 if !entry.icon.is_empty() {
@@ -156,7 +156,13 @@ impl Mods {
         menu::open_at(at, shown, window, cx);
     }
 
-    fn run(&mut self, action: &Action, window: &mut Window, cx: &mut Context<Self>) {
+    fn run(
+        &mut self,
+        action: &Action,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match action {
             Action::MoveSelected => self.move_selected(cx),
             Action::MoveAcross { active, index } => self.take(Side::of(*active), *index, None, cx),
@@ -187,6 +193,18 @@ impl Mods {
             Action::Unsubscribe { mod_id } => self.ask_unsubscribe(*mod_id, window, cx),
             Action::UpdateFromGit { mod_id } => {
                 crate::ui::navigate::go(crate::ui::navigate::Go::UpdateFromGit(*mod_id), cx)
+            }
+            Action::Freeze { mod_id } => {
+                crate::ui::navigate::go(crate::ui::navigate::Go::Freeze(*mod_id, None), cx)
+            }
+            Action::FollowUpdates { mod_id } => {
+                crate::ui::navigate::go(crate::ui::navigate::Go::FollowUpdates(*mod_id), cx)
+            }
+            Action::FileUnder { ids } => {
+                let ids = ids.clone();
+                cx.defer_in(window, move |mods, window, cx| {
+                    mods.category_choices(ids, at, window, cx)
+                });
             }
             Action::PutInSub { mod_id, tag } => self.group(vec![*mod_id], tag, cx),
             Action::NewSub { mod_id } => self.ask_name(vec![*mod_id], Naming::NewSub, window, cx),
@@ -377,7 +395,6 @@ impl Mods {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let me = cx.entity().downgrade();
         prompt::ask(
             Question {
                 title: put(&say!("Move to the bin: {}", name.to_string())),
@@ -390,15 +407,14 @@ impl Mods {
                 label: put(&say!("Move to the bin")),
                 danger: true,
                 run: Box::new(move |_, cx| {
-                    let _ = me.update(cx, |mods, cx| {
-                        let app = crate::ui::app(cx);
-                        let binned = app.bin_mod(id);
-                        mods.status.upkeep_problem = crate::words::why_not(&binned);
-                        if binned.is_ok() {
-                            app.rescan_soon();
+                    let app = crate::ui::app(cx);
+                    match app.bin_mod(id) {
+                        Ok(()) => app.rescan_soon(),
+                        Err(problem) => {
+                            let said = crate::words::said_of(&problem);
+                            notices::say(said, notices::Tone::Err, cx)
                         }
-                        cx.notify();
-                    });
+                    }
                 }),
             },
             window,
@@ -406,12 +422,13 @@ impl Mods {
         );
     }
 
-    pub(super) fn ask_unsubscribe(
-        &mut self,
-        id: ModId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn ask_bin_of(&mut self, id: ModId, window: &mut Window, cx: &mut Context<Self>) {
+        let app = crate::ui::app(cx);
+        let about = self.list.update(cx, |list, _| list.order.details(&app, id));
+        self.ask_bin(&about.name, &about.path, id, window, cx);
+    }
+
+    pub fn ask_unsubscribe(&mut self, id: ModId, window: &mut Window, cx: &mut Context<Self>) {
         let app = crate::ui::app(cx);
         let about = self.list.update(cx, |list, _| list.order.details(&app, id));
         prompt::ask(

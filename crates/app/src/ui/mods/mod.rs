@@ -25,6 +25,7 @@ mod rows;
 mod selection;
 mod sideways;
 mod sort_moves;
+mod spot;
 mod state;
 mod tabs;
 mod unread;
@@ -94,6 +95,8 @@ pub struct Standing {
 }
 
 pub struct Mods {
+    /// Workshop ids activated once their mods are installed, while RimStack runs.
+    arriving: std::collections::BTreeSet<String>,
     pub(crate) list: Entity<ListState>,
     active: Shown,
     inactive: Shown,
@@ -133,6 +136,8 @@ pub struct Mods {
     mirror: Entity<TextField>,
     view_kept: Lane,
     left_off: left_off::LeftOff,
+    /// Where each list, active then inactive, was before the filter.
+    before_filter: Option<[spot::Spot; 2]>,
     /// How far each list, active then inactive, is scrolled sideways.
     sideways: [Entity<sideways::Sideways>; 2],
 }
@@ -205,6 +210,7 @@ impl Mods {
         )
         .detach();
         let mut mods = Self {
+            arriving: Default::default(),
             list,
             thumbs,
             status: Default::default(),
@@ -243,6 +249,7 @@ impl Mods {
                 true => left_off::LeftOff::Off,
                 false => left_off::LeftOff::Waiting,
             },
+            before_filter: None,
             sideways,
         };
         mods.show(cx);
@@ -458,24 +465,30 @@ impl Mods {
             move |mods, mut order, cx| {
                 let text = mods.filter_text(cx);
                 order.set_filter(&text);
-                mods.edit_list(cx, |list, _| {
+                let same = mods.edit_list(cx, |list, _| {
                     list.rescanning = false;
+                    let same = match anew {
+                        true => list.order.same_mods_in(&order),
+                        false => Default::default(),
+                    };
                     if anew {
-                        let same = list.order.same_mods_in(&order);
                         let kept = list.order.carried(&same, &list.selection);
                         list.selection = kept.ids;
                         list.selected_active = kept.active;
                     }
                     order.keep_folds_of(&list.order);
                     list.order = order;
+                    same
                 });
                 if anew {
+                    mods.carry_spots(&same);
                     super::thumbs::renew(&mods.thumbs, cx);
                 }
                 mods.judge_unread(cx);
                 mods.show(cx);
                 mods.describe(cx);
                 give_back_freed();
+                mods.activate_arrived(cx);
                 mods.read_files(cx);
                 mods.restore_left_off(cx);
                 cx.emit(Progress::ListRead);
@@ -723,6 +736,9 @@ mod details_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod list_state_tests;
 
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod spot_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod view_tests;
 

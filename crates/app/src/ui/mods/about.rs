@@ -372,6 +372,7 @@ impl DetailsView {
             say!("Folder"),
             say!("Filed under"),
             say!("Group"),
+            say!("Replaces"),
         ];
         let label_width = labels
             .iter()
@@ -422,6 +423,48 @@ impl DetailsView {
                     .into_any_element()
             })
             .collect();
+        let of_the_game = self.shown.files.as_ref();
+        let of_the_game = of_the_game.map_or(0, |read| read.0.of_the_game);
+        if of_the_game > 0 {
+            let said = put(&say_n!(
+                of_the_game,
+                "{} vanilla texture",
+                "{} vanilla textures"
+            ));
+            lines.push(
+                div()
+                    .flex()
+                    .gap(theme::GAP_TINY)
+                    .child(
+                        label(theme, theme.body(), c.ink2, put(&say!("Replaces"))).w(label_width),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .flex_wrap()
+                            .min_w_0()
+                            .items_center()
+                            .gap(theme::GAP_SMALL)
+                            .child(
+                                div()
+                                    .max_w_full()
+                                    .sized_text(theme, theme.body())
+                                    .text_color(c.ink)
+                                    .child(said),
+                            )
+                            .child(
+                                Btn::new("compare-game", put(&say!("Compare")))
+                                    .spoken(put(&say!("Compare with vanilla")))
+                                    .tip(put(&say!(
+                                        "This mod's textures side by side with vanilla"
+                                    )))
+                                    .on_click(self.on_mods(|mods, cx| mods.compare_with_game(cx))),
+                            ),
+                    )
+                    .into_any_element(),
+            );
+        }
         if !details.path.is_empty() {
             let button = theme.icon() + theme.sized(14.);
             let room = inner - label_width - theme::GAP - (button + theme::GAP_SMALL) * 2.;
@@ -523,7 +566,10 @@ impl DetailsView {
                         .tip(put(&say!("RimStack picks a mod's category from how other mods relate to it, what its folders hold and what its code does. A category chosen here is used instead.")))
                         .pops(move |below, window, cx| {
                             let at = gpui::point(below.left(), below.bottom() + px(2.));
-                            let _ = mods.update(cx, |mods, cx| mods.category_choices(at, window, cx));
+                            let _ = mods.update(cx, |mods, cx| {
+                                let ids = mods.selected_id(cx).into_iter().collect();
+                                mods.category_choices(ids, at, window, cx)
+                            });
                         }),
                 )
                 .into_any_element(),

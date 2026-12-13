@@ -1,3 +1,4 @@
+use crate::base::walk;
 use crate::rimworld::id;
 use roxmltree::Document;
 use std::path::{Component, Path, PathBuf};
@@ -88,8 +89,9 @@ pub fn every_folder(root: &Path, game_version: &str) -> Vec<PathBuf> {
 }
 
 fn folders_where(root: &Path, game_version: &str, takes: &dyn Fn(&Entry) -> bool) -> Vec<PathBuf> {
-    let listed = std::fs::read_to_string(root.join("LoadFolders.xml"))
-        .ok()
+    // The game takes the file in any case, `loadFolders.xml` most often.
+    let listed = walk::named(root, "LoadFolders.xml")
+        .and_then(|file| std::fs::read_to_string(file).ok())
         .and_then(|xml| declared(&xml, game_version));
     let mut wanted: Vec<PathBuf> = match listed {
         Some(entries) => entries
@@ -193,6 +195,14 @@ mod tests {
             names(&root, &folders(&root, "1.6", NONE)),
             ["", "New/Stuff"]
         );
+    }
+
+    #[test]
+    fn the_file_is_found_whatever_its_case() {
+        let (_t, root) = a_mod(&["New", "1.6"], None);
+        let xml = "<loadFolders><v1.6><li>New</li></v1.6></loadFolders>";
+        fs::write(root.join("loadFolders.xml"), xml).unwrap();
+        assert_eq!(names(&root, &folders(&root, "1.6", NONE)), ["New"]);
     }
 
     #[test]

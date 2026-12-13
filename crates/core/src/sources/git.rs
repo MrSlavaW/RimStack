@@ -219,16 +219,100 @@ pub fn installed() -> Option<String> {
 
 /// Fetches from the remote first: blocks on the network.
 pub fn behind(mod_root: &Path) -> Result<usize> {
-    let network = crate::base::program::NETWORK;
     let fetch = ["fetch", "--quiet", "--no-recurse-submodules"];
-    ran(in_checkout(mod_root)?.args(fetch), network)?;
+    ran(
+        in_checkout(mod_root)?.args(fetch),
+        crate::base::program::NETWORK,
+    )?;
+    behind_last_fetched(mod_root)
+}
+
+pub fn behind_last_fetched(mod_root: &Path) -> Result<usize> {
     let count = ran(
         in_checkout(mod_root)?.args(["rev-list", "--count", "HEAD..@{upstream}"]),
-        network,
+        crate::base::program::LOCAL,
     )?;
     count
         .parse()
         .map_err(|_| Error::format(said!("git said {}", count)))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Commit {
+    pub hash: String,
+    /// Seconds since 1970.
+    pub time: u64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct History {
+    /// The hash of the commit the folder is at.
+    pub at: String,
+    pub commits: Vec<Commit>,
+}
+
+pub fn short(hash: &str) -> &str {
+    hash.get(..7).unwrap_or(hash)
+}
+
+pub fn head(mod_root: &Path) -> Result<String> {
+    ran(
+        in_checkout(mod_root)?.args(["rev-parse", "--verify", "HEAD"]),
+        crate::base::program::LOCAL,
+    )
+}
+
+/// Newest first, those fetched and not applied yet among them.
+pub fn history(mod_root: &Path, most: usize) -> Result<History> {
+    let log = |from: &[&str]| {
+        let mut git = in_checkout(mod_root)?;
+        git.args([
+            "log",
+            "--topo-order",
+            "-n",
+            &most.to_string(),
+            "--pretty=%H%x09%ct%x09%s",
+        ])
+        .args(from)
+        .arg("--");
+        ran(&mut git, crate::base::program::LOCAL)
+    };
+    let said = log(&["HEAD", "@{upstream}"]).or_else(|_| log(&["HEAD"]))?;
+    let commit = |line: &str| {
+        let mut parts = line.splitn(3, '\t');
+        Some(Commit {
+            hash: parts.next()?.to_string(),
+            time: parts.next()?.parse().ok()?,
+            text: parts.next()?.to_string(),
+        })
+    };
+    Ok(History {
+        at: head(mod_root)?,
+        commits: said.lines().filter_map(commit).collect(),
+    })
+}
+
+/// The branch itself is moved, so it can still be updated. Refused over local commits, and by
+/// Git where a local change would be lost.
+pub fn move_to(mod_root: &Path, hash: &str) -> Result<()> {
+    let whole = matches!(hash.len(), 40 | 64) && hash.bytes().all(|b| b.is_ascii_hexdigit());
+    if !whole {
+        return Err(Error::refused(said!("{} is not a commit", hash)));
+    }
+    let local = crate::base::program::LOCAL;
+    let own = ran(
+        in_checkout(mod_root)?.args(["rev-list", "--count", "@{upstream}..HEAD"]),
+        local,
+    )?;
+    if own != "0" {
+        return Err(Error::refused(said!(
+            "The folder has local commits that would be lost"
+        )));
+    }
+    let reset = ["reset", "--quiet", "--keep", hash];
+    ran(in_checkout(mod_root)?.args(reset), local)?;
+    Ok(())
 }
 
 /// Newest first, at most thirty; `since` is seconds since 1970.
@@ -358,6 +442,44 @@ mod tests {
         git(&origin, &["commit", "--quiet", "-am", "third"]);
         assert!(update(&clone).is_err());
         assert!(update(tmp.path()).is_err());
+    }
+
+    #[test]
+    fn a_checkout_goes_back_to_a_commit_and_forward_again_keeping_local_work() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (origin, clone) = (tmp.path().join("origin"), tmp.path().join("clone"));
+        std::fs::create_dir(&origin).unwrap();
+        git(&origin, &["init", "--quiet", "-b", "main"]);
+        for text in ["first", "second"] {
+            std::fs::write(origin.join("a"), text).unwrap();
+            git(&origin, &["add", "a"]);
+            git(&origin, &["commit", "--quiet", "-m", text]);
+        }
+        git(tmp.path(), &["clone", "--quiet", "origin", "clone"]);
+        let read = || std::fs::read_to_string(clone.join("a")).unwrap();
+        let before = history(&clone, 12).unwrap();
+        let hash_of = |text: &str| {
+            let found = before.commits.iter().find(|c| c.text == text);
+            found.unwrap().hash.clone()
+        };
+        let (first, second) = (hash_of("first"), hash_of("second"));
+        assert_eq!(before.at, second);
+
+        move_to(&clone, &first).unwrap();
+        assert_eq!(read(), "first");
+        let after = history(&clone, 12).unwrap();
+        assert_eq!((after.at, after.commits.len()), (first.clone(), 2));
+        assert_eq!(behind_last_fetched(&clone), Ok(1));
+
+        std::fs::write(clone.join("a"), "mine").unwrap();
+        assert!(move_to(&clone, &second).is_err());
+        assert_eq!(read(), "mine");
+        git(&clone, &["commit", "--quiet", "-am", "local"]);
+        assert!(move_to(&clone, &second).is_err());
+        assert_eq!(read(), "mine");
+        git(&clone, &["reset", "--quiet", "--hard", &first]);
+        assert!(update(&clone).unwrap().ends_with("second"));
+        assert!(move_to(&clone, "--hard").is_err());
     }
 
     #[test]

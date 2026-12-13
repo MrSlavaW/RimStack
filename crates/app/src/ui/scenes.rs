@@ -124,6 +124,7 @@ fn open(shell: &mut Shell, open: Option<&str>, window: &mut Window, cx: &mut Con
         Some("tray") => shell.tray_open = true,
         Some("view") => open_menu(&shell.sections.mods, Menu::View, cx),
         Some("order") => open_menu(&shell.sections.mods, Menu::InactiveOrder, cx),
+        Some("more") => open_menu(&shell.sections.mods, Menu::More, cx),
         Some("ask") => ask(window, cx),
         Some("support") => {
             let theme = cx.global::<super::theme::Theme>().clone();

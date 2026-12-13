@@ -9,6 +9,10 @@ pub struct Kinds {
     pub patches: bool,
     pub assemblies: bool,
     pub textures: bool,
+    /// How many of the game's textures it has its own of; 0 unless those are most of its own.
+    pub retextured: usize,
+    /// How many sounds and songs it brings; 0 unless it is mostly those.
+    pub sounds: usize,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -17,9 +21,6 @@ pub struct Standing {
     pub before_game: bool,
     pub dependents: usize,
 }
-
-/// A mod with defs counts as interface only from this many drawing types.
-const OWN_WINDOWS: usize = 5;
 
 pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if standing.official {
@@ -31,11 +32,24 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if standing.dependents >= 2 {
         return Category::Libraries;
     }
-    let few_windows = kinds.defs && facts.drawing < OWN_WINDOWS;
-    if facts.is_interface() && !few_windows {
+    // A window's few icons may all be the game's too: there is more code than pictures then.
+    if kinds.retextured > facts.types + facts.patches {
+        return Category::Textures;
+    }
+    if kinds.sounds > facts.at_work() {
+        return Category::Sound;
+    }
+    if facts.is_interface() {
         return Category::Interface;
     }
-    if !kinds.defs && facts.is_tweak() {
+    if facts.content > 0 || facts.is_mostly_defs() {
+        return Category::Content;
+    }
+    let has_code = facts.types > 0;
+    if has_code && kinds.textures && facts.at_work() == 0 {
+        return Category::Textures;
+    }
+    if has_code && !facts.is_picture() {
         return Category::Tweaks;
     }
     if kinds.defs || kinds.assemblies {
@@ -57,6 +71,8 @@ mod tests {
         patches: false,
         assemblies: true,
         textures: false,
+        retextured: 0,
+        sounds: 0,
     };
 
     fn draws() -> Facts {
@@ -95,48 +111,96 @@ mod tests {
     }
 
     #[test]
-    fn code_that_is_interface_decides_also_beside_defs() {
+    fn what_a_mod_adds_to_the_game_comes_before_its_code() {
         let alone = Standing::default();
         let with_defs = Kinds { defs: true, ..CODE };
         assert_eq!(classify(with_defs, &draws(), alone), Category::Interface);
-        let two_windows = Facts {
-            types: 3,
-            drawing: 2,
+        let adds = Facts {
+            content: 20,
+            ..draws()
+        };
+        assert_eq!(classify(with_defs, &adds, alone), Category::Content);
+        let songs = |unasked| Facts {
+            types: 12,
+            patches: 2,
+            on_playing: 2,
+            unasked,
             ..Facts::default()
         };
-        assert_eq!(classify(with_defs, &two_windows, alone), Category::Content);
-        assert_eq!(classify(CODE, &two_windows, alone), Category::Interface);
+        assert_eq!(classify(with_defs, &songs(15), alone), Category::Content);
+        assert_eq!(classify(with_defs, &songs(14), alone), Category::Tweaks);
     }
 
     #[test]
-    fn code_that_changes_how_the_game_plays_and_adds_nothing_is_a_tweak() {
+    fn code_that_changes_how_the_game_plays_is_a_tweak_however_little_it_is() {
         let alone = Standing::default();
-        let ticking = Facts {
-            types: 12,
-            patches: 6,
-            on_playing: 6,
+        let one_patch = Facts {
+            types: 2,
+            patches: 1,
+            on_playing: 1,
             ..Facts::default()
         };
-        assert_eq!(classify(CODE, &ticking, alone), Category::Tweaks);
+        assert_eq!(classify(CODE, &one_patch, alone), Category::Tweaks);
         let with_defs = Kinds { defs: true, ..CODE };
-        assert_eq!(classify(with_defs, &ticking, alone), Category::Content);
-        let adds = Facts {
-            adding: 1,
-            ..ticking
+        assert_eq!(classify(with_defs, &one_patch, alone), Category::Tweaks);
+        let seen_to_do_nothing = Facts {
+            on_playing: 0,
+            ..one_patch
         };
-        assert_eq!(classify(CODE, &adds, alone), Category::Content);
-        let two_patches = Facts {
+        assert_eq!(classify(CODE, &seen_to_do_nothing, alone), Category::Tweaks);
+        let with_textures = Kinds {
+            textures: true,
+            ..CODE
+        };
+        assert_eq!(
+            classify(with_textures, &seen_to_do_nothing, alone),
+            Category::Textures
+        );
+        assert_eq!(classify(with_textures, &one_patch, alone), Category::Tweaks);
+        let effects = Facts {
+            on_picture: 1,
+            ..one_patch
+        };
+        assert_eq!(classify(CODE, &effects, alone), Category::Content);
+    }
+
+    #[test]
+    fn a_mod_of_the_game_s_textures_is_textures_unless_it_is_more_code() {
+        let alone = Standing::default();
+        let retextured = |retextured| Kinds {
+            defs: true,
+            textures: true,
+            retextured,
+            ..CODE
+        };
+        assert_eq!(
+            classify(retextured(40), &draws(), alone),
+            Category::Textures
+        );
+        assert_eq!(
+            classify(retextured(5), &draws(), alone),
+            Category::Interface
+        );
+    }
+
+    #[test]
+    fn a_mod_of_sounds_is_sound_unless_its_code_does_more() {
+        let alone = Standing::default();
+        let plays = Facts {
+            types: 12,
             patches: 2,
             on_playing: 2,
-            ..ticking
+            ..Facts::default()
         };
-        assert_eq!(classify(CODE, &two_patches, alone), Category::Content);
-        let elsewhere = Facts {
-            on_playing: 2,
-            on_loading: 4,
-            ..ticking
+        let with = |sounds| Kinds { sounds, ..CODE };
+        assert_eq!(classify(with(3), &plays, alone), Category::Sound);
+        assert_eq!(classify(with(2), &plays, alone), Category::Tweaks);
+        let songs = Kinds {
+            defs: true,
+            sounds: 80,
+            ..Kinds::default()
         };
-        assert_eq!(classify(CODE, &elsewhere, alone), Category::Content);
+        assert_eq!(classify(songs, &Facts::default(), alone), Category::Sound);
     }
 
     #[test]
@@ -147,6 +211,7 @@ mod tests {
             patches,
             assemblies,
             textures,
+            ..Kinds::default()
         };
         assert_eq!(classify(CODE, &none, alone), Category::Content);
         assert_eq!(

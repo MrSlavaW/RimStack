@@ -193,6 +193,30 @@ impl Shell {
                     .mods
                     .update(cx, |mods, cx| mods.use_list(ids, cx));
             }
+            Go::Activate(ids) => {
+                let ids = ids.clone();
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.activate_workshop(ids, cx));
+            }
+            Go::SetActive(id, active) => {
+                let (id, active) = (*id, *active);
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.set_active(id, active, cx));
+            }
+            Go::AskUnsubscribe(id) => {
+                let id = *id;
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.ask_unsubscribe(id, window, cx));
+            }
+            Go::AskBin(id) => {
+                let id = *id;
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.ask_bin_of(id, window, cx));
+            }
             Go::Distrust(id) => {
                 let id = *id;
                 self.sections
@@ -210,17 +234,30 @@ impl Shell {
                 self.go(Section::Mods, cx);
             }
             Go::FindBroken => self.start_hunt(cx),
+            Go::CompareWithGame => {
+                self.go(Section::Mods, cx);
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.compare_every_mod(cx));
+            }
             Go::Browse(text) => {
                 let (text, workshop) = (text.clone(), self.workshop(cx));
                 workshop.update(cx, |workshop, cx| workshop.browse(text, cx));
             }
-            Go::Subscribe(_) | Go::Redownload(_) | Go::Unsubscribe(_) | Go::UpdateFromGit(_) => {
+            Go::Subscribe(_)
+            | Go::Redownload(_)
+            | Go::Unsubscribe(_)
+            | Go::UpdateFromGit(_)
+            | Go::Freeze(..)
+            | Go::FollowUpdates(_) => {
                 let downloads = self.downloads(cx);
                 downloads.update(cx, |downloads, cx| match to {
                     Go::Subscribe(id) => downloads.subscribe(id.clone(), cx),
                     Go::Redownload(id) => downloads.redownload(*id, cx),
                     Go::Unsubscribe(id) => downloads.unsubscribe(*id, cx),
                     Go::UpdateFromGit(id) => downloads.update_from_git(*id, cx),
+                    Go::Freeze(id, commit) => downloads.freeze(*id, commit.clone(), cx),
+                    Go::FollowUpdates(id) => downloads.follow_updates(*id, cx),
                     _ => {}
                 });
             }

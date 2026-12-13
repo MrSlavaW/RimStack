@@ -1,5 +1,7 @@
+use crate::base::sentence::Sentence;
 use crate::mods::facts::Facts;
 use crate::mods::library::ModId;
+use crate::say;
 use filter::Filter;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -13,30 +15,31 @@ pub enum Category {
     Content,
     Patches,
     Textures,
+    Sound,
     Interface,
     Tweaks,
     Last,
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::Loaders,
         Category::Game,
         Category::Libraries,
         Category::Content,
         Category::Patches,
         Category::Textures,
+        Category::Sound,
         Category::Interface,
         Category::Tweaks,
         Category::Last,
     ];
 
     pub fn from_label(label: &str) -> Option<Self> {
-        // Notes written before the tweaks joined still say "Performance".
-        let label = if label == "Performance" {
-            Category::Tweaks.label()
-        } else {
-            label
+        // What older notes call it.
+        let label = match label {
+            "Performance" | "Performance & tweaks" => Category::Tweaks.label(),
+            _ => label,
         };
         Self::ALL.into_iter().find(|c| c.label() == label)
     }
@@ -50,6 +53,7 @@ impl Category {
             Category::Content => "content",
             Category::Patches => "patches",
             Category::Textures => "textures",
+            Category::Sound => "sound",
             Category::Interface => "interface",
             Category::Tweaks => "tweaks",
             Category::Last => "last",
@@ -70,8 +74,9 @@ impl Category {
             Category::Content => "Content",
             Category::Patches => "Patches",
             Category::Textures => "Textures",
+            Category::Sound => "Sound",
             Category::Interface => "Interface",
-            Category::Tweaks => "Performance & tweaks",
+            Category::Tweaks => "Gameplay & tweaks",
             Category::Last => "Loads last",
         }
     }
@@ -111,12 +116,39 @@ pub struct Mod {
     /// Since when it has been in the saved load order.
     pub activated: Option<u64>,
     /// Its own category, chosen or worked out; `category` is where it sits, which a rule can
-    /// make an earlier one. A sort starts from this.
+    /// make another one. A sort starts from this.
     pub filed: Category,
     /// `filed` was chosen by hand.
     pub chosen: bool,
-    /// The mod that has to load after it and keeps it in an earlier category than `filed`.
+    /// The mod that keeps it out of `filed`: one that loads after it where `category` is an
+    /// earlier one, before it where a later one.
     pub held_by: String,
+}
+
+impl Mod {
+    pub fn held_said(&self) -> Sentence {
+        let among = Sentence::named(self.category.label());
+        match self.category < self.filed {
+            true => say!(
+                "Sits among {} because {} has to load after it.",
+                among.inside(),
+                self.held_by
+            ),
+            false => say!(
+                "Sits among {} because it has to load after {}.",
+                among.inside(),
+                self.held_by
+            ),
+        }
+    }
+
+    pub fn held_in_short(&self) -> Sentence {
+        let side = match self.category < self.filed {
+            true => say!("before {}", self.held_by),
+            false => say!("after {}", self.held_by),
+        };
+        Sentence::listed(vec![Sentence::named(self.filed.label()), side])
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -508,6 +540,19 @@ impl GroupedList {
             self.collapsed.insert(category);
         }
         self.rebuild();
+    }
+
+    /// The row of the mod at `index`, its category and tag unfolded; `None` while the filter
+    /// leaves it out.
+    pub fn unfolded_row(&mut self, index: usize) -> Option<usize> {
+        let m = self.mods.get(index)?;
+        let sub = (m.category, m.sub.clone());
+        let folded = self.collapsed.remove(&m.category) | self.collapsed_subs.remove(&sub);
+        if folded {
+            self.rebuild();
+        }
+        let at = |row: &Row| matches!(row, Row::Mod { index: of } if *of == index);
+        self.rows.iter().position(at)
     }
 
     pub fn keep_folds_of(&mut self, earlier: &GroupedList) {
