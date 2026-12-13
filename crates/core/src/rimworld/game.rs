@@ -162,10 +162,22 @@ impl Game {
                 }
             }
         }
+        let read_by = |shown: bool| -> HashSet<usize> {
+            let on_screen = |method: usize| {
+                let owner = layout.methods[method].owner;
+                draws.contains(&layout.types[owner].name) || drawing_it[method] < playing[method]
+            };
+            let reads = graph.reads.iter();
+            reads
+                .filter(|(method, _)| on_screen(*method) == shown)
+                .filter_map(|(_, field)| assembly.owner_of(*field))
+                .collect()
+        };
+        let on_interface = &read_by(true) - &read_by(false);
         Some(Self {
+            defs: defs::of_game(&assembly, &layout, &on_interface),
             draws,
             types,
-            defs: defs::of_game(&assembly, &layout),
             ships: HashSet::new(),
         })
     }
@@ -355,6 +367,32 @@ mod tests {
             Some(When::Interface)
         );
         assert_eq!(when(&game, "Verse.Root", "Update"), Some(When::Playing));
+    }
+
+    #[test]
+    fn a_def_is_of_the_interface_when_nothing_else_reads_what_it_holds() {
+        const READ: u16 = 0x7b;
+        const FIELD: usize = 0x04;
+        let mut b = Builder::new();
+        let unity = b.type_ref("UnityEngine", "MonoBehaviour");
+        let def = b.type_def("Verse", "Def", 0);
+        b.field("label");
+        b.type_def_under("Verse", "TipSetDef", def);
+        b.field("tips");
+        b.type_def_under("Verse", "SoundDef", def);
+        b.field("volume");
+        b.type_def_under("Verse", "UnreadDef", def);
+        b.type_def("Verse", "Root", unity);
+        let reads = |fields: &[u32]| -> Vec<u8> {
+            let reads = fields.iter().flat_map(|f| op(READ, FIELD, *f));
+            reads.collect()
+        };
+        b.method_with("Update", 0, &reads(&[1, 3]));
+        b.method_with("OnGUI", 0, &reads(&[1, 2, 3]));
+        let game = Game::read(&b.finish()).unwrap();
+        let of = |name: &str| game.def(name).unwrap().on_interface;
+        assert!(of("TipSetDef") && of("Verse.TipSetDef"));
+        assert!(!of("SoundDef") && !of("UnreadDef"));
     }
 
     #[test]

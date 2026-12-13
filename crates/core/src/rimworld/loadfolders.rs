@@ -1,3 +1,4 @@
+use crate::base::path_text::has_extension;
 use crate::base::walk;
 use crate::rimworld::id;
 use roxmltree::Document;
@@ -86,6 +87,19 @@ pub fn folders(root: &Path, game_version: &str, is_active: &dyn Fn(&str) -> bool
 
 pub fn every_folder(root: &Path, game_version: &str) -> Vec<PathBuf> {
     folders_where(root, game_version, &|_| true)
+}
+
+/// Those the game loads from one of a mod's folders: at any depth of its `Assemblies`.
+pub fn assemblies(folder: &Path) -> Vec<PathBuf> {
+    walk::subfolder(folder, "Assemblies")
+        .map(|dir| dlls(&dir))
+        .unwrap_or_default()
+}
+
+pub fn dlls(dir: &Path) -> Vec<PathBuf> {
+    let mut found = walk::files(dir);
+    found.retain(|file| has_extension(file, "dll"));
+    found
 }
 
 fn folders_where(root: &Path, game_version: &str, takes: &dyn Fn(&Entry) -> bool) -> Vec<PathBuf> {

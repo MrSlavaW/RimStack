@@ -20,6 +20,8 @@ pub struct Def {
     pub has_card: bool,
     /// A saved game says which of them it has.
     pub is_saved: bool,
+    /// Nothing but the interface reads what it holds.
+    pub on_interface: bool,
 }
 
 /// Those of the types given to generic methods that a saved game holds.
@@ -29,7 +31,12 @@ pub(crate) fn saved(given: &HashSet<(String, String)>) -> impl Iterator<Item = S
 }
 
 /// The game's types of def, by the name a def's element may have: with the namespace or without.
-pub(crate) fn of_game(assembly: &Assembly, layout: &Layout) -> HashMap<String, Def> {
+/// `on_interface` are the types only the interface reads.
+pub(crate) fn of_game(
+    assembly: &Assembly,
+    layout: &Layout,
+    on_interface: &HashSet<usize>,
+) -> HashMap<String, Def> {
     let given = assembly.given_types(layout);
     let saved: HashSet<String> = saved(&given).collect();
     let mut found = HashMap::new();
@@ -45,6 +52,7 @@ pub(crate) fn of_game(assembly: &Assembly, layout: &Layout) -> HashMap<String, D
         let def = Def {
             has_card: own().any(|t| t.methods.clone().any(fills)),
             is_saved: own().any(|t| saved.contains(&t.name)),
+            on_interface: on_interface.contains(&at),
         };
         let name = &layout.types[at].name;
         if let Some((_, short)) = name.rsplit_once('.') {
@@ -140,7 +148,7 @@ impl Asked {
     }
 }
 
-fn is_abstract(def: &Node) -> bool {
+pub(crate) fn is_abstract(def: &Node) -> bool {
     let said = def.attribute("Abstract");
     said.is_some_and(|said| said.eq_ignore_ascii_case("true"))
 }

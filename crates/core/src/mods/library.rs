@@ -12,6 +12,7 @@ use crate::rimworld::engine::Engine;
 use crate::rimworld::gametextures;
 use crate::rimworld::id;
 use crate::rimworld::loadfolders;
+use crate::rimworld::made;
 use crate::rimworld::paths::{ModRoot, Paths, Source};
 use crate::rimworld::sounds;
 use rayon::prelude::*;
@@ -52,9 +53,7 @@ impl Installed {
         let mut names: Vec<String> = content_folders(&self.path)
             .into_iter()
             .filter(|(name, _)| name == "assemblies")
-            .flat_map(|(_, dir)| std::fs::read_dir(dir).into_iter().flatten().flatten())
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("dll")))
+            .flat_map(|(_, dir)| loadfolders::dlls(&dir))
             .filter_map(|p| Some(p.file_stem()?.to_string_lossy().to_lowercase()))
             .collect();
         names.sort_unstable();
@@ -120,11 +119,11 @@ fn content_folders(mod_root: &Path) -> Vec<(String, PathBuf)> {
 
 fn kinds(mod_root: &Path) -> Kinds {
     let mut found = Kinds::default();
-    for (name, _) in content_folders(mod_root) {
+    for (name, dir) in content_folders(mod_root) {
         match name.as_str() {
             "defs" => found.defs = true,
             "patches" => found.patches = true,
-            "assemblies" => found.assemblies = true,
+            "assemblies" => found.assemblies |= !loadfolders::dlls(&dir).is_empty(),
             _ => found.textures = true,
         }
     }
@@ -228,8 +227,16 @@ pub fn read_code(mods: &mut [Installed], game: Option<&Game>, game_version: &str
         return;
     };
     mods.par_iter_mut()
-        .filter(|m| m.kinds.assemblies && m.source != Source::Official)
-        .for_each(|m| m.code = crate::rimworld::code::read(&m.path, game_version, game));
+        .filter(|m| (m.kinds.assemblies || m.kinds.defs) && m.source != Source::Official)
+        .for_each(|m| {
+            if m.kinds.assemblies {
+                m.code = crate::rimworld::code::read(&m.path, game_version, game);
+            }
+            if m.code.facts.types == 0 {
+                let may_load = loadfolders::every_folder(&m.path, game_version);
+                m.kinds.made = made::read(&may_load, game);
+            }
+        });
 }
 
 /// `game` is the game's folder: up to 1.6 its textures cannot be read, and none counts.

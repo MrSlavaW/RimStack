@@ -1,9 +1,13 @@
+use crate::base::path_text::has_extension;
+use crate::base::walk;
 use crate::rimworld::defs::{self, Asked};
 use crate::rimworld::dotnet::{Assembly, Does, Method, Patch, Type};
 use crate::rimworld::game::{Game, When, drawing};
 use crate::rimworld::loadfolders;
 use crate::rimworld::settings_page;
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 /// Extending these says nothing about what a mod is for.
@@ -235,56 +239,87 @@ impl Code {
     }
 }
 
-fn assembly_folders(mod_root: &Path, loaded: &[PathBuf]) -> Vec<PathBuf> {
-    let has_code = |folder: PathBuf| Some(folder.join("Assemblies")).filter(|f| f.is_dir());
-    let found: Vec<PathBuf> = loaded.iter().cloned().filter_map(has_code).collect();
+/// For a game version it has nothing for, those of its newest folder.
+fn loaded_assemblies(mod_root: &Path, loaded: &[PathBuf]) -> Vec<PathBuf> {
+    let found: Vec<PathBuf> = loaded
+        .iter()
+        .flat_map(|f| loadfolders::assemblies(f))
+        .collect();
     if !found.is_empty() {
         return found;
     }
     let inside = std::fs::read_dir(mod_root).into_iter().flatten().flatten();
-    let mut older: Vec<PathBuf> = inside.filter_map(|e| has_code(e.path())).collect();
+    let mut older: Vec<PathBuf> = inside.map(|e| e.path()).collect();
     older.sort();
-    older.pop().into_iter().collect()
+    let mut newest_first = older.iter().rev().map(|f| loadfolders::assemblies(f));
+    newest_first
+        .find(|dlls| !dlls.is_empty())
+        .unwrap_or_default()
+}
+
+/// Those a mod loads itself: in folders its own code names, not in `Assemblies`.
+fn named_assemblies(loaded: &[PathBuf], names: &HashSet<String>) -> Vec<PathBuf> {
+    let parts: HashSet<&str> = names.iter().flat_map(|n| n.split(['/', '\\'])).collect();
+    let unnamed = |folder: &OsStr| !folder.to_str().is_some_and(|f| parts.contains(f));
+    let mut found = Vec::new();
+    for folder in loaded {
+        walk::visit(
+            folder,
+            |name| name.eq_ignore_ascii_case("Assemblies") || unnamed(name),
+            |seen| {
+                if let walk::Seen::Item(file, _) = seen
+                    && file.parent() != Some(folder)
+                    && has_extension(file, "dll")
+                {
+                    found.push(file.to_path_buf());
+                }
+                ControlFlow::Continue(())
+            },
+        );
+    }
+    found
 }
 
 /// Only assemblies that reference `Assembly-CSharp` count: bundled libraries
 /// say nothing about the mod.
+fn read_assembly(dll: &Path, game: &Game, code: &mut Code, asked: &mut Asked) {
+    let Ok(bytes) = std::fs::read(dll) else {
+        return;
+    };
+    let Some(assembly) = Assembly::read(&bytes) else {
+        return;
+    };
+    if !assembly.references().iter().any(|r| r == "Assembly-CSharp") {
+        return;
+    }
+    let types = assembly.types();
+    let roots = code.add(
+        &types,
+        |page| settings_page::only_for(page, &assembly, &assembly.layout()),
+        &assembly.patches(),
+        &assembly.looked_up(),
+        &assembly.hand_applied(),
+        game,
+    );
+    let roots = roots
+        .into_iter()
+        .map(|(name, root)| (name.to_string(), root));
+    asked.types.extend(roots);
+    asked.names.extend(assembly.names());
+    asked.saved.extend(defs::saved(&assembly.given_outside()));
+}
+
 pub fn read(mod_root: &Path, game_version: &str, game: &Game) -> Code {
     let mut code = Code::default();
     let mut asked = Asked::default();
     let loaded = loadfolders::folders(mod_root, game_version, &|_| false);
-    for folder in assembly_folders(mod_root, &loaded) {
-        let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
-        for dll in files.map(|e| e.path()) {
-            if !dll
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case("dll"))
-            {
-                continue;
-            }
-            let Ok(bytes) = std::fs::read(&dll) else {
-                continue;
-            };
-            let Some(assembly) = Assembly::read(&bytes) else {
-                continue;
-            };
-            if assembly.references().iter().any(|r| r == "Assembly-CSharp") {
-                let types = assembly.types();
-                let roots = code.add(
-                    &types,
-                    |page| settings_page::only_for(page, &assembly, &assembly.layout()),
-                    &assembly.patches(),
-                    &assembly.looked_up(),
-                    &assembly.hand_applied(),
-                    game,
-                );
-                let roots = roots
-                    .into_iter()
-                    .map(|(name, root)| (name.to_string(), root));
-                asked.types.extend(roots);
-                asked.names.extend(assembly.names());
-                asked.saved.extend(defs::saved(&assembly.given_outside()));
-            }
+    for dll in loaded_assemblies(mod_root, &loaded) {
+        read_assembly(&dll, game, &mut code, &mut asked);
+    }
+    for dll in named_assemblies(&loaded, &asked.names) {
+        let name = dll.file_stem().unwrap_or_default().to_string_lossy();
+        if !game.ships().contains(&name.to_lowercase()) {
+            read_assembly(&dll, game, &mut code, &mut asked);
         }
     }
     let mut code = code.finish(game);
@@ -300,6 +335,7 @@ pub fn read(mod_root: &Path, game_version: &str, game: &Game) -> Code {
 mod tests {
     use super::*;
     use crate::rimworld::dotnet::Method;
+    use crate::rimworld::dotnet::build::Builder;
 
     fn a_type(name: &str, extends: Option<&str>, methods: &[(&str, bool)]) -> Type {
         Type {
@@ -452,6 +488,57 @@ mod tests {
             ),
             (6, 3, 1, 1, 3)
         );
+    }
+
+    fn assembly(type_name: &str, texts: &[&str]) -> Vec<u8> {
+        let mut b = Builder::new();
+        b.reference("Assembly-CSharp");
+        b.type_def("My", type_name, 0);
+        for text in texts {
+            b.user_string(text);
+        }
+        b.finish()
+    }
+
+    fn types_read(files: &[(&str, &[u8])]) -> usize {
+        let tmp = tempfile::tempdir().unwrap();
+        for (file, bytes) in files {
+            let file = tmp.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, bytes).unwrap();
+        }
+        read(tmp.path(), "1.7", &game()).facts.types
+    }
+
+    #[test]
+    fn code_is_read_at_any_depth_of_the_assemblies_folder() {
+        let one = assembly("One", &[]);
+        assert_eq!(types_read(&[("1.7/Assemblies/net10.0/One.dll", &one)]), 1);
+        assert_eq!(
+            types_read(&[
+                ("1.6/Assemblies/One.dll", &one),
+                ("1.7/Assemblies/One.dll", &one)
+            ]),
+            1
+        );
+    }
+
+    #[test]
+    fn code_a_mod_loads_itself_is_read_from_the_folders_its_code_names() {
+        let (one, names_it) = (
+            assembly("One", &[]),
+            assembly("Loader", &["Lunar", "1.6/Plugins/Stable"]),
+        );
+        let loader = ("1.7/Assemblies/Loader.dll", names_it.as_slice());
+        assert_eq!(types_read(&[loader]), 1);
+        assert_eq!(types_read(&[loader, ("1.7/Lunar/One.dll", &one)]), 2);
+        assert_eq!(
+            types_read(&[loader, ("1.7/Plugins/Stable/One.dll", &one)]),
+            2
+        );
+        assert_eq!(types_read(&[loader, ("1.7/Lunar/Old/One.dll", &one)]), 1);
+        assert_eq!(types_read(&[loader, ("1.7/obj/One.dll", &one)]), 1);
+        assert_eq!(types_read(&[loader, ("1.7/One.dll", &one)]), 1);
     }
 
     #[test]

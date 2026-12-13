@@ -9,6 +9,7 @@ pub mod gametextures;
 pub mod id;
 pub mod loadfolders;
 pub mod logs;
+pub mod made;
 pub mod modsconfig;
 pub mod official;
 pub mod paths;

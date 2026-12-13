@@ -73,6 +73,19 @@ pub enum Step {
 }
 
 impl<'a> Assembly<'a> {
+    /// The type a field's row belongs to.
+    pub fn owner_of(&self, field: usize) -> Option<usize> {
+        let (mut first, mut end) = (1, self.rows[TYPE_DEF] + 1);
+        while first < end {
+            let middle = first + (end - first) / 2;
+            match self.cell(TYPE_DEF, middle, 4)? <= field {
+                true => first = middle + 1,
+                false => end = middle,
+            }
+        }
+        first.checked_sub(2)
+    }
+
     fn generic_base(&self, type_spec: usize) -> Option<(usize, usize)> {
         let blob = self.blob(TYPE_SPEC, type_spec, 0)?;
         // GENERICINST, then CLASS or VALUETYPE, then the type.

@@ -1,6 +1,7 @@
 //! Files are searched as text, not parsed: one broken file must not stop the rest.
 
 use crate::base::sentence::Sentence;
+use crate::rimworld::loadfolders;
 use crate::say;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -21,22 +22,6 @@ pub struct Scanned {
 
 use crate::base::path_text::has_extension;
 use crate::base::walk::subfolder;
-
-fn dlls_of(load_folders: &[PathBuf]) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for folder in load_folders {
-        let Some(dir) = subfolder(folder, "Assemblies") else {
-            continue;
-        };
-        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if has_extension(&path, "dll") {
-                found.push(path);
-            }
-        }
-    }
-    found
-}
 
 fn xml_files(dir: &Path, into: &mut Vec<PathBuf>) {
     let is_xml = |file: &PathBuf| has_extension(file, "xml");
@@ -139,7 +124,7 @@ pub fn scan_xml(load_folders: &[PathBuf]) -> Scanned {
 
 pub fn scan(load_folders: &[PathBuf], game: &HashSet<String>) -> Scanned {
     let mut found = scan_xml(load_folders);
-    for dll in dlls_of(load_folders) {
+    for dll in load_folders.iter().flat_map(|f| loadfolders::assemblies(f)) {
         let stem = dll
             .file_stem()
             .unwrap_or_default()
@@ -351,6 +336,17 @@ mod tests {
         assert_eq!(patched, ["Big_Bed", "Make_Thing", "Plasteel", "Steel"]);
         let asked: Vec<&str> = found.asks_for.iter().map(|(p, _)| p.as_str()).collect();
         assert_eq!(asked, ["Big Furniture", "Other Mod"]);
+    }
+
+    #[test]
+    fn assemblies_are_read_at_any_depth_of_their_folder() {
+        let (_t, root) = a_mod(&[
+            ("Assemblies/net10.0/Mine.dll", ""),
+            ("Assemblies/Other.dll", ""),
+            ("obj/Not.dll", ""),
+        ]);
+        let found = scan(&[root], &HashSet::new());
+        assert_eq!(found.assemblies, ["mine", "other"].map(String::from).into());
     }
 
     fn scanned(

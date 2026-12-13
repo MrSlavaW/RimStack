@@ -2,6 +2,7 @@
 
 use crate::mods::list::Category;
 use crate::rimworld::code::Facts;
+use crate::rimworld::made::Made;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Kinds {
@@ -13,6 +14,8 @@ pub struct Kinds {
     pub retextured: usize,
     /// How many sounds and songs it brings; 0 unless it is mostly those.
     pub sounds: usize,
+    /// `None` for a mod with code, for one that adds something to the game, and until it is read.
+    pub made: Option<Made>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -39,6 +42,9 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if kinds.sounds > facts.at_work() {
         return Category::Sound;
     }
+    if let Some(made) = kinds.made {
+        return mostly(made);
+    }
     if facts.is_interface() {
         return Category::Interface;
     }
@@ -62,6 +68,19 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
         Category::Content
     }
 }
+
+fn mostly(made: Made) -> Category {
+    if made.pictures > made.patches {
+        Category::Textures
+    } else if made.patches > made.defs {
+        Category::Tweaks
+    } else if made.on_interface * 2 > made.defs {
+        Category::Interface
+    } else {
+        Category::Content
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,6 +92,7 @@ mod tests {
         textures: false,
         retextured: 0,
         sounds: 0,
+        made: None,
     };
 
     fn draws() -> Facts {
@@ -201,6 +221,32 @@ mod tests {
             ..Kinds::default()
         };
         assert_eq!(classify(songs, &Facts::default(), alone), Category::Sound);
+    }
+
+    #[test]
+    fn a_mod_without_code_is_what_it_has_most_of() {
+        let of = |pictures, defs, on_interface, patches| {
+            let made = Made {
+                pictures,
+                defs,
+                on_interface,
+                patches,
+            };
+            let kinds = Kinds {
+                defs: true,
+                patches: true,
+                made: Some(made),
+                ..Kinds::default()
+            };
+            classify(kinds, &Facts::default(), Standing::default())
+        };
+        assert_eq!(of(49, 15, 0, 11), Category::Textures);
+        assert_eq!(of(85, 548, 0, 0), Category::Textures);
+        assert_eq!(of(6, 4, 0, 4887), Category::Tweaks);
+        assert_eq!(of(0, 102, 102, 28), Category::Interface);
+        assert_eq!(of(0, 102, 51, 28), Category::Content);
+        assert_eq!(of(0, 852, 0, 641), Category::Content);
+        assert_eq!(of(0, 0, 0, 0), Category::Content);
     }
 
     #[test]
