@@ -523,6 +523,7 @@
  "Into": "대상 위치",
  "Into the game's own Mods folder, {}, without subscribing: Steam will not update these.": "구독하지 않고 게임의 Mods 폴더인 {}에 넣습니다: Steam이 자동으로 업데이트하지 않습니다.",
  "It is a linked Git worktree: RimStack does not run Git there": "연결된 Git 작업 트리입니다: RimStack은 여기에서 Git을 실행하지 않습니다",
+ "It is on no branch, and its remote names no default one": "브랜치에 있지 않으며 원격 저장소에 기본 브랜치가 없습니다",
  "It runs with a home folder of its own there, apart from Steam's settings.": "Steam 설정과 별개인 전용 사용자 폴더를 그곳에서 사용합니다.",
  "Items": "항목",
  "Items Steam has banned or removed are left out unless this is on.": "Steam에서 차단되거나 삭제된 항목은 이 옵션을 켜기 전에는 제외됩니다.",

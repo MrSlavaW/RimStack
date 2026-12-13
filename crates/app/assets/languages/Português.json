@@ -536,6 +536,7 @@
  "Into": "Em",
  "Into the game's own Mods folder, {}, without subscribing: Steam will not update these.": "Na pasta Mods do próprio jogo, {}, sem assinar: o Steam não atualizará estes.",
  "It is a linked Git worktree: RimStack does not run Git there": "É uma árvore de trabalho do Git ligada: o RimStack não executa o Git aí",
+ "It is on no branch, and its remote names no default one": "Não está em nenhum ramo, e o remoto não indica um padrão",
  "It runs with a home folder of its own there, apart from Steam's settings.": "Ele roda ali com uma pasta pessoal própria, separada dos ajustes do Steam.",
  "Items": "Itens",
  "Items Steam has banned or removed are left out unless this is on.": "Itens banidos ou removidos pela Steam ficam de fora, a menos que isto esteja ativado.",

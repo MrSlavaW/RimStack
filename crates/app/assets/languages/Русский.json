@@ -537,6 +537,7 @@
  "Into": "В",
  "Into the game's own Mods folder, {}, without subscribing: Steam will not update these.": "В собственную папку Mods игры, {}, без подписки: Steam не будет их обновлять.",
  "It is a linked Git worktree: RimStack does not run Git there": "Это связанное рабочее дерево Git: RimStack не запускает там Git",
+ "It is on no branch, and its remote names no default one": "Он не на ветке, а удалённый репозиторий не указывает ветку по умолчанию",
  "It runs with a home folder of its own there, apart from Steam's settings.": "Он запускается с собственной домашней папкой, отдельно от настроек Steam.",
  "Items": "Предметы",
  "Items Steam has banned or removed are left out unless this is on.": "Предметы, заблокированные или удалённые Steam, не показываются, пока это не включено.",
