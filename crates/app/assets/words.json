@@ -1023,6 +1023,7 @@
  "Steam Web API key": "",
  "Steam Workshop": "",
  "Steam asks to wait, {} s": "",
+ "Steam can be tricky, try adding a Steam key for this query.": "",
  "Steam cannot be asked about anything on the list; each row says why": "",
  "Steam compares every file of the game with its own copy and downloads what differs.": "",
  "Steam could not be asked about this item": "",

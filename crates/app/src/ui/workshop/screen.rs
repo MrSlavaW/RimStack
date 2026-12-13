@@ -15,6 +15,7 @@ use gpui::{
     KeyDownEvent, ObjectFit, ParentElement, Pixels, Render, Role, StatefulInteractiveElement,
     Styled, StyledImage, Window, div, prelude::FluentBuilder,
 };
+use rimstack_core::base::sentence::Sentence;
 use rimstack_core::say;
 use std::rc::Rc;
 
@@ -318,6 +319,13 @@ impl Workshop {
             .into_any_element()
     }
 
+    pub(super) fn nothing_found(&self) -> Sentence {
+        match self.key_mode || self.related.is_some() {
+            true => say!("Try fewer words or clear some filters."),
+            false => say!("Steam can be tricky, try adding a Steam key for this query."),
+        }
+    }
+
     fn results(&self, theme: &Theme, layout: Layout, cx: &mut Context<Self>) -> AnyElement {
         let c = &theme.colours;
         let found = self.found();
@@ -395,7 +403,7 @@ impl Workshop {
                         empty_width,
                         "search",
                         put(&say!("No mods match")),
-                        put(&say!("Try fewer words or clear some filters.")),
+                        put(&self.nothing_found()),
                     )
                     .into_any_element(),
                 ))

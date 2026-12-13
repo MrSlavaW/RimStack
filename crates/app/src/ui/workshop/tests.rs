@@ -453,3 +453,17 @@ fn the_workshop_fits_at_every_text_size() {
         drawn_with(Some("filters")),
     );
 }
+
+#[test]
+fn a_search_with_no_results_suggests_a_key_only_where_none_is_used() {
+    let (_tmp, mut cx, _shell, workshop) = opened(1.0, &first_window, None);
+    cx.update(|cx| workshop.update(cx, |w, cx| w.search("nothing so named".into(), cx)));
+    wait(&mut cx, &workshop, "no results", |w| {
+        !w.searching && w.total == 0
+    });
+    let hint =
+        |cx: &mut HeadlessAppContext| cx.update(|cx| workshop.read(cx).nothing_found().to_string());
+    assert!(hint(&mut cx).contains("Steam key"));
+    cx.update(|cx| workshop.update(cx, |w, _| w.key_mode = true));
+    assert!(!hint(&mut cx).contains("Steam key"));
+}
