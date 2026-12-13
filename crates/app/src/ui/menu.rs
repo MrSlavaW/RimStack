@@ -26,10 +26,7 @@ pub struct Item {
     note: Option<SharedString>,
     tip: SharedString,
     icon: Option<&'static str>,
-    /// The colour the icon itself is drawn in, instead of the item's text colour.
     tint: Option<Hsla>,
-    /// Draws the icon inside a round frame: how a chosen entry shows itself
-    /// where a tick would have to share the icon's place.
     ring: bool,
     colour: Option<Hsla>,
     off: bool,
@@ -319,13 +316,7 @@ impl Menu {
             return self.button(at, item, reached, theme, cx);
         }
         let ink = if item.danger { c.err } else { c.ink };
-        // A ringed icon is wider than a bare one by its padding on both sides.
-        let words_x = theme::GAP * 2.
-            + theme.icon()
-            + match item.ring {
-                true => theme::GAP_TINY * 2.,
-                false => px(0.),
-            };
+        let words_x = theme::GAP * 2. + theme.icon();
         let note_room = measure(window, theme, "n", theme.small(), FontWeight::NORMAL) * 44.;
         div()
             .id(("menu-entry", at))
@@ -354,21 +345,18 @@ impl Menu {
                     .flex()
                     .items_center()
                     .when_some(item.icon, |d, name| {
-                        let glyph = icon(name, theme.icon(), item.tint.unwrap_or(ink));
-                        match item.ring {
-                            true => d.child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .size(theme.icon() + theme::GAP_TINY * 2.)
-                                    .rounded_full()
-                                    .border_1()
-                                    .border_color(c.ink2)
-                                    .child(glyph),
-                            ),
-                            false => d.child(glyph),
-                        }
+                        let ring = div()
+                            .absolute()
+                            .inset(-theme::GAP_TINY)
+                            .rounded_full()
+                            .border_1()
+                            .border_color(c.ink2);
+                        d.child(
+                            div()
+                                .relative()
+                                .child(icon(name, theme.icon(), item.tint.unwrap_or(ink)))
+                                .when(item.ring, |d| d.child(ring)),
+                        )
                     })
                     .when_some(item.colour, |d, colour| {
                         d.pl(theme::GAP_MEDIUM - theme::GAP)
