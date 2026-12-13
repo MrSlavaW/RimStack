@@ -70,6 +70,8 @@ windows-native-keyring-store = { version = "1", default-features = false }
 embed-resource = "3"
 
 [dev-dependencies]
+# A made-up database of RimSort's for the tests, the same SQLite as `core`'s.
+rusqlite = { version = "0.44", default-features = false }
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 gpui = { package = "gpui-fast", version = "=0.1.22", features = ["test-support", "windows-manifest-provided-by-host"] }

@@ -31,6 +31,7 @@ mod mod_facts;
 mod notes;
 mod prefs;
 mod records;
+mod rimsort;
 pub mod saves;
 pub mod search;
 pub mod secret;

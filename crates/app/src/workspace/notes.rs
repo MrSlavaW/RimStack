@@ -4,6 +4,7 @@ use rimstack_core::base::locks::Shared;
 use rimstack_core::kept::notes::{self, Note};
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::list::Category;
+use std::collections::BTreeMap;
 
 impl App {
     /// An id from an earlier reading changes nothing; so does a change that leaves every note as it was.
@@ -72,6 +73,28 @@ impl App {
                 note.tags.push(tag.clone());
             }
         });
+    }
+
+    /// By package id; those a mod has already are not added again.
+    pub(super) fn add_tags_of(&self, tags: BTreeMap<String, Vec<String>>) {
+        let mut all = self.notes().writing();
+        let before = all.clone();
+        for (key, tags) in tags {
+            let mut note = all.get(&key).cloned().unwrap_or_default();
+            for tag in tags {
+                if !note.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag)) {
+                    note.tags.push(tag);
+                }
+            }
+            all.set(&key, note);
+        }
+        if *all == before {
+            return;
+        }
+        let kept = all.clone();
+        drop(all);
+        self.write_notes(kept);
+        self.publish(Changes::NOTES);
     }
 
     /// An empty name takes them out.

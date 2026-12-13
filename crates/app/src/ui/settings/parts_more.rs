@@ -127,14 +127,17 @@ impl Settings {
             ));
         }
 
-        if report.rimsort_rules {
+        if report.rimsort {
             rows.push(Row::Group(2, put(&say!("RimSort"))));
             rows.push(Row::Line(
-                Line::new(2, "rimsort", put(&say!("Your rules in RimSort")))
-                    .tip(put(&say!("Copies the rules you made in RimSort into RimStack. RimSort's file is only read.")))
-                    .held(Btn::new("rimsort-import", put(&say!("Import"))).icon("download").on_click(cx.listener(|s, _, _, cx| {
-                        s.said.rimsort = put(&crate::ui::app(cx).import_rimsort_rules());
-                        cx.notify();
+                Line::new(2, "rimsort", put(&say!("Your rules and tags in RimSort")))
+                    .tip(put(&say!("Copies the rules and tags you made in RimSort into RimStack. RimSort's files are only read.")))
+                    .held(Btn::new("rimsort-import", put(&say!("Import"))).icon("download").on_click(cx.listener(|_, _, _, cx| {
+                        let app = crate::ui::app(cx);
+                        crate::jobs::run("RimSort import", cx, move || app.import_rimsort(), |s, said, cx| {
+                            s.said.rimsort = put(&said);
+                            cx.notify();
+                        });
                     })))
                     .held(words(theme, c.ink2, self.said.rimsort.clone())),
             ));

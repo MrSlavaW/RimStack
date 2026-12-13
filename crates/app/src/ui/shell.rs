@@ -535,8 +535,12 @@ impl Shell {
             );
         }
         if with_rimsort {
-            let said = app.import_rimsort_rules();
-            notices::say(put(&said), notices::Tone::Ok, cx);
+            crate::jobs::run(
+                "RimSort import",
+                cx,
+                move || app.import_rimsort(),
+                |_, said, cx| notices::say(put(&said), notices::Tone::Ok, cx),
+            );
         }
         self.first_run = None;
         self.sections

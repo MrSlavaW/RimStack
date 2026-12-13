@@ -75,7 +75,8 @@ pub struct SettingsReport {
     pub logs_kept_now: usize,
     pub replacements_ignored: Vec<String>,
     pub setup_done: bool,
-    pub rimsort_rules: bool,
+    /// RimSort left rules or tags to import.
+    pub rimsort: bool,
     pub official: Vec<rimstack_core::rimworld::official::Official>,
     pub data_folder: String,
     pub local_mods: Option<String>,

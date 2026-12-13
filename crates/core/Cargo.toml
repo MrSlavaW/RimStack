@@ -40,6 +40,8 @@ regex = "1"
 dunce = "1"
 # Dates in the diagnostics; already built for gpui-fast (Unlicense/MIT).
 jiff = { version = "1", default-features = false, features = ["std"] }
+# Read the database RimSort keeps its tags in; SQLite itself is built in (MIT, public domain).
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 
 [dev-dependencies]
 tempfile = "3"

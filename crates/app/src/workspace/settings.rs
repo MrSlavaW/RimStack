@@ -119,10 +119,6 @@ impl App {
         self.settings_file().with_file_name("theme.json")
     }
 
-    fn rimsort_rules_file(&self) -> PathBuf {
-        self.rimsort_dir().join("dbs").join("userRules.json")
-    }
-
     pub fn keep_setting(&self, name: &str, value: &str) -> Result<(), Error> {
         self.set_setting(name, value)?;
         self.publish(effects(name));
@@ -189,7 +185,7 @@ impl App {
                 .map(String::from)
                 .collect(),
             setup_done: settings.get("setupDone").is_some(),
-            rimsort_rules: self.rimsort_rules_file().is_file(),
+            rimsort: self.rimsort_found(),
             official: self
                 .install()
                 .official()
@@ -531,30 +527,6 @@ impl App {
         let aside_for = if choice == 1 { installed.as_str() } else { "" };
         self.keep_setting("versionWarnings", if choice == 2 { "off" } else { "on" })?;
         self.keep_setting("versionAsideFor", aside_for)
-    }
-
-    pub fn import_rimsort_rules(&self) -> Sentence {
-        let path = self.rimsort_rules_file();
-        let read = std::fs::read_to_string(&path).map_err(|e| Error::file(&path, e));
-        let pairs = match read.and_then(|text| Ok(community::parse(&text)?.pairs())) {
-            Ok(pairs) => pairs,
-            Err(problem) => return problem.sentence().clone(),
-        };
-        let mut yours = self.user_rules().writing();
-        let added = yours.import(&pairs);
-        let kept = yours.clone();
-        drop(yours);
-        self.write_user_rules(kept);
-        if pairs.is_empty() {
-            return say!("RimSort has no rules of your own.");
-        }
-        self.publish(Changes::RULES | Changes::PROBLEMS);
-        say_n!(
-            pairs.len(),
-            "RimSort's {} rule: {} new, now yours here.",
-            "RimSort's {} rules: {} new, now yours here.",
-            added
-        )
     }
 
     pub fn set_mod_settings_aside(&self) -> Sentence {
