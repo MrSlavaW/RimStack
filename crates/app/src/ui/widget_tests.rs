@@ -31,7 +31,11 @@ impl Render for Bench {
             .when_some(self.focus.clone(), |d, focus| d.track_focus(&focus))
             .on_action(|_: &focus::Next, window, cx| window.focus_next(cx))
             .on_action(|_: &focus::Previous, window, cx| window.focus_prev(cx))
-            .child(Btn::new("first", "First").on_click(cx.listener(|b, _, _, _| b.first += 1)))
+            .child(
+                Btn::new("first", "First")
+                    .tip("The first")
+                    .on_click(cx.listener(|b, _, _, _| b.first += 1)),
+            )
             .child(Btn::new("second", "Second").on_click(cx.listener(|b, _, _, _| b.second += 1)))
             .child(
                 Toggle::new("toggle", self.on, "Toggle").on_flip(move |on, _, cx| {
@@ -168,6 +172,7 @@ fn a_button_pointed_at_fades_to_its_hover_colour_and_rests(cx: &mut TestAppConte
         gpui::Modifiers::none(),
     );
     assert!(frames_asked(cx) > 0, "the hover colour fades in");
+    assert_eq!(cx.update(|_, cx| super::tip::hint(cx)), "The first");
     let settled = (0..60).find(|_| {
         cx.executor().advance_clock(Duration::from_millis(16));
         frames_asked(cx) == 0

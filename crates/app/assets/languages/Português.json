@@ -1732,5 +1732,14 @@
  "Subscribe": "Assinar",
  "Subscribe to the replacement in Steam": "Assinar o substituto no Steam",
  "Subscribe to {}": "Assinar {}",
- "has a newer replacement on the Workshop": "tem um substituto mais recente na Workshop"
+ "has a newer replacement on the Workshop": "tem um substituto mais recente na Workshop",
+ "Steam must be running. It unsubscribes and then deletes the mods' folders.": "O Steam precisa estar aberto. Ele cancela as assinaturas e depois apaga as pastas dos mods.",
+ "Unsubscribe from {} mod": "Cancelar assinatura de {} mod",
+ "Unsubscribe from {} mods": "Cancelar assinatura de {} mods",
+ "Unsubscribe from {} mod…": "Cancelar assinatura de {} mod…",
+ "Unsubscribe from {} mods…": "Cancelar assinatura de {} mods…",
+ "Unsubscribed from {} mod": "Assinatura de {} mod cancelada",
+ "Unsubscribed from {} mods": "Assinatura de {} mods cancelada",
+ "Unsubscribing from {} mod…": "Cancelando a assinatura de {} mod…",
+ "Unsubscribing from {} mods…": "Cancelando a assinatura de {} mods…"
 }

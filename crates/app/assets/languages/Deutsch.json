@@ -1732,5 +1732,14 @@
  "Subscribe": "Abonnieren",
  "Subscribe to the replacement in Steam": "Den Ersatz in Steam abonnieren",
  "Subscribe to {}": "{} abonnieren",
- "has a newer replacement on the Workshop": "hat einen neueren Ersatz im Workshop"
+ "has a newer replacement on the Workshop": "hat einen neueren Ersatz im Workshop",
+ "Steam must be running. It unsubscribes and then deletes the mods' folders.": "Steam muss laufen. Es beendet die Abonnements und löscht dann die Ordner der Mods.",
+ "Unsubscribe from {} mod": "Abonnement von {} Mod beenden",
+ "Unsubscribe from {} mods": "Abonnement von {} Mods beenden",
+ "Unsubscribe from {} mod…": "Abonnement von {} Mod beenden…",
+ "Unsubscribe from {} mods…": "Abonnement von {} Mods beenden…",
+ "Unsubscribed from {} mod": "Abonnement von {} Mod beendet",
+ "Unsubscribed from {} mods": "Abonnement von {} Mods beendet",
+ "Unsubscribing from {} mod…": "Abonnement von {} Mod wird beendet…",
+ "Unsubscribing from {} mods…": "Abonnement von {} Mods wird beendet…"
 }

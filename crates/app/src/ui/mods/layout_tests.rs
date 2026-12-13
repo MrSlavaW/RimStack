@@ -392,3 +392,40 @@ fn the_inactive_mods_header_is_one_line_at_any_width() {
         );
     }
 }
+
+#[test]
+fn several_workshop_mods_chosen_fit_with_unsubscribe() {
+    let choose: Act = |mods, cx| mods.select_all(Side::Inactive, cx);
+    let first = |_: &Theme| size(crate::ui::WINDOW.0, crate::ui::WINDOW.1);
+    let seen = drawn(1., &first, &Options::default(), nothing, choose);
+    assert!(seen.iter().any(|one| one.text == "Unsubscribe…"));
+    fits(
+        "several inactive mods",
+        40,
+        Options::default(),
+        nothing,
+        choose,
+        &[],
+    );
+}
+
+#[test]
+fn a_mod_with_a_replacement_fits_with_subscribe() {
+    let choose: Act = |mods, cx| {
+        let list = mods.list.read(cx).order.list(Side::Active).mods().iter();
+        let beta = list.filter(|m| m.name == "Workshop Fixture Beta");
+        let id = beta.filter_map(|m| m.installed).next();
+        mods.select(id, true, cx);
+    };
+    let first = |_: &Theme| size(crate::ui::WINDOW.0, crate::ui::WINDOW.1);
+    let seen = drawn(1., &first, &Options::default(), nothing, choose);
+    assert!(seen.iter().any(|one| one.text == "Subscribe"));
+    fits(
+        "a replaced mod",
+        40,
+        Options::default(),
+        nothing,
+        choose,
+        &[],
+    );
+}

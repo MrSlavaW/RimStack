@@ -314,6 +314,7 @@ impl Mods {
         let order = &self.list.read(cx).order;
         if let Some(position) = order.first_moved()
             && let Some(row) = order.list(Side::Active).row_of(position)
+            && let Some(row) = self.active.rows.iter().position(|r| r.list_row == row)
         {
             self.list(Side::Active)
                 .update(cx, |list, cx| list.reveal(row, cx));

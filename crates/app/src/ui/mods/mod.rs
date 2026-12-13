@@ -322,7 +322,9 @@ impl Mods {
             if changes.contains(Changes::COMMUNITY | Changes::FILES_READ) {
                 order.refile(&app);
             }
-            if changes.contains(Changes::UPDATES | Changes::LAUNCHES | Changes::FIND) {
+            if changes
+                .contains(Changes::UPDATES | Changes::LAUNCHES | Changes::FIND | Changes::SETTINGS)
+            {
                 order.settle(&app);
             }
             if changes.contains(Changes::FACTS) {
@@ -545,6 +547,7 @@ impl Mods {
             self.describe(cx);
         }
         self.reads.fresh = fresh;
+        self.reads.unsubscribing = pending.len();
         self.reads.conflicts = conflicts;
         if !self.demo {
             self.count_sort_moves(cx);

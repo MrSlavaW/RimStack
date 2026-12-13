@@ -37,7 +37,7 @@ impl Render for Mods {
         let (_, _, details_width) =
             pane_widths(&theme, window.viewport_size().width, self.panes_wanted());
         let bulk = self.bulk_bar(&theme, cx);
-        let unsubscribing = crate::ui::app(cx).unsubscribing_count();
+        let unsubscribing = self.reads.unsubscribing;
         let unread = self.unread(&theme, cx);
         let is_unread = unread.is_some();
         self.hints.anchors.forget_drawn();

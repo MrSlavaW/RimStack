@@ -421,6 +421,12 @@ impl LoadOrder {
         for folder in ["game", "config", "workshop"] {
             read.push(settings.get(folder).unwrap_or_default().to_string());
         }
+        read.push(
+            settings
+                .get("replacementsIgnored")
+                .unwrap_or_default()
+                .to_string(),
+        );
         read
     }
 

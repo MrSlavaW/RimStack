@@ -491,14 +491,10 @@ impl App {
 
     /// Whoever still shows the earlier reading holds it until done.
     pub fn rescan(&self) {
-        self.rescan_with(|| {});
-    }
-
-    fn rescan_with(&self, before_publishing: impl FnOnce()) {
         let fresh = install::Install::of(self.paths()).read_all();
         self.install.put(fresh);
+        self.forget_unsubscribed();
         self.textures_changed();
-        before_publishing();
         self.publish(crate::changes::Changes::LIBRARY);
     }
 
@@ -516,6 +512,7 @@ impl App {
         let fresh = install::Install::of(Arc::new(self.find_paths())).read_all();
         let on_disk = fresh.on_disk();
         self.install.put(fresh);
+        self.forget_unsubscribed();
         *self.session() = Session::new(on_disk);
         *self.behind.writing() = None;
         self.forget_list_on_disk();

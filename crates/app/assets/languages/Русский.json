@@ -1732,5 +1732,14 @@
  "Subscribe": "Подписаться",
  "Subscribe to the replacement in Steam": "Подписаться на замену в Steam",
  "Subscribe to {}": "Подписаться на {}",
- "has a newer replacement on the Workshop": "есть более новая замена в Мастерской"
+ "has a newer replacement on the Workshop": "есть более новая замена в Мастерской",
+ "Steam must be running. It unsubscribes and then deletes the mods' folders.": "Steam должен быть запущен. Он отменит подписки, а затем удалит папки модов.",
+ "Unsubscribe from {} mod": "Отписаться от {} мода",
+ "Unsubscribe from {} mods": "Отписаться от {} модов|Отписаться от {} модов",
+ "Unsubscribe from {} mod…": "Отписаться от {} мода…",
+ "Unsubscribe from {} mods…": "Отписаться от {} модов…|Отписаться от {} модов…",
+ "Unsubscribed from {} mod": "Подписка на {} мод отменена",
+ "Unsubscribed from {} mods": "Подписка на {} мода отменена|Подписка на {} модов отменена",
+ "Unsubscribing from {} mod…": "Отмена подписки на {} мод…",
+ "Unsubscribing from {} mods…": "Отмена подписки на {} мода…|Отмена подписки на {} модов…"
 }

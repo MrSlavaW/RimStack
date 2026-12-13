@@ -1732,5 +1732,14 @@
  "Subscribe": "구독",
  "Subscribe to the replacement in Steam": "Steam에서 대체 모드 구독",
  "Subscribe to {}": "{} 구독",
- "has a newer replacement on the Workshop": "워크숍에 더 새로운 대체 모드가 있음"
+ "has a newer replacement on the Workshop": "워크숍에 더 새로운 대체 모드가 있음",
+ "Steam must be running. It unsubscribes and then deletes the mods' folders.": "Steam이 실행 중이어야 합니다. 구독을 해제한 뒤 모드 폴더를 삭제합니다.",
+ "Unsubscribe from {} mod": "모드 {}개 구독 해제",
+ "Unsubscribe from {} mods": "모드 {}개 구독 해제",
+ "Unsubscribe from {} mod…": "모드 {}개 구독 해제…",
+ "Unsubscribe from {} mods…": "모드 {}개 구독 해제…",
+ "Unsubscribed from {} mod": "모드 {}개 구독 해제됨",
+ "Unsubscribed from {} mods": "모드 {}개 구독 해제됨",
+ "Unsubscribing from {} mod…": "모드 {}개 구독 해제 중…",
+ "Unsubscribing from {} mods…": "모드 {}개 구독 해제 중…"
 }

@@ -823,6 +823,10 @@ fn only_the_settings_the_lists_read_count_as_read() {
     let before = LoadOrder::settings_read(&app);
     app.keep_setting("autoUpdates", "on").unwrap();
     assert_eq!(LoadOrder::settings_read(&app), before);
+    app.keep_setting("replacementsIgnored", "111").unwrap();
+    assert_ne!(LoadOrder::settings_read(&app), before);
+    app.keep_setting("replacementsIgnored", "").unwrap();
+    assert_eq!(LoadOrder::settings_read(&app), before);
     let dimmed = app.settings().switch(Switch::DimLeftOut);
     app.keep_setting("dimLeftOut", if dimmed { "off" } else { "on" })
         .unwrap();

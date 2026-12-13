@@ -63,6 +63,7 @@ pub struct ChosenReads {
 pub struct Reads {
     pub conflicts: usize,
     pub fresh: usize,
+    pub unsubscribing: usize,
 }
 
 #[derive(Default)]

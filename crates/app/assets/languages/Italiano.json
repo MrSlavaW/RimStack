@@ -1732,5 +1732,14 @@
  "Subscribe": "Iscriviti",
  "Subscribe to the replacement in Steam": "Iscriviti al sostituto in Steam",
  "Subscribe to {}": "Iscriviti a {}",
- "has a newer replacement on the Workshop": "ha un sostituto più recente sul Workshop"
+ "has a newer replacement on the Workshop": "ha un sostituto più recente sul Workshop",
+ "Steam must be running. It unsubscribes and then deletes the mods' folders.": "Steam deve essere aperto. Annulla le iscrizioni e poi elimina le cartelle delle mod.",
+ "Unsubscribe from {} mod": "Annulla l'iscrizione a {} mod",
+ "Unsubscribe from {} mods": "Annulla l'iscrizione a {} mod",
+ "Unsubscribe from {} mod…": "Annulla l'iscrizione a {} mod…",
+ "Unsubscribe from {} mods…": "Annulla l'iscrizione a {} mod…",
+ "Unsubscribed from {} mod": "Iscrizione a {} mod annullata",
+ "Unsubscribed from {} mods": "Iscrizione a {} mod annullata",
+ "Unsubscribing from {} mod…": "Annullamento dell'iscrizione a {} mod…",
+ "Unsubscribing from {} mods…": "Annullamento dell'iscrizione a {} mod…"
 }
