@@ -1,4 +1,5 @@
 use super::App;
+use super::logs::day;
 use rimstack_core::kept::launches;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::sources::changes::{self, AtLaunch, Note};
@@ -57,14 +58,6 @@ pub struct SinceShown<'a> {
     pub active: usize,
     pub rows: Vec<ChangedShown<'a>>,
     pub workshop: usize,
-}
-
-fn day(seconds: u64) -> String {
-    use chrono::TimeZone;
-    let at = i64::try_from(seconds)
-        .ok()
-        .and_then(|s| chrono::Local.timestamp_opt(s, 0).single());
-    at.map_or(String::new(), |at| at.format("%Y-%m-%d").to_string())
 }
 
 /// Newest first; active before inactive within a day.

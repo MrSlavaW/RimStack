@@ -27,11 +27,7 @@ pub struct LastStartSaid {
 }
 
 pub fn moment(seconds: u64) -> String {
-    use chrono::TimeZone;
-    let at = i64::try_from(seconds)
-        .ok()
-        .and_then(|s| chrono::Local.timestamp_opt(s, 0).single());
-    at.map_or(String::new(), |at| at.format("%Y-%m-%d %H:%M").to_string())
+    local(seconds, "%Y-%m-%d %H:%M")
 }
 
 pub fn day(seconds: u64) -> String {
@@ -43,11 +39,11 @@ pub fn clock(seconds: u64) -> String {
 }
 
 fn local(seconds: u64, shape: &str) -> String {
-    use chrono::TimeZone;
     let at = i64::try_from(seconds)
         .ok()
-        .and_then(|s| chrono::Local.timestamp_opt(s, 0).single());
-    at.map_or(String::new(), |at| at.format(shape).to_string())
+        .and_then(|s| jiff::Timestamp::from_second(s).ok())
+        .map(|at| at.to_zoned_datetime(jiff::tz::TimeZone::system()));
+    at.map_or(String::new(), |at| at.strftime(shape).to_string())
 }
 
 pub struct LogsReport {

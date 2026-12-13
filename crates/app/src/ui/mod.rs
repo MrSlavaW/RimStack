@@ -493,12 +493,15 @@ pub fn run(app: Arc<App>, options: Options) {
                     ),
                     ..Default::default()
                 },
-                |window, cx| cx.new(|cx| shell::Shell::new(&options, window, cx)),
+                move |window, cx| cx.new(|cx| shell::Shell::new(&options, window, cx)),
             );
-            if let Err(problem) = opened {
-                rimstack_core::problem!("the window did not open: {problem}");
-                cx.quit();
-            }
+            cx.spawn(async move |cx| {
+                if let Err(problem) = opened.await {
+                    rimstack_core::problem!("the window did not open: {problem}");
+                    cx.update(|cx| cx.quit());
+                }
+            })
+            .detach();
             cx.activate(true);
         });
 }
