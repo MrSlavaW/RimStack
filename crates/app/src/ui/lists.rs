@@ -311,11 +311,11 @@ impl Lists {
     }
 
     fn share(&mut self, cx: &mut Context<Self>) {
-        let listing = super::app(cx).listing(&super::order::read(cx).active);
+        let page = super::app(cx).rentry_page(&super::order::read(cx).active);
         if self.busy {
             return;
         }
-        if listing.is_empty() {
+        if page.is_empty() {
             self.clipboard_problem = put(&say!("There is no load order to share"));
             return cx.notify();
         }
@@ -325,7 +325,7 @@ impl Lists {
         crate::jobs::run(
             "rentry publish",
             cx,
-            move || app.publish_list(&listing),
+            move || app.publish_list(&page),
             |lists, published, cx| {
                 lists.busy = false;
                 match published {

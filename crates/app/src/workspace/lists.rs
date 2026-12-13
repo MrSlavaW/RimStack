@@ -125,22 +125,30 @@ pub struct HistoryLine {
 impl App {
     /// `active` as text, one a line, as `Copy the load order` gives them.
     pub fn listing(&self, active: &[ModId]) -> String {
-        use rimstack_core::mods::share::{Entry, listing};
+        self.written(active, share::listing)
+    }
+
+    /// `active` as the page `publish_list` puts on Rentry.co.
+    pub fn rentry_page(&self, active: &[ModId]) -> String {
+        self.written(active, rentry::document)
+    }
+
+    fn written(&self, active: &[ModId], write: fn(&str, &[share::Entry]) -> String) -> String {
         let loaded = self.library();
         let Ok((library, _)) = &*loaded else {
             return String::new();
         };
-        let entries: Vec<Entry> = active
+        let entries: Vec<_> = active
             .iter()
             .filter_map(|&id| library.get(id))
-            .map(Entry::of)
+            .map(share::Entry::of)
             .collect();
         let paths = self.paths();
         let version = paths
             .full_game_version
             .as_deref()
             .unwrap_or(&library.game_version);
-        listing(version, &entries)
+        write(version, &entries)
     }
 
     pub fn saved_lists(&self) -> Vec<lists::Saved> {
@@ -264,8 +272,8 @@ impl App {
     }
 
     /// Blocks on the network.
-    pub fn publish_list(&self, listing: &str) -> Result<rentry::Published, Error> {
-        rentry::publish(listing)
+    pub fn publish_list(&self, page: &str) -> Result<rentry::Published, Error> {
+        rentry::publish(page)
     }
 
     pub fn original_list(&self) -> Option<Vec<String>> {
