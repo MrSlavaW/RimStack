@@ -170,7 +170,7 @@ impl Game {
             let reads = graph.reads.iter();
             reads
                 .filter(|(method, _)| on_screen(*method) == shown)
-                .filter_map(|(_, field)| assembly.owner_of(*field))
+                .filter_map(|(_, field)| assembly.owner_of_field(*field))
                 .collect()
         };
         let on_interface = &read_by(true) - &read_by(false);

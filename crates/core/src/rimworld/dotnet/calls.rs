@@ -74,11 +74,16 @@ pub enum Step {
 
 impl<'a> Assembly<'a> {
     /// The type a field's row belongs to.
-    pub fn owner_of(&self, field: usize) -> Option<usize> {
+    pub fn owner_of_field(&self, field: usize) -> Option<usize> {
+        self.owner_of(4, field)
+    }
+
+    /// `column` is the one of a type's first field, or of its first method.
+    pub(super) fn owner_of(&self, column: usize, member: usize) -> Option<usize> {
         let (mut first, mut end) = (1, self.rows[TYPE_DEF] + 1);
         while first < end {
             let middle = first + (end - first) / 2;
-            match self.cell(TYPE_DEF, middle, 4)? <= field {
+            match self.cell(TYPE_DEF, middle, column)? <= member {
                 true => first = middle + 1,
                 false => end = middle,
             }
