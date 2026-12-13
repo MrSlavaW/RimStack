@@ -58,7 +58,7 @@ Most managers sort with the rules mod authors wrote down. Plenty of mods never w
 
 RimStack opens the mods' compiled DLLs and reads them. It never runs anything. It sees which game methods each mod patches with Harmony (prefix, postfix, transpiler, finalizer) and uses that to find load order rules nobody declared. It reads XML patches the same way. Every move Sort makes is shown with the reason first, and nothing is applied until you say so.
 
-It also sorts your mods into categories on its own (loaders, game and DLC, libraries, content, patches, textures, interface, performance), again from what is in the mod and never from its name. You can override any of them.
+It also sorts your mods into categories on its own (loaders, game and DLC, libraries, content, patches, textures, sound, interface, gameplay and performance), again from what is in the mod and never from its name. You can override any of them.
 
 ## Nothing reaches the game before Save
 

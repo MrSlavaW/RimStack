@@ -38,7 +38,9 @@ impl Category {
     pub fn from_label(label: &str) -> Option<Self> {
         // What older notes call it.
         let label = match label {
-            "Performance" | "Performance & tweaks" => Category::Tweaks.label(),
+            "Performance" | "Performance & tweaks" | "Gameplay & tweaks" => {
+                Category::Tweaks.label()
+            }
             _ => label,
         };
         Self::ALL.into_iter().find(|c| c.label() == label)
@@ -76,7 +78,7 @@ impl Category {
             Category::Textures => "Textures",
             Category::Sound => "Sound",
             Category::Interface => "Interface",
-            Category::Tweaks => "Gameplay & tweaks",
+            Category::Tweaks => "Gameplay & performance",
             Category::Last => "Loads last",
         }
     }

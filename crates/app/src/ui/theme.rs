@@ -272,7 +272,7 @@ pub const CATEGORY_NAMES: [&str; 10] = [
     "Textures",
     "Sound",
     "Interface",
-    "Gameplay & tweaks",
+    "Gameplay & performance",
     "Loads last",
 ];
 
