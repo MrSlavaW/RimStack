@@ -1,6 +1,6 @@
 use super::Downloads;
-use super::pane::SideDivider;
 use crate::ui::card::Card;
+use crate::ui::divider::SideDivider;
 use crate::ui::field::Field;
 use crate::ui::page::{page, room};
 use crate::ui::problem::problem;
@@ -715,7 +715,8 @@ impl Render for Downloads {
                 .on_drag_move::<SideDivider>(cx.listener(
                     |d, event: &DragMoveEvent<SideDivider>, _, cx| {
                         let at = event.event.position.x;
-                        d.set_side(event.bounds.right() - at - theme::HANDLE / 2., cx);
+                        d.side
+                            .set(event.bounds.right() - at - theme::HANDLE / 2., cx);
                     },
                 ))
                 .on_drop(cx.listener(|_, _: &SideDivider, _, _| {})),

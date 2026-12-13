@@ -2,18 +2,35 @@ use super::Workshop;
 use crate::ui::button::Btn;
 use crate::ui::menu::{self, Entry};
 use crate::ui::navigate::{Go, go};
+use crate::ui::theme::Theme;
+use crate::ui::widgets::btn_width;
 use crate::words::put;
 use crate::workspace::browse::{Offer, Removal, Row};
 use gpui::{App, ElementId, Pixels, Point, WeakEntity, Window};
 use rimstack_core::say;
 
+fn texts() -> [String; 4] {
+    [
+        put(&say!("Add")),
+        put(&say!("Take off the list")),
+        put(&say!("Activate")),
+        put(&say!("Deactivate")),
+    ]
+}
+
 fn said(offer: Offer) -> (String, &'static str) {
+    let [add, take_off, activate, deactivate] = texts();
     match offer {
-        Offer::Add => (put(&say!("Add")), "plus"),
-        Offer::TakeOff => (put(&say!("Take off the list")), "x"),
-        Offer::Activate(_) => (put(&say!("Activate")), "check"),
-        Offer::Deactivate(_) => (put(&say!("Deactivate")), "x"),
+        Offer::Add => (add, "plus"),
+        Offer::TakeOff => (take_off, "x"),
+        Offer::Activate(_) => (activate, "check"),
+        Offer::Deactivate(_) => (deactivate, "x"),
     }
+}
+
+pub(super) fn widest(theme: &Theme, window: &Window) -> Pixels {
+    let widths = texts().map(|text| btn_width(window, theme, &text, true, false));
+    widths.into_iter().fold(Pixels::ZERO, Pixels::max)
 }
 
 fn run(offer: Offer, item: &str, workshop: &WeakEntity<Workshop>, cx: &mut App) {

@@ -98,6 +98,7 @@ pub struct Workshop {
     scroll: Scrolling,
     side_paging: super::page::Paging,
     details_paging: super::page::Paging,
+    side: super::divider::SidePane,
     focus: FocusHandle,
     description_picks: std::cell::RefCell<Vec<super::rich::Selection>>,
 }
@@ -161,6 +162,7 @@ impl Workshop {
             scroll,
             side_paging: super::page::Paging::new(reduce),
             details_paging: super::page::Paging::new(reduce),
+            side: super::divider::SidePane::new("Workshop", demo, cx),
             focus: cx.focus_handle(),
         };
         if !demo {

@@ -1,7 +1,8 @@
 use super::card::Card;
 use super::details::fill_text;
-use super::{Workshop, related_said};
+use super::{Workshop, acts, related_said};
 use crate::ui::button::{Btn, Chip};
+use crate::ui::divider::{Ghost, SideDivider, SidePane, divider};
 use crate::ui::field::Field;
 use crate::ui::menu::{self, Entry};
 use crate::ui::rows::{bar, rows};
@@ -10,8 +11,9 @@ use crate::ui::widgets::{TextSized, empty_state, label, notice};
 use crate::words::put;
 use crate::workspace::browse::Row;
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, Render,
-    Role, StatefulInteractiveElement, Styled, StyledImage, Window, div, prelude::FluentBuilder,
+    AnyElement, AppContext, ClickEvent, Context, DragMoveEvent, InteractiveElement, IntoElement,
+    KeyDownEvent, ObjectFit, ParentElement, Pixels, Render, Role, StatefulInteractiveElement,
+    Styled, StyledImage, Window, div, prelude::FluentBuilder,
 };
 use rimstack_core::say;
 use std::rc::Rc;
@@ -38,11 +40,17 @@ impl Workshop {
         } else {
             Pixels::ZERO
         };
-        let card_least = theme.sized(369.);
-        let column_width = theme.sized(360.).min(width * 0.4);
-        let docked =
-            width - theme::GAP_WIDE * 2. - side_width - column_width - theme::GAP_LARGE * 2.
-                >= card_least;
+        let card_least =
+            (acts::widest(theme, window) + theme::GAP_MEDIUM * 2.).max(theme.sized(200.));
+        let first_column = SidePane::first(theme).min(width * 0.4);
+        let most_column =
+            width - theme::GAP_WIDE * 2. - side_width - theme::GAP_LARGE * 2. - theme.sized(369.);
+        let docked = first_column <= most_column;
+        let column_width = self
+            .side
+            .width
+            .min(most_column)
+            .max(SidePane::least(theme).min(first_column));
         let covered = !docked && (self.opened() || self.list) && (wide || !self.filters);
         let results_width = width
             - theme::GAP_WIDE * 2.
@@ -495,7 +503,36 @@ impl Workshop {
                     .border_1()
                     .border_color(c.line),
             )
+            .when(layout.docked, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(-(theme::GAP_LARGE + theme::HANDLE) / 2.)
+                        .child(self.side_divider(theme, window, cx)),
+                )
+            })
             .into_any_element()
+    }
+
+    fn side_divider(
+        &self,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        divider(theme, "workshop-divider", &self.side.keys, window)
+            .on_key_down(cx.listener(|w, event: &KeyDownEvent, window, cx| {
+                let shown = w.layout(cx.global::<Theme>(), window).column_width;
+                w.side.nudge(event, shown, cx);
+            }))
+            .on_drag(SideDivider, |_, _, _, cx| cx.new(|_| Ghost))
+            .on_click(cx.listener(|w, event: &ClickEvent, _, cx| {
+                if event.click_count() == 2 {
+                    w.side.set(SidePane::first(cx.global::<Theme>()), cx);
+                }
+            }))
     }
 
     fn download_community(&mut self, cx: &mut Context<Self>) {
@@ -573,7 +610,15 @@ impl Render for Workshop {
                             .gap(theme::GAP_LARGE)
                             .children(side)
                             .children(results)
-                            .children(panel),
+                            .children(panel)
+                            .on_drag_move::<SideDivider>(cx.listener(
+                                |w, event: &DragMoveEvent<SideDivider>, _, cx| {
+                                    let at = event.event.position.x;
+                                    let width = event.bounds.right() - at - theme::GAP_LARGE / 2.;
+                                    w.side.set(width, cx);
+                                },
+                            ))
+                            .on_drop(cx.listener(|_, _: &SideDivider, _, _| {})),
                     ),
             )
             .children(enlarged)

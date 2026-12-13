@@ -134,15 +134,13 @@ impl App {
         self.write_prefs(prefs)
     }
 
-    /// The Downloads side pane's width in pixels as last dragged.
-    pub fn downloads_side(&self) -> Option<f32> {
-        self.prefs()
-            .number("Downloads", "side")
-            .map(|width| width as f32)
+    /// The width in pixels a section's side pane was last dragged to.
+    pub fn side_pane(&self, group: &str) -> Option<f32> {
+        self.prefs().number(group, "side").map(|width| width as f32)
     }
 
-    pub fn keep_downloads_side(&self, width: f32) -> Result<(), Error> {
-        self.keep_pref("Downloads", "side", &width.round().to_string())
+    pub fn keep_side_pane(&self, group: &str, width: f32) -> Result<(), Error> {
+        self.keep_pref(group, "side", &width.round().to_string())
     }
 
     fn prefs_file(&self) -> PathBuf {
@@ -278,11 +276,11 @@ mod tests {
     }
 
     #[test]
-    fn the_downloads_side_width_is_kept_in_whole_pixels() {
+    fn each_sections_side_pane_width_is_kept_in_whole_pixels() {
         let (_tmp, app) = installed();
-        assert_eq!(app.downloads_side(), None);
-        app.keep_downloads_side(312.6).unwrap();
-        assert_eq!(app.downloads_side(), Some(313.));
+        app.keep_side_pane("Downloads", 312.6).unwrap();
+        assert_eq!(app.side_pane("Downloads"), Some(313.));
+        assert_eq!(app.side_pane("Workshop"), None);
     }
 
     #[test]

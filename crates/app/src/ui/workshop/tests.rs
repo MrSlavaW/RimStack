@@ -1,8 +1,9 @@
 use super::Workshop;
+use crate::ui::divider::SidePane;
 use crate::ui::layout_checks::check_scene;
 use crate::ui::made_up::made_up;
 use crate::ui::shell::Shell;
-use crate::ui::theme::Theme;
+use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::watch::{self, Seen};
 use crate::ui::{Options, install};
 use crate::workspace::browse::{Offer, Related};
@@ -208,6 +209,14 @@ fn drawn_on(
     browse: Option<&'static str>,
     item: Option<&'static str>,
 ) -> impl Fn(f32, Shape<'_>) -> Vec<Seen> {
+    drawn_so(browse, item, None)
+}
+
+fn drawn_so(
+    browse: Option<&'static str>,
+    item: Option<&'static str>,
+    side: Option<Pixels>,
+) -> impl Fn(f32, Shape<'_>) -> Vec<Seen> {
     move |text_scale, window| {
         let (_tmp, mut cx, shell, workshop) = opened(text_scale, window, browse);
         if let Some(item) = item {
@@ -215,6 +224,9 @@ fn drawn_on(
             wait(&mut cx, &workshop, "the item", |w| {
                 w.opened.shown.as_ref().is_some_and(|s| s.row.id == item)
             });
+        }
+        if let Some(side) = side {
+            cx.update(|cx| workshop.update(cx, |w, cx| w.side.set(side, cx)));
         }
         watch::start();
         cx.update(|cx| workshop.update(cx, |_, cx| cx.notify()));
@@ -302,6 +314,102 @@ fn removing_an_item_is_asked_first_as_where_it_came_from_allows() {
         let shown = cx.update(|cx| crate::ui::prompt::shown(cx));
         let (said, _, danger) = shown.expect(title);
         assert!(said == title && danger, "{said}");
+    }
+}
+
+#[test]
+fn several_cards_sit_side_by_side_at_every_text_size() {
+    for text_scale in [0.85, 1.0, 1.15, 1.6] {
+        let seen = drawn_with(None)(text_scale, &first_window);
+        let adds: Vec<_> = seen.iter().filter(|s| s.text == "Add").collect();
+        let top = adds.first().unwrap().bounds.top();
+        let beside = adds.iter().filter(|s| s.bounds.top() == top).count();
+        assert!(beside >= 2, "{beside} across at {text_scale}");
+    }
+}
+
+#[test]
+fn the_side_pane_is_dragged_by_its_edge_stops_at_its_bounds_and_keeps_its_width() {
+    let (_tmp, mut cx, shell, workshop) = opened(1.0, &first_window, None);
+    let theme = cx.update(|cx| cx.global::<Theme>().clone());
+    let shown = |cx: &mut HeadlessAppContext| {
+        cx.update_window(shell.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+            workshop.read(cx).layout(&theme, window).column_width
+        })
+        .unwrap()
+    };
+    let mut edge = {
+        let width = shown(&mut cx);
+        assert_eq!(width, SidePane::first(&theme));
+        let right = crate::ui::WINDOW.0 - theme::GAP_WIDE;
+        gpui::point(
+            right - width - theme::GAP_LARGE / 2.,
+            crate::ui::WINDOW.1 / 2.,
+        )
+    };
+    let mut drag = |cx: &mut HeadlessAppContext, by: Pixels| {
+        let to = gpui::point(edge.x + by, edge.y);
+        cx.update_window(shell.into(), |_, window, cx| {
+            let left = gpui::MouseButton::Left;
+            let moved = |position| gpui::MouseMoveEvent {
+                position,
+                pressed_button: Some(left),
+                modifiers: Default::default(),
+            };
+            window.dispatch_event(
+                gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                    button: left,
+                    position: edge,
+                    click_count: 1,
+                    ..Default::default()
+                }),
+                cx,
+            );
+            for position in [gpui::point(edge.x + by / 2., edge.y), to, to] {
+                window.dispatch_event(gpui::PlatformInput::MouseMove(moved(position)), cx);
+                window.draw(cx).clear(cx);
+            }
+            window.dispatch_event(
+                gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                    button: left,
+                    position: to,
+                    click_count: 1,
+                    ..Default::default()
+                }),
+                cx,
+            );
+        })
+        .unwrap();
+        edge = to;
+        shown(cx)
+    };
+    let narrower = SidePane::first(&theme) - theme.sized(40.);
+    assert_eq!(drag(&mut cx, theme.sized(40.)), narrower);
+    cx.advance_clock(crate::ui::divider::SETTLED * 2);
+    cx.run_until_parked();
+    let kept = cx.update(|cx| crate::ui::app(cx).side_pane("Workshop"));
+    assert_eq!(kept, Some(f32::from(narrower).round()));
+    assert_eq!(
+        drag(&mut cx, theme.sized(200.)),
+        SidePane::least(&theme),
+        "no narrower than its least"
+    );
+}
+
+#[test]
+fn the_workshop_fits_with_its_side_pane_at_its_least_and_its_most() {
+    for (browse, side) in [
+        ("list", Pixels::ZERO),
+        ("details", Pixels::ZERO),
+        ("details", Pixels::MAX),
+    ] {
+        check_scene(
+            &format!("Workshop, {browse}, side pane dragged to {side}"),
+            10,
+            &first_window,
+            drawn_so(Some(browse), None, Some(side)),
+        );
     }
 }
 
