@@ -275,14 +275,6 @@ impl Downloads {
                     .text_color(c.ink3)
                     .child(put(&say!("Fetches a mod without subscribing."))),
             )
-            .when_some(self.report.steamcmd_refused.as_ref(), |card, refused| {
-                card.child(
-                    div()
-                        .sized_text(theme, theme.small())
-                        .text_color(c.ink3)
-                        .child(put(refused)),
-                )
-            })
             .when(action.install_steamcmd, |card| {
                 card.child(
                     div().flex().child(

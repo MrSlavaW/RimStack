@@ -81,7 +81,6 @@ pub struct SettingsReport {
     pub config_folder: Option<String>,
     pub game_log: Option<String>,
     pub steamcmd_folder: String,
-    pub steamcmd_refused: Option<rimstack_core::base::sentence::Sentence>,
     pub settings_file: String,
     pub diagnostics_file: String,
     pub version: String,

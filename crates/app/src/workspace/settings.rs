@@ -204,7 +204,6 @@ impl App {
                 .join("steamcmd")
                 .to_string_lossy()
                 .into_owned(),
-            steamcmd_refused: rimstack_core::sources::redownload::refusal(),
             settings_file: self.settings_file().to_string_lossy().into_owned(),
             diagnostics_file: self.diagnostics_file().to_string_lossy().into_owned(),
             version: build_label(),

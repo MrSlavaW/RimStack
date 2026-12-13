@@ -372,28 +372,16 @@ fn the_missing_cards_subscribe_fix_adds_a_mod_the_database_lists_and_nothing_els
 }
 
 #[test]
-fn the_main_action_follows_the_system_steam_and_steamcmd() {
-    use rimstack_core::rimworld::paths::Os;
-    for os in [Os::Linux, Os::Windows] {
-        for steam in [true, false] {
-            let has = action(os, steam, true, false);
-            let hasnt = action(os, steam, false, true);
-            assert!(has.download && has.enabled && !has.install_steamcmd);
-            assert!(hasnt.install_steamcmd && hasnt.enabled && !hasnt.download);
-            assert_eq!(has.subscribe, steam, "Steam is offered only where it is");
-            assert_eq!(has.subscribe_enabled, steam);
-            assert!(!hasnt.subscribe_enabled);
-            assert!(has.stuck.is_none() && hasnt.stuck.is_none());
-        }
-    }
-    for steamcmd in [true, false] {
-        let mac = action(Os::Mac, true, steamcmd, false);
-        assert!(!mac.download && !mac.install_steamcmd && mac.subscribe && mac.subscribe_enabled);
-        assert!(mac.stuck.is_none());
-        assert!(!action(Os::Mac, true, steamcmd, true).subscribe_enabled);
-        let none = action(Os::Mac, false, steamcmd, false);
-        assert!(!none.download && !none.install_steamcmd && !none.subscribe && !none.enabled);
-        assert!(none.stuck.is_some(), "the list says why nothing is offered");
+fn the_main_action_follows_steam_and_steamcmd() {
+    for steam in [true, false] {
+        let has = action(steam, true, false);
+        let hasnt = action(steam, false, true);
+        assert!(has.download && has.enabled && !has.install_steamcmd);
+        assert!(hasnt.install_steamcmd && hasnt.enabled && !hasnt.download);
+        assert!(!action(steam, true, true).enabled);
+        assert_eq!(has.subscribe, steam, "Steam is offered only where it is");
+        assert_eq!(has.subscribe_enabled, steam);
+        assert!(!hasnt.subscribe_enabled);
     }
 }
 
