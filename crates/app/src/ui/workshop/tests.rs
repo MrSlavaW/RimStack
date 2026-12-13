@@ -160,6 +160,52 @@ fn a_related_list_replaces_the_results_until_back() {
     });
 }
 
+#[test]
+fn filters_narrow_an_author_s_mods_and_stay_on_them() {
+    let (_tmp, mut cx, _shell, workshop) = opened(1.0, &first_window, None);
+    let ids = |cx: &mut HeadlessAppContext| -> Vec<String> {
+        cx.update(|cx| {
+            workshop
+                .read(cx)
+                .rows
+                .iter()
+                .map(|r| r.id.clone())
+                .collect()
+        })
+    };
+    let related = |w: &Workshop| w.related.as_ref().map(|(which, _, _)| *which);
+    cx.update(|cx| {
+        workshop.update(cx, |w, cx| {
+            w.show_related("3100000002".into(), Related::SameAuthor, cx)
+        })
+    });
+    wait(&mut cx, &workshop, "the author's mods", |w| !w.searching);
+    let all = ids(&mut cx);
+    assert!(all.iter().any(|id| id == "3100000001") && all.len() > 1);
+
+    cx.update(|cx| workshop.update(cx, |w, cx| w.toggle_tag("1.5".into(), true, cx)));
+    wait(&mut cx, &workshop, "those for 1.5", |w| !w.searching);
+    assert_eq!(ids(&mut cx), ["3100000001"]);
+    cx.update(|cx| {
+        let w = workshop.read(cx);
+        assert_eq!(related(w), Some(Related::SameAuthor));
+        assert_eq!(w.sidebar.chips.len(), 1);
+        let version = w.sidebar.versions.iter().find(|f| f.id == "1.5").unwrap();
+        assert!(version.include);
+        assert_eq!(
+            version.count,
+            Some(rimstack_core::base::sentence::Sentence::Number(1))
+        );
+    });
+
+    cx.update(|cx| workshop.update(cx, |w, cx| w.clear_all(cx)));
+    wait(&mut cx, &workshop, "all of them again", |w| !w.searching);
+    assert_eq!(ids(&mut cx), all);
+    cx.update(|cx| workshop.update(cx, |w, cx| w.search(String::new(), cx)));
+    wait(&mut cx, &workshop, "the search", |w| !w.searching);
+    assert_eq!(cx.update(|cx| related(workshop.read(cx))), None);
+}
+
 /// Where `text` is drawn once `act` is done, by nothing but what `act` changed.
 fn drawn_after(
     cx: &mut HeadlessAppContext,

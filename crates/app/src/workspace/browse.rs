@@ -9,7 +9,7 @@ use rimstack_core::mods::library::{Installed, Library, ModId};
 use rimstack_core::rimworld::paths::Source;
 use rimstack_core::rimworld::workshop::{self, Details};
 use rimstack_core::rimworld::workshopindex::{self, Entry, Index};
-use rimstack_core::rimworld::workshopsearch::Query;
+use rimstack_core::rimworld::workshopsearch::{Order, Query};
 use rimstack_core::rimworld::workshopsweep::{self, Sweep};
 pub use rimstack_core::sources::browse::Sort;
 use rimstack_core::sources::browse::{Browse, Cache, Canned, Fixture, Request};
@@ -289,7 +289,14 @@ impl App {
         })
     }
 
-    pub fn browse_related(&self, id: &str, which: Related) -> Result<Results, Error> {
+    /// What was picked in the filters narrows an author's mods alone: a mod's requirements, what
+    /// needs it and a collection are given whole.
+    pub fn browse_related(
+        &self,
+        id: &str,
+        which: Related,
+        picked: &Picked,
+    ) -> Result<Results, Error> {
         let source = self.browse_source();
         let ids = match which {
             Related::Requires => source.requires(id)?,
@@ -297,14 +304,45 @@ impl App {
             Related::SameAuthor => source.same_author(id)?,
             Related::Collection => source.collection_items(&[id.to_string()])?,
         };
+        let (ids, sidebar) = match which {
+            Related::SameAuthor => {
+                let (ids, sidebar) = self.narrowed(&*source, ids, picked);
+                (ids, Some(sidebar))
+            }
+            _ => (ids, None),
+        };
         let rows = self.rows_of(&*source, &ids);
         Ok(Results {
             total: rows.len(),
             more: false,
             rows,
             notice: None,
-            sidebar: None,
+            sidebar,
         })
+    }
+
+    /// Those of `ids` the filters keep, in their order, and the filters counted over `ids`.
+    fn narrowed(
+        &self,
+        source: &dyn Browse,
+        ids: Vec<String>,
+        picked: &Picked,
+    ) -> (Vec<String>, Sidebar) {
+        let filters = picked.filters(picked.hide_unowned.then(|| self.owned_dlc()));
+        let among = Index::new(ids.iter().filter_map(|id| source.entry(id)).collect());
+        let everything = Query::default();
+        let kept = among.search(&everything, &filters, Order::Newest, 0, ids.len());
+        let sidebar = Sidebar::of(
+            Some(&among.counts(&everything, &filters)),
+            &source.catalog(),
+            picked,
+            self.paths().game_version.as_deref(),
+            false,
+            kept.total,
+        );
+        let kept: HashSet<String> = kept.ids.into_iter().collect();
+        let ids = ids.into_iter().filter(|id| kept.contains(id)).collect();
+        (ids, sidebar)
     }
 
     /// Slow on the first ask of an id, when Steam is asked; no lock is held meanwhile.
