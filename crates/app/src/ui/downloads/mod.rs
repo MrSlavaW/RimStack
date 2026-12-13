@@ -14,7 +14,7 @@ use super::theme::Theme;
 use crate::changes::Changes;
 use crate::jobs::Lane;
 use crate::reports::SettingsReport;
-use crate::workspace::changed::{ChangeNotes, NotesState, Only, SinceLaunch};
+use crate::workspace::changed::{NotesState, Only, SinceLaunch};
 use crate::workspace::download_list::ListShown;
 use crate::workspace::downloads::{Queue, Updates};
 use gpui::{AppContext, Context, Entity};
@@ -76,7 +76,7 @@ pub struct Downloads {
     queue_busy: bool,
     pasted: Entity<TextField>,
     changed: SinceLaunch,
-    fetched: Rc<ChangeNotes>,
+    fetched: std::sync::Arc<rimstack_core::sources::changes::ChangeNotes>,
     since_only: Only,
     since_reading: Lane,
     reading: Lane,
@@ -179,7 +179,7 @@ impl Downloads {
             queue_busy: false,
             pasted,
             changed: SinceLaunch::default(),
-            fetched: Rc::default(),
+            fetched: Default::default(),
             since_only: Only::All,
             since_reading: Lane::default(),
             notes_busy: false,
@@ -379,8 +379,12 @@ impl Downloads {
         self.since_reading.run(
             "changed since launch",
             cx,
-            move |_| app.since_launch(),
+            move |_| {
+                app.fetched_notes();
+                app.since_launch()
+            },
             |downloads, changed, cx| {
+                downloads.fetched = super::app(cx).fetched_notes();
                 let count = changed.items.len();
                 downloads.changed = changed;
                 super::counts::change(cx, |counts| counts.changed_since = count);

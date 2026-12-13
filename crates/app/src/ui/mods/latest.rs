@@ -32,7 +32,7 @@ impl DetailsView {
             true => listed
                 .notes
                 .get(&details.folder)
-                .cloned()
+                .map(|asked| asked.notes.clone())
                 .unwrap_or_default(),
             false => Vec::new(),
         };

@@ -159,6 +159,8 @@ pub struct App {
     find: find::Find,
     rescans: crate::jobs::Single<()>,
     unsubscribing: Mutex<HashSet<PathBuf>>,
+    fetched_notes: Mutex<Option<Arc<rimstack_core::sources::changes::ChangeNotes>>>,
+    fetched_notes_writes: crate::jobs::Single<Arc<rimstack_core::sources::changes::ChangeNotes>>,
     log_keeping: crate::jobs::Single<()>,
     /// Snapshots named and not yet written.
     snapshots_named: Arc<Mutex<HashSet<String>>>,
@@ -251,6 +253,8 @@ impl App {
             find: find::Find::default(),
             rescans: crate::jobs::Single::default(),
             unsubscribing: Mutex::default(),
+            fetched_notes: Mutex::default(),
+            fetched_notes_writes: crate::jobs::Single::default(),
             log_keeping: crate::jobs::Single::default(),
             snapshots_named: Arc::default(),
             records_waiting: Arc::default(),
@@ -364,7 +368,8 @@ impl App {
             && self.notes_writes.idle()
             && self.rules_writes.idle()
             && self.activated_writes.idle()
-            && self.records_writes.idle())
+            && self.records_writes.idle()
+            && self.fetched_notes_writes.idle())
         {
             std::thread::sleep(Duration::from_millis(1));
         }
