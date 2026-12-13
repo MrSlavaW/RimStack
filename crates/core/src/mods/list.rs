@@ -116,22 +116,39 @@ pub struct Mod {
     /// Since when it has been in the saved load order.
     pub activated: Option<u64>,
     /// Its own category, chosen or worked out; `category` is where it sits, which a rule can
-    /// make an earlier one. A sort starts from this.
+    /// make another one. A sort starts from this.
     pub filed: Category,
     /// `filed` was chosen by hand.
     pub chosen: bool,
-    /// The mod that has to load after it and keeps it in an earlier category than `filed`.
+    /// The mod a rule about which keeps it out of `filed`: it loads after this one where
+    /// `category` is an earlier one, before it where a later one.
     pub held_by: String,
 }
 
 impl Mod {
     pub fn held_said(&self) -> Sentence {
         let among = Sentence::named(self.category.label());
-        say!(
-            "Sits among {} because {} has to load after it.",
-            among.inside(),
-            self.held_by
-        )
+        match self.category < self.filed {
+            true => say!(
+                "Sits among {} because {} has to load after it.",
+                among.inside(),
+                self.held_by
+            ),
+            false => say!(
+                "Sits among {} because it has to load after {}.",
+                among.inside(),
+                self.held_by
+            ),
+        }
+    }
+
+    /// `held_said` beside its name: its own category and the mod it loads before or after.
+    pub fn held_in_short(&self) -> Sentence {
+        let side = match self.category < self.filed {
+            true => say!("before {}", self.held_by),
+            false => say!("after {}", self.held_by),
+        };
+        Sentence::listed(vec![Sentence::named(self.filed.label()), side])
     }
 }
 

@@ -247,6 +247,23 @@ fn the_filter_fits_with_its_chips() {
 }
 
 #[test]
+fn a_mod_kept_out_of_its_category_says_which_and_why() {
+    let find: Act = |mods, cx| mods.filter_by("Fixture Mod 020", cx);
+    let first = |_: &Theme| size(crate::ui::WINDOW.0, crate::ui::WINDOW.1);
+    let seen = drawn(1., &first, &Options::default(), nothing, find);
+    let label = "Textures, before Fixture Mod 021";
+    assert!(seen.iter().any(|one| one.text == label));
+    fits(
+        "a mod out of its category",
+        40,
+        Options::default(),
+        nothing,
+        find,
+        &[],
+    );
+}
+
+#[test]
 fn a_texture_comparison_fits() {
     let compare: Act = |mods, cx| mods.compare_first(cx);
     fits(

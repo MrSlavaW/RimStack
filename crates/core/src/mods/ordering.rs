@@ -86,36 +86,50 @@ pub fn sorted_by_category(
     }
     let per_category = subs.len() + 1;
     let rank = |m: &Mod| subs.iter().position(|s| *s == m.sub).map_or(0, |at| at + 1);
-    let own: Vec<usize> = mods
+    let own: Vec<sort::Own> = mods
         .iter()
-        .map(|m| m.category as usize * per_category + rank(m))
+        .zip(&at_top)
+        .map(|(m, top)| sort::Own {
+            group: m.category as usize * per_category + rank(m),
+            never_later: *top || m.category <= Category::Libraries,
+            chosen: m.chosen,
+        })
         .collect();
     let bottom = Category::Last as usize * per_category;
     let mut sorted = sort::sort_grouped(&own, bottom, &found);
     for group in &mut sorted.groups {
         *group /= per_category;
     }
-    let before: Vec<Category> = mods.iter().map(|m| m.category).collect();
     for (m, &group) in mods.iter_mut().zip(&sorted.groups) {
         m.category = Category::ALL[group];
     }
     let held_by: Vec<String> = (0..mods.len())
-        .map(|at| {
-            if mods[at].category >= before[at] {
-                return String::new();
-            }
-            let holder = sorted.kept.iter().find(|r| {
-                r.first == at
-                    && !matches!(r.kind, Kind::Hint | Kind::CommunityBottom)
-                    && mods[r.then].category == mods[at].category
-            });
-            holder.map_or_else(String::new, |rule| mods[rule.then].name.clone())
-        })
+        .map(|at| holder(&mods, at, &sorted.kept).map_or_else(String::new, |by| by.name.clone()))
         .collect();
     for (m, holder) in mods.iter_mut().zip(held_by) {
         m.held_by = holder;
     }
     (mods, sorted)
+}
+
+/// The mod whose rule keeps the one `at` out of its own category: one that is in its own itself,
+/// where there is one.
+fn holder<'a>(mods: &'a [Mod], at: usize, kept: &[Rule]) -> Option<&'a Mod> {
+    let m = &mods[at];
+    let bottom = |r: &Rule| r.kind == Kind::CommunityBottom && r.then == at;
+    if m.category == m.filed || kept.iter().any(bottom) {
+        return None;
+    }
+    let earlier = m.category < m.filed;
+    let own = kept.iter().filter(|r| match earlier {
+        true => r.first == at,
+        false => r.then == at,
+    });
+    let beside = own
+        .filter(|r| !matches!(r.kind, Kind::Hint | Kind::CommunityBottom))
+        .map(|r| &mods[if earlier { r.then } else { r.first }])
+        .filter(|other| other.category == m.category);
+    beside.min_by_key(|other| other.category != other.filed)
 }
 
 /// A mod others need that itself loads after content is content too: kept among the libraries it
@@ -320,6 +334,27 @@ mod tests {
         assert_eq!(
             (mods[0].category, mods[0].held_by.as_str()),
             (Category::Interface, "")
+        );
+    }
+
+    #[test]
+    fn a_mod_two_others_wait_before_sits_with_them_and_says_after_which() {
+        let (_tmp, library) = four_mods();
+        let own = yours(&[("t.c", "t.a"), ("t.d", "t.a")]);
+        let sources = Sources {
+            yours: &own,
+            community: None,
+            from_files: &[],
+            hints: false,
+        };
+        let (mods, _) = sorted_by_category(&library, library.active.clone(), sources);
+        let categories: Vec<Category> = mods.iter().map(|m| m.category).collect();
+        let (content, textures) = (Category::Content, Category::Textures);
+        assert_eq!(categories, [textures, content, textures, textures]);
+        assert_eq!(mods[0].held_in_short().to_string(), "Content, after c");
+        assert_eq!(
+            mods[0].held_said().to_string(),
+            "Sits among Textures because it has to load after c."
         );
     }
 

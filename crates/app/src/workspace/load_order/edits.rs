@@ -233,8 +233,8 @@ impl LoadOrder {
             [one] => Some(one.held_said()),
             many => Some(say_n!(
                 many.len(),
-                "{} mod stays in an earlier category because another mod must load after it.",
-                "{} mods stay in an earlier category because other mods must load after them."
+                "{} mod sits in another category because of what it has to load before or after.",
+                "{} mods sit in another category because of what they have to load before or after."
             )),
         }
     }

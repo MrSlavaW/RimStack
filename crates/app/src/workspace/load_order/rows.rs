@@ -38,6 +38,13 @@ pub enum Origin {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Away {
+    pub own: Category,
+    pub short: Sentence,
+    pub why: Sentence,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct RowView {
     pub key: RowKey,
     pub is_header: bool,
@@ -51,6 +58,8 @@ pub struct RowView {
     pub count: usize,
     pub collapsed: bool,
     pub category: Category,
+    /// Where a rule keeps it out of its own category, under headings only.
+    pub away: Option<Away>,
     pub mod_index: Option<usize>,
     /// None for a heading or a mod that is not installed.
     pub mod_id: Option<ModId>,
@@ -107,6 +116,7 @@ impl RowView {
             count: 0,
             collapsed: false,
             category,
+            away: None,
             mod_index: None,
             mod_id: None,
             moved_from: None,
@@ -343,6 +353,11 @@ impl LoadOrder {
             count: 0,
             collapsed: false,
             category: m.category,
+            away: (preview && self.active.is_grouped() && !m.held_by.is_empty()).then(|| Away {
+                own: m.filed,
+                short: m.held_in_short(),
+                why: m.held_said(),
+            }),
             mod_index: Some(index),
             mod_id: m.installed,
             moved_from: if preview {
