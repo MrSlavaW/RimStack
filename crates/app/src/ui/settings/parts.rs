@@ -366,6 +366,38 @@ impl Settings {
                 })))
                 .filled(),
         ));
+        let preview_lines = look.description_lines;
+        let preview_shown = if preview_lines == 0 {
+            put(&say!("Off"))
+        } else {
+            preview_lines.to_string().into()
+        };
+        rows.push(Row::Line(
+            Line::new(1, "description-preview", put(&say!("Description preview")))
+                .tip(put(&say!(
+                    "How many lines of a mod's description its card shows before the rest, opened with the chevron in the card's head. Off shows the whole description at once."
+                )))
+                .changed(preview_lines != 4, |s, _, cx| {
+                    s.keep_look("descriptionLines", "4", cx)
+                })
+                .held(
+                    Slide::new(
+                        "description-preview-slide",
+                        (0., 8., 1.),
+                        preview_lines as f32,
+                    )
+                    .said(put(&say!("Description preview")), preview_shown.clone())
+                    .on_move(act(cx, |s, value: f32, _, cx| {
+                        s.keep_look(
+                            "descriptionLines",
+                            &format!("{}", value.round() as usize),
+                            cx,
+                        )
+                    })),
+                )
+                .held(label(theme, theme.body(), c.ink2, preview_shown))
+                .filled(),
+        ));
         let dim = report.dim_left_out;
         rows.push(Row::Line(
             Line::new(1, "left-out", put(&say!("A list the filter leaves out")))

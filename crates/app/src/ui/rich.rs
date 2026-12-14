@@ -243,6 +243,37 @@ fn first_lines(blocks: &[Block], per_line: usize, lines: usize) -> (Vec<Block>, 
                 ..run.clone()
             });
         }
+        // Back off to the last whole word: a preview cut mid-word reads as a
+        // typo. A kept text with no whitespace (one long word, a link) is
+        // cut where it is.
+        let mut seen = 0;
+        let mut whole = None;
+        for run in &runs {
+            for ch in run.text.chars() {
+                seen += 1;
+                if ch.is_whitespace() {
+                    whole = Some(seen - 1);
+                }
+            }
+        }
+        if let Some(keep) = whole.filter(|keep| *keep > 0) {
+            let mut left = keep;
+            let mut trimmed = Vec::new();
+            for run in runs {
+                if left == 0 {
+                    break;
+                }
+                let kept: String = run.text.chars().take(left).collect();
+                left -= kept.chars().count();
+                if !kept.is_empty() {
+                    trimmed.push(Run {
+                        text: kept,
+                        ..run.clone()
+                    });
+                }
+            }
+            runs = trimmed;
+        }
         match runs.last_mut() {
             Some(last) => last.text.push('…'),
             None => runs.push(Run {
@@ -383,8 +414,16 @@ mod tests {
         };
         let (shown, cut) = first_lines(std::slice::from_ref(&styled), 10, 1);
         assert!(cut);
-        assert_eq!(texts(&shown), ["bold rest …"]);
+        assert_eq!(texts(&shown), ["bold rest…"]);
         assert!(shown[0].runs[0].bold && !shown[0].runs[1].bold);
+        // The cut lands on a whole word, not in the middle of one.
+        let (shown, cut) = first_lines(
+            std::slice::from_ref(&para("hello wonderful world again")),
+            10,
+            1,
+        );
+        assert!(cut);
+        assert_eq!(texts(&shown), ["hello…"]);
     }
 
     #[test]

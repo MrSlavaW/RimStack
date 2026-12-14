@@ -672,10 +672,13 @@ impl DetailsView {
         shown.extend(self.before_play(theme, details, inner, window));
         if !details.description_blocks.is_empty() {
             let link: Link = Rc::new(|url, _, cx| cx.open_url(url));
-            // Four lines first; the head's chevron opens the rest. The fold
-            // starts folded, which here means: the preview.
-            let (preview, truncated) =
-                rich::preview(&details.description_blocks, inner, window, theme, 4);
+            // The setting's lines first; the head's chevron opens the rest.
+            // The fold starts folded, which here means: the preview. No
+            // lines set means the whole description at once, with no chevron.
+            let (preview, truncated) = match theme.appearance.description_lines {
+                0 => (Vec::new(), false),
+                lines => rich::preview(&details.description_blocks, inner, window, theme, lines),
+            };
             let (folded, fold) = self.fold("about-description", true, cx);
             let blocks = if folded {
                 &preview
