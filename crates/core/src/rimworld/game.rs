@@ -1,8 +1,10 @@
+use crate::base::locks::Held;
 use crate::rimworld::call_graph::{Graph, NEVER, ancestors};
 use crate::rimworld::defs::{self, Def};
 use crate::rimworld::dotnet::{Assembly, Base, Layout, Type};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const UNITY_OBJECT: &str = "UnityEngine.MonoBehaviour";
 const EVERY_FRAME: [&str; 3] = ["Update", "LateUpdate", "FixedUpdate"];
@@ -205,8 +207,30 @@ impl Game {
             .iter()
             .map(|p| p.join("Assembly-CSharp.dll"))
             .find(|f| f.is_file())?;
-        let mut game = Self::read(&std::fs::read(&dll).ok()?)?;
+        let mut game = Self::read_once(&dll)?;
         game.ships = beside(dll.parent()?);
+        Some(game)
+    }
+
+    /// Read again only once the file's size or time changes: a rescan reads the mods again,
+    /// and the game's code is the same.
+    fn read_once(dll: &Path) -> Option<Self> {
+        type Stamp = (u64, Option<std::time::SystemTime>);
+        static READ: Mutex<Option<(PathBuf, Stamp, Game)>> = Mutex::new(None);
+        let stamp = std::fs::metadata(dll)
+            .ok()
+            .map(|m| (m.len(), m.modified().ok()));
+        let mut read = READ.held();
+        if let Some((at, was, game)) = &*read
+            && at == dll
+            && Some(*was) == stamp
+        {
+            return Some(game.clone());
+        }
+        let game = Self::read(&std::fs::read(dll).ok()?)?;
+        if let Some(stamp) = stamp {
+            *read = Some((dll.to_path_buf(), stamp, game.clone()));
+        }
         Some(game)
     }
 
@@ -435,6 +459,22 @@ mod tests {
             let game = Game::find(&game_dir);
             assert!(game.is_some_and(|g| g.has("Verse.Pawn")), "{below}");
         }
+    }
+
+    #[test]
+    fn the_game_s_code_changed_in_place_is_read_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dll = tmp.path().join("Assembly-CSharp.dll");
+        let made = |name: &str| {
+            let mut b = Builder::new();
+            b.type_def("Verse", name, 0);
+            b.finish()
+        };
+        std::fs::write(&dll, made("Pawn")).unwrap();
+        assert!(Game::find(tmp.path()).unwrap().has("Verse.Pawn"));
+        std::fs::write(&dll, made("PawnRenamed")).unwrap();
+        let again = Game::find(tmp.path()).unwrap();
+        assert!(again.has("Verse.PawnRenamed") && !again.has("Verse.Pawn"));
     }
 
     #[test]
