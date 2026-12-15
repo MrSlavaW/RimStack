@@ -25,4 +25,5 @@ pub mod walk;
 pub mod watch;
 pub(crate) mod web;
 pub mod window;
+pub mod xml_text;
 pub mod zips;

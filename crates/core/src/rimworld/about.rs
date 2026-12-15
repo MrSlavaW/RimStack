@@ -75,9 +75,9 @@ fn child_ignoring_case(dir: &Path, lower_name: &str) -> Option<PathBuf> {
 }
 
 pub fn parse(bytes: &[u8]) -> Result<About> {
-    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-    let text = std::str::from_utf8(bytes).map_err(|_| Error::format(said!("not UTF-8")))?;
-    let doc = Document::parse(text).map_err(|e| Error::format(said!("malformed XML: {}", e)))?;
+    let text =
+        crate::base::xml_text::decoded(bytes).ok_or_else(|| Error::format(said!("not UTF-8")))?;
+    let doc = Document::parse(&text).map_err(|e| Error::format(said!("malformed XML: {}", e)))?;
 
     let mut about = About::default();
     // Direct children only: a dependency's <packageId> is not the mod's own.
@@ -211,6 +211,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_about_saved_as_utf16_by_notepad_is_read() {
+        let xml = r#"<?xml version="1.0" encoding="utf-16"?><ModMetaData><packageId>Ann.Hats</packageId></ModMetaData>"#;
+        let mut bytes = vec![0xFF, 0xFE];
+        bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
+        assert_eq!(parse(&bytes).unwrap().package_id, "Ann.Hats");
+    }
+
+    #[test]
     fn a_break_mistyped_with_a_slash_is_a_break() {
         assert_eq!(
             slashed_breaks("comes to fruition./n/nDisclimer: none."),
@@ -321,7 +329,7 @@ Second line.</description>
         );
         assert!(why(b"<ModMetaData><name>x</ModMetaData>").starts_with("malformed XML"));
         assert_eq!(why(b"<a>\xE9</a>"), "not UTF-8");
-        assert_eq!(why(&[0xFF, 0xFE, b'<', 0]), "not UTF-8");
+        assert!(why(&[0xFF, 0xFE, b'<', 0]).starts_with("malformed XML"));
         let unread = parse(b"").unwrap_err();
         assert_eq!(unread.kind(), crate::base::error::Kind::Format);
     }

@@ -105,7 +105,7 @@ pub fn dlls(dir: &Path) -> Vec<PathBuf> {
 fn folders_where(root: &Path, game_version: &str, takes: &dyn Fn(&Entry) -> bool) -> Vec<PathBuf> {
     // The game takes the file in any case, `loadFolders.xml` most often.
     let listed = walk::named(root, "LoadFolders.xml")
-        .and_then(|file| std::fs::read_to_string(file).ok())
+        .and_then(|file| crate::base::xml_text::read(&file))
         .and_then(|xml| declared(&xml, game_version));
     let mut wanted: Vec<PathBuf> = match listed {
         Some(entries) => entries
