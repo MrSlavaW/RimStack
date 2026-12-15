@@ -104,6 +104,13 @@ fn write_behind<T: Send + 'static>(
     });
 }
 
+#[derive(Debug, PartialEq)]
+enum Kept {
+    Yes,
+    Older,
+    OtherFolders,
+}
+
 pub struct App {
     home: PathBuf,
     settings_dir: PathBuf,
@@ -126,6 +133,10 @@ pub struct App {
     /// What `activated.json` was last made to hold, read in its place while it is written.
     activated_kept: Mutex<Option<rimstack_core::kept::activated::Since>>,
     install: Reread<install::Install>,
+    /// Numbers readings of the install as they start; the newest stored one's is kept, so a
+    /// reading begun earlier and done later never replaces it.
+    install_started: AtomicU64,
+    install_stored: Mutex<u64>,
     session: OnceLock<Mutex<Session>>,
     notes: OnceLock<RwLock<Notes>>,
     user_rules: OnceLock<RwLock<UserRules>>,
@@ -223,6 +234,8 @@ impl App {
             system_languages: Vec::new(),
             detected_language: Derived::default(),
             install: Reread::new(),
+            install_started: AtomicU64::new(0),
+            install_stored: Mutex::new(0),
             session: OnceLock::new(),
             notes: OnceLock::new(),
             user_rules: OnceLock::new(),
@@ -506,8 +519,15 @@ impl App {
 
     /// Whoever still shows the earlier reading holds it until done.
     pub fn rescan(&self) {
-        let fresh = install::Install::of(self.paths()).read_all();
-        self.install.put(fresh);
+        loop {
+            let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
+            let fresh = install::Install::of(self.paths()).read_all();
+            match self.keep_reading(mine, fresh) {
+                Kept::Yes => break,
+                Kept::Older => return,
+                Kept::OtherFolders => continue,
+            }
+        }
         self.forget_unsubscribed();
         self.textures_changed();
         self.publish(crate::changes::Changes::LIBRARY);
@@ -522,11 +542,29 @@ impl App {
         self.publish(crate::changes::Changes::TEXTURES);
     }
 
+    fn keep_reading(&self, mine: u64, fresh: install::Install) -> Kept {
+        let mut stored = self.install_stored.held();
+        let now = self.install.now();
+        if now.is_some_and(|now| !Arc::ptr_eq(now.paths(), fresh.paths())) {
+            return Kept::OtherFolders;
+        }
+        if mine < *stored {
+            return Kept::Older;
+        }
+        *stored = mine;
+        self.install.put(fresh);
+        Kept::Yes
+    }
+
     /// Everything is in place before anyone is told.
     pub fn reread_folders(&self) {
+        let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
         let fresh = install::Install::of(Arc::new(self.find_paths())).read_all();
         let on_disk = fresh.on_disk();
+        let mut stored = self.install_stored.held();
+        *stored = (*stored).max(mine);
         self.install.put(fresh);
+        drop(stored);
         self.forget_unsubscribed();
         *self.session() = Session::new(on_disk);
         *self.behind.writing() = None;
@@ -785,6 +823,18 @@ pub(crate) mod tests {
         app.settle_writes();
         let kept = Settings::read(&app.settings_file());
         assert_eq!(kept.get("databasesOff"), Some("rules,names"));
+    }
+
+    #[test]
+    fn a_reading_begun_before_the_one_kept_is_dropped_and_one_of_other_folders_read_again() {
+        let (_tmp, app) = installed();
+        let paths = app.paths();
+        let reading = || install::Install::of(paths.clone());
+        assert_eq!(app.keep_reading(2, reading()), Kept::Yes);
+        assert_eq!(app.keep_reading(1, reading()), Kept::Older);
+        app.reread_folders();
+        assert_eq!(app.keep_reading(9, reading()), Kept::OtherFolders);
+        assert!(!Arc::ptr_eq(&app.paths(), &paths));
     }
 
     #[test]
