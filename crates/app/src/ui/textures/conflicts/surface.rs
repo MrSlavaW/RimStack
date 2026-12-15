@@ -5,7 +5,7 @@ use super::ConflictsView;
 use crate::ui::button::Btn;
 use crate::ui::controls::Choice;
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{label, measure};
+use crate::ui::widgets::{TextSized, label, measure};
 use crate::words::put;
 use crate::workspace::textures::conflict_list::{ConflictList, Drawn};
 use gpui::{
@@ -30,7 +30,7 @@ pub const ZOOMS: [f32; 4] = [0., 1., 2., 4.];
 
 pub struct Survey {
     /// The entry drawn, in the list it was read from.
-    pub(super) of: Option<(usize, Rc<ConflictList>)>,
+    pub(super) of: Option<(usize, std::sync::Arc<ConflictList>)>,
     pub(super) drawn: Option<Rc<Drawn>>,
     /// The version focused, by its place in the texture's versions.
     pub focus: usize,
@@ -94,7 +94,7 @@ impl ConflictsView {
             return;
         };
         let same = self.survey.of.as_ref();
-        if same.is_some_and(|(e, l)| *e == entry && Rc::ptr_eq(l, &list)) {
+        if same.is_some_and(|(e, l)| *e == entry && std::sync::Arc::ptr_eq(l, &list)) {
             return;
         }
         let moved = same.is_none_or(|(e, l)| {
@@ -116,6 +116,7 @@ impl ConflictsView {
             move |_| app.drawn(&members),
             |view, drawn, cx| {
                 view.survey.drawn = Some(Rc::new(drawn));
+                view.read_difference(cx);
                 cx.notify();
             },
         );
@@ -168,6 +169,13 @@ impl ConflictsView {
             return;
         }
         self.survey.focus = (self.survey.focus as isize + by).rem_euclid(count) as usize;
+        self.read_difference(cx);
+        cx.notify();
+    }
+
+    pub(super) fn focus_version(&mut self, version: usize, cx: &mut Context<Self>) {
+        self.survey.focus = version;
+        self.read_difference(cx);
         cx.notify();
     }
 
@@ -247,18 +255,40 @@ impl ConflictsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let c = &theme.colours;
-        let Some((entry, list)) = self.survey.of.clone() else {
-            let said = match self.list.is_some() {
-                true => say!("Nothing to compare here"),
-                false => say!("Reading the textures…"),
-            };
+        let Some(list) = self.list.clone() else {
             return div()
                 .flex()
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .child(label(theme, theme.body(), c.ink3, put(&said)))
+                .child(label(
+                    theme,
+                    theme.body(),
+                    c.ink3,
+                    put(&say!("Reading the textures…")),
+                ))
                 .into_any_element();
+        };
+        let panel = |inner: AnyElement| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .child(inner)
+                .into_any_element()
+        };
+        if let Some(preferring) = self.preferring(theme, &list, cx) {
+            return panel(preferring);
+        }
+        let shown = self
+            .survey
+            .of
+            .clone()
+            .filter(|_| !self.done && !self.listed.is_empty());
+        let Some((entry, list)) = shown else {
+            return panel(self.finished(theme, &list, cx));
         };
         div()
             .flex()
@@ -266,8 +296,13 @@ impl ConflictsView {
             .flex_1()
             .min_w_0()
             .h_full()
-            .child(self.toolbar(theme, &list, entry, cx))
-            .child(self.board(theme, &list, entry, window, cx))
+            .child(self.toolbar(theme, &list, entry, window, cx))
+            .children(self.flag(theme, &list, entry, cx))
+            .child(match self.look {
+                super::two::Look::Survey => self.board(theme, &list, entry, window, cx),
+                _ => self.two_board(theme, &list, entry, cx),
+            })
+            .child(self.action_bar(theme, &list, entry, cx))
             .into_any_element()
     }
 
@@ -276,12 +311,16 @@ impl ConflictsView {
         theme: &Theme,
         list: &ConflictList,
         entry: usize,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let c = &theme.colours;
         let key = list.entries[entry].item.key.trim_end_matches('*');
         let (folder, file) = key.rsplit_once('/').map_or(("", key), |(f, n)| (f, n));
         let place = put(&say!("{} of {}", self.chosen + 1, self.listed.len()));
+        let looks =
+            [say!("Survey"), say!("Wipe"), say!("Difference")].map(|s| SharedString::from(put(&s)));
+        let look_at = self.look as usize;
         let sizes = [say!("Same size"), say!("True size")].map(|s| SharedString::from(put(&s)));
         let size_at = usize::from(self.size_shown(list, entry) == Size::True);
         let zooms =
@@ -312,9 +351,25 @@ impl ConflictsView {
                     .min_w_0()
                     .items_baseline()
                     .overflow_hidden()
-                    .child(label(theme, theme.body(), c.ink3, format!("{folder}/")).flex_shrink_0())
+                    .min_w(measure(window, theme, file, theme.body(), theme.semibold))
+                    .child({
+                        let folder: SharedString = format!("{folder}/").into();
+                        crate::ui::widgets::watched(
+                            div()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis_start()
+                                .sized_text(theme, theme.body())
+                                .text_color(c.ink3),
+                            folder.clone(),
+                            folder,
+                            true,
+                        )
+                    })
                     .child(
                         label(theme, theme.body(), c.ink, file.to_string())
+                            .flex_none()
                             .font_weight(theme.semibold),
                     ),
             )
@@ -333,19 +388,35 @@ impl ConflictsView {
                 )
             })
             .child(
-                Choice::new("conflicts-size", sizes.to_vec(), size_at)
-                    .title(put(&say!("Size")))
+                Choice::new("conflicts-look", looks.to_vec(), look_at)
+                    .title(put(&say!("Compare")))
                     .on_pick(crate::ui::act(cx, |view: &mut Self, at: usize, _, cx| {
-                        view.set_size([Size::Same, Size::True][at.min(1)], cx)
+                        let looks = [
+                            super::two::Look::Survey,
+                            super::two::Look::Wipe,
+                            super::two::Look::Difference,
+                        ];
+                        view.set_look(looks[at.min(2)], cx)
                     })),
             )
-            .child(
-                Choice::new("conflicts-zoom", zooms.to_vec(), zoom_at)
-                    .title(put(&say!("Zoom")))
-                    .on_pick(crate::ui::act(cx, |view: &mut Self, at: usize, _, cx| {
-                        view.set_zoom(ZOOMS[at.min(3)], cx)
-                    })),
-            )
+            .when(self.look == super::two::Look::Survey, |d| {
+                d.child(
+                    Choice::new("conflicts-size", sizes.to_vec(), size_at)
+                        .title(put(&say!("Size")))
+                        .on_pick(crate::ui::act(cx, |view: &mut Self, at: usize, _, cx| {
+                            view.set_size([Size::Same, Size::True][at.min(1)], cx)
+                        })),
+                )
+            })
+            .when(self.look == super::two::Look::Survey, |d| {
+                d.child(
+                    Choice::new("conflicts-zoom", zooms.to_vec(), zoom_at)
+                        .title(put(&say!("Zoom")))
+                        .on_pick(crate::ui::act(cx, |view: &mut Self, at: usize, _, cx| {
+                            view.set_zoom(ZOOMS[at.min(3)], cx)
+                        })),
+                )
+            })
             .into_any_element()
     }
 
@@ -605,38 +676,52 @@ impl ConflictsView {
                     .bg(line),
             ]
         });
-        tile.rounded(theme::GAP_HAIR)
-            .when_some(placed.zip(file), |d, (placed, file)| {
-                let place = |e: gpui::Div| {
-                    e.absolute()
-                        .left(placed.origin.x)
-                        .top(placed.origin.y)
-                        .w(placed.size.width)
-                        .h(placed.size.height)
-                };
-                d.child(place(div()).child(checker(theme).size_full()))
-                    .child(
-                        place(div()).child(
-                            pictures
-                                .img(PathBuf::from(&file))
-                                .size_full()
-                                .object_fit(ObjectFit::Fill),
-                        ),
-                    )
-            })
-            .when(placed.is_none(), |d| {
-                d.flex().items_center().justify_center().child(label(
-                    theme,
-                    theme.small(),
-                    c.ink3,
-                    put(&say!("Cannot be shown")),
-                ))
-            })
-            .children(crosshair.into_iter().flatten())
-            .when(focused, |d| d.border_1().border_color(c.focus))
-            .when(in_use, |d| d.children(crop_marks(theme, side)))
-            .into_any_element()
+        tile.id((
+            "conflict-tile",
+            cell.member * versions_count(list, entry) + version,
+        ))
+        .cursor_pointer()
+        .on_click(cx.listener(move |view, _, _, cx| view.focus_version(version, cx)))
+        .rounded(theme::GAP_HAIR)
+        .when_some(placed.zip(file), |d, (placed, file)| {
+            let place = |e: gpui::Div| {
+                e.absolute()
+                    .left(placed.origin.x)
+                    .top(placed.origin.y)
+                    .w(placed.size.width)
+                    .h(placed.size.height)
+            };
+            d.child(place(div()).child(checker(theme).size_full()))
+                .child(
+                    place(div()).child(
+                        pictures
+                            .img(PathBuf::from(&file))
+                            .size_full()
+                            .object_fit(ObjectFit::Fill),
+                    ),
+                )
+        })
+        .when(placed.is_none(), |d| {
+            d.flex().items_center().justify_center().child(label(
+                theme,
+                theme.small(),
+                c.ink3,
+                put(&say!("Cannot be shown")),
+            ))
+        })
+        .children(crosshair.into_iter().flatten())
+        .when(focused, |d| d.border_1().border_color(c.focus))
+        .when(in_use, |d| d.children(crop_marks(theme, side)))
+        .into_any_element()
     }
+}
+
+fn versions_count(list: &ConflictList, entry: usize) -> usize {
+    let members = list.entries[entry].item.members.iter();
+    members
+        .map(|&t| list.textures[t].texture.versions.len())
+        .max()
+        .unwrap_or(1)
 }
 
 fn with_alpha(colour: gpui::Hsla, alpha: f32) -> gpui::Hsla {

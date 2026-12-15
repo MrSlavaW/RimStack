@@ -1,11 +1,13 @@
 //! The textures the active mods share, every version of one laid out to compare: the left pane
 //! finds, the rest of the window compares.
 
+mod actions;
 mod caption;
 mod mods_list;
 mod pane;
 pub mod surface;
 mod tree;
+pub mod two;
 
 use crate::changes::Changes;
 use crate::ui::rows::Scrolling;
@@ -45,7 +47,7 @@ pub struct ConflictsView {
     pub(crate) narrow: Narrow,
     pub(crate) filters: Filters,
     pub(crate) browse: Browse,
-    list: Option<Rc<ConflictList>>,
+    list: Option<std::sync::Arc<ConflictList>>,
     reading: crate::jobs::Lane,
     /// Read again once shown.
     stale: bool,
@@ -68,6 +70,18 @@ pub struct ConflictsView {
     pub(crate) survey: surface::Survey,
     drawing: crate::jobs::Lane,
     caption_height: std::cell::Cell<Pixels>,
+    acting: bool,
+    /// Every texture listed is reviewed: said in place of the surface.
+    done: bool,
+    /// The entry to look at once the list is read again.
+    want: Option<String>,
+    last_undo: Option<crate::workspace::textures::conflict_list::Undo>,
+    preferring: Option<actions::Preferring>,
+    pub(crate) look: two::Look,
+    /// Where the wipe cuts, as a share of the width.
+    cut: f32,
+    difference: two::Read,
+    differing: crate::jobs::Lane,
 }
 
 impl ConflictsView {
@@ -105,6 +119,15 @@ impl ConflictsView {
             survey: surface::Survey::default(),
             drawing: crate::jobs::Lane::default(),
             caption_height: std::cell::Cell::new(Pixels::ZERO),
+            acting: false,
+            done: false,
+            want: None,
+            last_undo: None,
+            preferring: None,
+            look: two::Look::Survey,
+            cut: 0.5,
+            difference: None,
+            differing: crate::jobs::Lane::default(),
         };
         view.unseen.shown(false);
         crate::ui::hear(cx, READS, Self::heard);
@@ -158,7 +181,7 @@ impl ConflictsView {
                     .list
                     .as_ref()
                     .is_some_and(|l| Some(l.as_ref()) != list.as_ref());
-                view.list = list.map(Rc::new);
+                view.list = list.map(std::sync::Arc::new);
                 if renewed {
                     crate::ui::thumbs::renew(&view.thumbs, cx);
                 } else if view.list.is_some() {
@@ -220,7 +243,12 @@ impl ConflictsView {
         };
         let faint = self.faint.clone();
         let faint = move |t: usize, v: usize| faint.as_ref().map(|f| f[t][v]);
-        let looked_at = self.listed.get(self.chosen).copied();
+        let was = self
+            .survey
+            .of
+            .as_ref()
+            .and_then(|(e, l)| Some(l.entries.get(*e)?.item.key.clone()));
+        let looked_at = self.want.take().or(was);
         self.listed = list.listed(self.narrow, &self.filters, &faint).into();
         self.counts = list.counts(self.narrow, &self.filters, &faint);
         let names: Vec<String> = self
@@ -230,12 +258,18 @@ impl ConflictsView {
             .collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         self.rows = Rc::new(crate::workspace::textures::rows_of(&names, &self.closed));
+        let place = |key: &String| {
+            self.listed
+                .iter()
+                .position(|&e| &list.entries[e].item.key == key)
+        };
         self.chosen = looked_at
-            .and_then(|e| self.listed.iter().position(|&l| l == e))
-            .unwrap_or(0);
+            .as_ref()
+            .and_then(place)
+            .unwrap_or(self.chosen.min(self.listed.len().saturating_sub(1)));
     }
 
-    pub fn list(&self) -> Option<&Rc<ConflictList>> {
+    pub fn list(&self) -> Option<&std::sync::Arc<ConflictList>> {
         self.list.as_ref()
     }
 
@@ -249,6 +283,8 @@ impl ConflictsView {
         if filters == self.filters {
             return;
         }
+        self.done = false;
+        self.preferring = None;
         self.filters = filters;
         self.relist();
         self.follow(cx);
@@ -256,6 +292,8 @@ impl ConflictsView {
     }
 
     pub fn narrow_to(&mut self, narrow: Narrow, cx: &mut Context<Self>) {
+        self.done = false;
+        self.preferring = None;
         self.narrow = narrow;
         self.relist();
         self.follow(cx);
@@ -276,6 +314,8 @@ impl ConflictsView {
     }
 
     pub(crate) fn look_at(&mut self, place: usize, cx: &mut Context<Self>) {
+        self.done = false;
+        self.preferring = None;
         self.chosen = place;
         self.follow(cx);
         cx.notify();
@@ -346,6 +386,8 @@ impl Render for ConflictsView {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod actions_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod surface_tests;
 #[cfg(all(test, target_os = "linux"))]

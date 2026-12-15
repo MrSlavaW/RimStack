@@ -515,19 +515,30 @@ impl App {
     }
 
     pub fn texture_difference(&self, shared: &Shared) -> Result<Difference, Error> {
-        use std::hash::{Hash, Hasher};
         self.unpack(shared)?;
+        let (from, to) = (&shared.earlier_shown, &shared.later_shown);
+        self.difference_of(Path::new(from), Path::new(to), shared.packed.is_some())
+    }
+
+    /// Between two pictures; `compressed` when either was read from a DDS, whose blocks
+    /// change pixels a little.
+    pub fn difference_of(
+        &self,
+        from: &Path,
+        to: &Path,
+        compressed: bool,
+    ) -> Result<Difference, Error> {
+        use std::hash::{Hash, Hasher};
         self.forget_cached("difference-");
         let dir = self.data_dir().join("cache");
-        let (from, to) = (&shared.earlier_shown, &shared.later_shown);
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         (from, to).hash(&mut hasher);
         let file = dir.join(format!("difference-{:016x}.png", hasher.finish()));
-        let within = match shared.packed {
-            Some(_) => texdiff::SAME_WITHIN_COMPRESSED,
-            None => texdiff::SAME_WITHIN,
+        let within = match compressed {
+            true => texdiff::SAME_WITHIN_COMPRESSED,
+            false => texdiff::SAME_WITHIN,
         };
-        let (differing, total) = texdiff::write(Path::new(from), Path::new(to), within, &file)?;
+        let (differing, total) = texdiff::write(from, to, within, &file)?;
         Ok(Difference {
             file: file.to_string_lossy().into_owned(),
             differing,

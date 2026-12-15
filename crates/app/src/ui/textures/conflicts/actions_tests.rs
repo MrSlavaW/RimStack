@@ -1,0 +1,179 @@
+use super::tests::{Opened, first_window, opened, settle};
+use crate::workspace::textures::conflict_list::{Filters, State};
+
+fn key_looked_at(opened: &mut Opened) -> String {
+    opened.cx.update(|cx| {
+        let view = opened.view.read(cx);
+        let list = view.list().unwrap();
+        list.entries[view.listed()[view.chosen]].item.key.clone()
+    })
+}
+
+fn look_at(opened: &mut Opened, key: &str) {
+    let view = opened.view.clone();
+    let key = key.to_string();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            let list = view.list().unwrap().clone();
+            let at = view
+                .listed()
+                .iter()
+                .position(|&e| list.entries[e].item.key == key);
+            view.look_at(at.unwrap(), cx);
+        })
+    });
+    let view = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        view.read(cx).survey.drawn.is_some()
+    });
+}
+
+fn state_of(opened: &mut Opened, key: &str) -> State {
+    opened.cx.update(|cx| {
+        let list = opened.view.read(cx).list().unwrap().clone();
+        let entry = list.entries.iter().find(|e| e.item.key == key).unwrap();
+        entry.state.clone()
+    })
+}
+
+fn draw(opened: &mut Opened) {
+    let view = opened.view.clone();
+    opened.cx.update(|cx| view.update(cx, |_, cx| cx.notify()));
+    opened
+        .cx
+        .update_window(opened._shell.into(), |_, window, cx| {
+            window.draw(cx).clear(cx)
+        })
+        .unwrap();
+    opened.cx.run_until_parked();
+}
+
+fn texts(opened: &mut Opened) -> Vec<String> {
+    draw(opened);
+    crate::ui::widgets::watch::start();
+    draw(opened);
+    let seen = crate::ui::widgets::watch::take();
+    seen.into_iter().map(|s| s.text.to_string()).collect()
+}
+
+#[test]
+fn keep_current_marks_reviewed_and_moves_on() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.keep_current(cx)));
+    let view = opened.view.clone();
+    settle(&mut opened.cx, move |cx| view.read(cx).chosen == 1);
+    assert_eq!(state_of(&mut opened, "things/item/rocket"), State::Reviewed);
+    assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
+}
+
+#[test]
+fn reviewing_the_last_filtered_texture_shows_the_list_done() {
+    let mut opened = opened(1.0, &first_window, false);
+    let view = opened.view.clone();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.set_filters(
+                Filters {
+                    sizes: true,
+                    ..Filters::default()
+                },
+                cx,
+            )
+        })
+    });
+    look_at(&mut opened, "things/item/rocket");
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.keep_current(cx)));
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| waited.read(cx).done());
+    let said = texts(&mut opened);
+    assert!(
+        said.iter()
+            .any(|t| t.contains("are reviewed") || t.contains("is reviewed")),
+        "{said:?}"
+    );
+    assert!(said.iter().any(|t| t == "Clear filters"), "{said:?}");
+}
+
+#[test]
+fn undo_after_use_restores_exactly_that_change() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/pawn/dog*");
+    let view = opened.view.clone();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.focus_on("fixture.mod038", cx);
+            view.use_focused(cx)
+        })
+    });
+    let side = opened
+        ._tmp
+        .path()
+        .join("fx/game/Mods/fixture-035/Textures/Things/Pawn/Dog_north.png");
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| waited.read(cx).undo_ready());
+    assert!(!side.exists());
+    let other = opened
+        ._tmp
+        .path()
+        .join("fx/game/Mods/fixture-035/Textures/Things/Item/Rocket.png");
+    assert!(other.exists());
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.undo_last(cx)));
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| !waited.read(cx).undo_ready());
+    let side_again = side.clone();
+    settle(&mut opened.cx, move |_| side_again.exists());
+    assert!(other.exists());
+}
+
+#[test]
+fn a_refused_choice_names_the_packed_mod() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.focus_on("fixture.mod038", cx)));
+    let said = texts(&mut opened);
+    assert!(
+        said.iter()
+            .any(|t| t.contains("Fixture Mod 036") && t.contains("in its pack")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn difference_names_the_version_focused_and_the_one_in_use() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    let view = opened.view.clone();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.focus_on("fixture.mod038", cx);
+            view.set_look(super::two::Look::Difference, cx)
+        })
+    });
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).difference.is_some()
+    });
+    let said = texts(&mut opened);
+    assert!(
+        said.iter().any(|t| t.contains("Fixture Mod 038")
+            && t.contains("Fixture Mod 035")
+            && t.contains("pixels differ")),
+        "{said:?}"
+    );
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.set_look(super::two::Look::Wipe, cx)));
+    let said = texts(&mut opened);
+    assert!(said.iter().any(|t| t == "Fixture Mod 038"), "{said:?}");
+}
