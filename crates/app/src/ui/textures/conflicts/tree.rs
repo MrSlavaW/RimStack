@@ -43,7 +43,7 @@ impl ConflictsView {
     }
 
     /// Why to look at an entry, the one icon its row shows.
-    fn marked(&self, list: &ConflictList, entry: usize) -> Option<&'static str> {
+    pub(super) fn marked(&self, list: &ConflictList, entry: usize) -> Option<&'static str> {
         let faint = self.faint.clone();
         let faint = move |t: usize, v: usize| faint.as_ref().map(|f| f[t][v]);
         let shown = &list.entries[entry];
@@ -124,7 +124,7 @@ impl ConflictsView {
     }
 }
 
-fn in_use(list: &ConflictList, entry: usize) -> Option<String> {
+pub(super) fn in_use(list: &ConflictList, entry: usize) -> Option<String> {
     let &first = list.entries[entry].item.members.first()?;
     let shown = &list.textures[first];
     let file = shown.viewable.get(shown.texture.in_use)?.as_ref()?;
@@ -132,7 +132,7 @@ fn in_use(list: &ConflictList, entry: usize) -> Option<String> {
 }
 
 /// As the mod's file spells it; a set without its side.
-fn file_name(
+pub(super) fn file_name(
     shown: &crate::workspace::textures::conflict_list::Entry,
     texture: &rimstack_core::mods::versions::Texture,
 ) -> String {

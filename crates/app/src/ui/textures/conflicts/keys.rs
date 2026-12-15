@@ -45,6 +45,8 @@ impl ConflictsView {
             "space" if !again => self.keep_current(cx),
             "enter" if !again => self.set_full(true, cx),
             "escape" if self.full => self.set_full(false, cx),
+            "escape" if self.overview => self.toggle_overview(cx),
+            "g" if !again && !self.full => self.toggle_overview(cx),
             "f" => {
                 if !self.blink {
                     self.blink = true;

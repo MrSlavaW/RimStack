@@ -176,3 +176,82 @@ fn full_screen_fits_at_every_text_size() {
         drawn_full,
     );
 }
+
+#[test]
+fn g_shows_the_overview_and_a_tile_opens_its_texture() {
+    let mut opened = opened(1.0, &first_window, false);
+    focused(&mut opened);
+    press(&mut opened, "g");
+    assert!(opened.cx.update(|cx| opened.view.read(cx).overview()));
+    let said = {
+        let draw = |opened: &mut Opened| {
+            let view = opened.view.clone();
+            opened.cx.update(|cx| view.update(cx, |_, cx| cx.notify()));
+            opened
+                .cx
+                .update_window(opened._shell.into(), |_, window, cx| {
+                    window.draw(cx).clear(cx)
+                })
+                .unwrap();
+            opened.cx.run_until_parked();
+        };
+        draw(&mut opened);
+        crate::ui::widgets::watch::start();
+        draw(&mut opened);
+        crate::ui::widgets::watch::take()
+    };
+    assert!(
+        said.iter().any(|s| s.text.as_ref() == "Dog"),
+        "{:?}",
+        said.iter().map(|s| s.text.clone()).collect::<Vec<_>>()
+    );
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.open_tile(1, cx)));
+    assert!(!opened.cx.update(|cx| opened.view.read(cx).overview()));
+    assert_eq!(looked_at(&mut opened), "things/pawn/dog*");
+    press(&mut opened, "g");
+    press(&mut opened, "g");
+    assert!(!opened.cx.update(|cx| opened.view.read(cx).overview()));
+}
+
+fn drawn_overview(
+    text_scale: f32,
+    window: super::tests::Shape<'_>,
+) -> Vec<crate::ui::widgets::watch::Seen> {
+    let mut opened = opened(text_scale, window, false);
+    focused(&mut opened);
+    press(&mut opened, "g");
+    let draw = |opened: &mut Opened| {
+        let view = opened.view.clone();
+        opened.cx.update(|cx| view.update(cx, |_, cx| cx.notify()));
+        opened
+            .cx
+            .update_window(opened._shell.into(), |_, window, cx| {
+                window.draw(cx).clear(cx)
+            })
+            .unwrap();
+        opened.cx.run_until_parked();
+    };
+    draw(&mut opened);
+    crate::ui::widgets::watch::start();
+    draw(&mut opened);
+    crate::ui::widgets::watch::take()
+}
+
+#[test]
+fn the_overview_fits_at_every_text_size() {
+    crate::ui::layout_checks::check_scene(
+        "Overview, first window",
+        12,
+        &first_window,
+        drawn_overview,
+    );
+    crate::ui::layout_checks::check_scene(
+        "Overview, smallest window",
+        12,
+        &|theme| gpui::size(theme.sized(1000.), theme.sized(560.)),
+        drawn_overview,
+    );
+}

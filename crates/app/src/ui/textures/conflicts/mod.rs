@@ -6,6 +6,7 @@ mod caption;
 mod full;
 mod keys;
 mod mods_list;
+mod overview;
 mod pane;
 pub mod surface;
 mod tree;
@@ -96,6 +97,9 @@ pub struct ConflictsView {
     focus_owner: Option<String>,
     /// Shown again: the keys come here once drawn.
     claim_keys: bool,
+    overview: bool,
+    overview_width: std::rc::Rc<std::cell::Cell<Pixels>>,
+    overview_scroll: Scrolling,
 }
 
 impl ConflictsView {
@@ -150,6 +154,9 @@ impl ConflictsView {
             blink: false,
             focus_owner: None,
             claim_keys: false,
+            overview: false,
+            overview_width: std::rc::Rc::default(),
+            overview_scroll: Scrolling::default(),
         };
         view.unseen.shown(false);
         crate::ui::hear(cx, READS, Self::heard);

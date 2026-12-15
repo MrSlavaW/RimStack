@@ -295,6 +295,9 @@ impl ConflictsView {
         if let Some(preferring) = self.preferring(theme, &list, cx) {
             return panel(preferring);
         }
+        if self.overview && !self.listed.is_empty() {
+            return panel(self.overview_board(theme, &list, cx));
+        }
         let shown = self
             .survey
             .of
