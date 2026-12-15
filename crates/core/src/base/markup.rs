@@ -8,6 +8,16 @@ pub use blocks::{Block, Kind, Run};
 use blocks::{Reader, Tag};
 use std::borrow::Cow;
 
+/// How far the end of a tag, link, emphasis or code span is looked for from where it opens:
+/// a description of thousands of unclosed marks is read in a time that grows with its length,
+/// not with its square.
+const SPAN_AT_MOST: usize = 4096;
+
+/// The start of `text` within which a span that opens at its start must close.
+fn within(text: &str) -> &str {
+    &text[..text.floor_char_boundary(SPAN_AT_MOST)]
+}
+
 fn without_game_tags(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -15,7 +25,7 @@ fn without_game_tags(text: &str) -> String {
         out += &rest[..open];
         let inside = &rest[open + 1..];
         let named = inside.starts_with(|c: char| c.is_ascii_alphabetic() || c == '/');
-        let Some(close) = inside.find('>').filter(|_| named) else {
+        let Some(close) = named.then(|| within(inside).find('>')).flatten() else {
             out.push('<');
             rest = inside;
             continue;
