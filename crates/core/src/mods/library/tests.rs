@@ -473,11 +473,15 @@ fn arranging_by_the_ids_of_any_split_gives_the_same_split_back() {
     assert_eq!(all.missing, 1);
     for (m, id) in all.active.iter().zip(&ids) {
         if let Some(i) = m.installed {
-            assert_eq!(library.written_id(i.index()), *id);
+            assert_eq!(
+                library.written_id(i.index(), &library.keys_outside_workshop()),
+                *id
+            );
         }
     }
     let folders: HashSet<ModId> = all.active.iter().filter_map(|m| m.installed).collect();
     assert_eq!(folders.len(), ids.len() - 1);
+    assert_eq!(library.active_ids(&ids), folders);
 }
 
 #[test]

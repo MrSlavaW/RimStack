@@ -473,17 +473,23 @@ impl Library {
     }
 
     pub fn active_ids(&self, ids: &[String]) -> std::collections::HashSet<ModId> {
-        let active = self.arrange(ids).active;
-        active.iter().filter_map(|m| m.installed).collect()
+        let index_of = self.index_of();
+        resolve_active(ids, &self.installed)
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Resolved::Found(m) => Some(self.id_at(index_of[m.path.as_path()])),
+                Resolved::Missing(_) => None,
+            })
+            .collect()
+    }
+
+    fn index_of(&self) -> HashMap<&Path, usize> {
+        let indexed = self.installed.iter().enumerate();
+        indexed.map(|(i, m)| (m.path.as_path(), i)).collect()
     }
 
     pub fn arrange(&self, ids: &[String]) -> Arranged {
-        let index_of: HashMap<&Path, usize> = self
-            .installed
-            .iter()
-            .enumerate()
-            .map(|(i, m)| (m.path.as_path(), i))
-            .collect();
+        let index_of = self.index_of();
         let mut arranged = Arranged::default();
         let mut is_active = vec![false; self.installed.len()];
         for (written, entry) in ids.iter().zip(resolve_active(ids, &self.installed)) {
@@ -528,12 +534,13 @@ impl Library {
                 }
             }
         }
+        let elsewhere = self.keys_outside_workshop();
         for (i, m) in self.installed.iter().enumerate() {
             // The game lets only one of the two be active.
             if !is_active[i] {
                 arranged.inactive.push(row(
                     m,
-                    self.written_id(i),
+                    self.written_id(i, &elsewhere),
                     self.categories[i],
                     self.id_at(i),
                 ));
@@ -545,19 +552,23 @@ impl Library {
         arranged
     }
 
+    fn keys_outside_workshop(&self) -> HashSet<String> {
+        let outside = self
+            .installed
+            .iter()
+            .filter(|m| m.source != Source::Workshop);
+        outside.filter_map(Installed::key).collect()
+    }
+
     /// Its package id, with `_steam` for a Workshop copy of a mod also installed elsewhere.
     /// Empty for a folder that cannot be read as a mod.
-    fn written_id(&self, i: usize) -> String {
+    /// `elsewhere`: `keys_outside_workshop`.
+    fn written_id(&self, i: usize, elsewhere: &HashSet<String>) -> String {
         let m = &self.installed[i];
         let Some(key) = m.key() else {
             return String::new();
         };
-        let also_elsewhere = || {
-            let same =
-                |x: &&Installed| x.source != Source::Workshop && x.key().as_ref() == Some(&key);
-            self.installed.iter().any(|x| same(&x))
-        };
-        if m.source == Source::Workshop && also_elsewhere() {
+        if m.source == Source::Workshop && elsewhere.contains(&key) {
             format!("{key}_steam")
         } else {
             key
