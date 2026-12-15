@@ -117,6 +117,47 @@ fn a_store_that_does_not_work_makes_key_mode_unavailable_with_a_reason() {
     );
 }
 
+/// Fails its first ask, then holds the key.
+struct Flaky {
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+impl Vault for Flaky {
+    fn get(&self) -> Result<Option<String>, rimstack_core::base::sentence::Sentence> {
+        match self
+            .asked
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        {
+            0 => Err(say!("No credential store is available to keep the key in")),
+            _ => Ok(Some(SECRET.to_string())),
+        }
+    }
+
+    fn set(&self, _: &str) -> Result<(), rimstack_core::base::sentence::Sentence> {
+        Ok(())
+    }
+
+    fn delete(&self) -> Result<(), rimstack_core::base::sentence::Sentence> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_store_that_failed_once_is_asked_again_later_and_the_key_used() {
+    let (_tmp, app, _) = keyed();
+    app.keep_setting("steamKeyKept", "on").unwrap();
+    let flaky = Arc::new(Flaky {
+        asked: Default::default(),
+    });
+    let app = app.with_vault(flaky.clone());
+    assert!(!app.key_mode());
+    assert!(!app.key_mode(), "not asked again at once");
+    assert_eq!(flaky.asked.load(std::sync::atomic::Ordering::Relaxed), 1);
+    let failed = app.keyed.held().store_failed.unwrap();
+    app.keyed.held().store_failed = Some(failed - crate::workspace::key::VAULT_AGAIN);
+    assert!(app.key_mode());
+}
+
 #[test]
 fn the_fixture_with_a_key_kept_uses_the_made_up_steam() {
     let (_tmp, app) = installed();
