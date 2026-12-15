@@ -298,7 +298,7 @@ pub fn back_up(save: &Path, backups: &Path, stamp: u64, keep: usize) -> Result<P
     std::fs::create_dir_all(backups).map_err(failed)?;
     let name = save.file_name().unwrap_or_default().to_string_lossy();
     let copy = backups.join(format!("{stamp:012}-{name}"));
-    std::fs::copy(save, &copy).map_err(failed)?;
+    crate::base::atomic_file::copy(save, &copy).map_err(failed)?;
 
     // Names start with the time, so name order is age order.
     let mut copies: Vec<PathBuf> = std::fs::read_dir(backups)

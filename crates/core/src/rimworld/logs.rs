@@ -320,7 +320,7 @@ pub fn keep(log: &Path, dir: &Path, limit: usize) -> std::io::Result<()> {
     let copy = dir.join(format!("{stamp}.log"));
     if limit > 0 && !copy.exists() {
         std::fs::create_dir_all(dir)?;
-        std::fs::copy(log, &copy)?;
+        crate::base::atomic_file::copy(log, &copy)?;
     }
     let kept = kept(dir);
     for (_, old) in kept.iter().rev().skip(limit) {
