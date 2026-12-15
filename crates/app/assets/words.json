@@ -867,6 +867,7 @@
  "RimStack does not install SteamCMD on {}": "",
  "RimStack is free and made in spare time. If it saves you time, you can help keep it going.": "",
  "RimStack picks a mod's category from how other mods relate to it, what its folders hold and what its code does. A category chosen here is used instead.": "",
+ "RimStack stopped on an error, written in the diagnostics": "",
  "RimStack {} is published; this is {}": "",
  "RimStack's data folder": "",
  "RimWorld": "",

@@ -82,6 +82,10 @@ fn written(file: PathBuf) -> Written {
     (file, at)
 }
 
+/// A write that hangs (a network drive gone, a file held by another program) never holds the
+/// program open past this.
+const SETTLE_AT_MOST: Duration = Duration::from_secs(10);
+
 type Write = Box<dyn FnOnce() + Send>;
 
 /// `value`, already kept in memory, written to `file` off this thread: once for however many
@@ -364,6 +368,7 @@ impl App {
 
     /// Once every file kept from memory is written: before the program ends.
     pub fn settle_writes(&self) {
+        let started = std::time::Instant::now();
         while !(self.settings_writes.idle()
             && self.prefs_writes.idle()
             && self.notes_writes.idle()
@@ -372,6 +377,10 @@ impl App {
             && self.records_writes.idle()
             && self.fetched_notes_writes.idle())
         {
+            if started.elapsed() > SETTLE_AT_MOST {
+                rimstack_core::problem!("files still being written at the end were left");
+                return;
+            }
             std::thread::sleep(Duration::from_millis(1));
         }
     }

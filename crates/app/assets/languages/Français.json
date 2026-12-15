@@ -1754,5 +1754,6 @@
  "Unsubscribed from {} mod": "Désabonné de {} mod",
  "Unsubscribed from {} mods": "Désabonné de {} mods",
  "Unsubscribing from {} mod…": "Désabonnement de {} mod…",
- "Unsubscribing from {} mods…": "Désabonnement de {} mods…"
+ "Unsubscribing from {} mods…": "Désabonnement de {} mods…",
+ "RimStack stopped on an error, written in the diagnostics": "RimStack s’est arrêté sur une erreur, notée dans le diagnostic"
 }

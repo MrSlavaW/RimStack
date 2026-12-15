@@ -7,7 +7,7 @@ use gpui::{Context, KeyDownEvent, Window};
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::rimworld::modsconfig;
-use rimstack_core::{say, say_n};
+use rimstack_core::{said, say, say_n};
 
 pub type AfterSave = Box<dyn FnOnce(&mut Mods, &mut Context<Mods>)>;
 
@@ -272,12 +272,22 @@ impl Mods {
             "save",
             cx,
             move || {
-                let snapshot = worker.snapshot("@saving", &before);
-                let written = worker.write_list(&saving.file, &saving.written, &saving.expected);
-                if written.is_ok() {
-                    let said = say!("Saved the load order: {}", changes.inside());
-                    worker.note_change(said, snapshot.as_deref());
-                }
+                let write = || {
+                    let snapshot = worker.snapshot("@saving", &before);
+                    let written =
+                        worker.write_list(&saving.file, &saving.written, &saving.expected);
+                    if written.is_ok() {
+                        let said = say!("Saved the load order: {}", changes.inside());
+                        worker.note_change(said, snapshot.as_deref());
+                    }
+                    written
+                };
+                let written = std::panic::catch_unwind(std::panic::AssertUnwindSafe(write))
+                    .unwrap_or_else(|_| {
+                        Err(rimstack_core::base::error::Error::refused(said!(
+                            "RimStack stopped on an error, written in the diagnostics"
+                        )))
+                    });
                 (saving.list, written)
             },
             move |mods, (list, written), cx| {

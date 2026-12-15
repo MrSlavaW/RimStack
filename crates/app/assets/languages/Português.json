@@ -1754,5 +1754,6 @@
  "Unsubscribed from {} mod": "Assinatura de {} mod cancelada",
  "Unsubscribed from {} mods": "Assinatura de {} mods cancelada",
  "Unsubscribing from {} mod…": "Cancelando a assinatura de {} mod…",
- "Unsubscribing from {} mods…": "Cancelando a assinatura de {} mods…"
+ "Unsubscribing from {} mods…": "Cancelando a assinatura de {} mods…",
+ "RimStack stopped on an error, written in the diagnostics": "O RimStack parou num erro, registrado no diagnóstico"
 }
