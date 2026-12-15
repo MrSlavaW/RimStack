@@ -3,6 +3,8 @@
 
 mod actions;
 mod caption;
+mod full;
+mod keys;
 mod mods_list;
 mod pane;
 pub mod surface;
@@ -16,8 +18,8 @@ use crate::ui::theme::Theme;
 use crate::workspace::textures::Row;
 use crate::workspace::textures::conflict_list::{ConflictList, Counts, Filters, Mode};
 use gpui::{
-    AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Pixels, Render, Styled,
-    Window, div,
+    AppContext, Context, Entity, EventEmitter, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Render, Styled, Window, div,
 };
 use rimstack_core::mods::library::ModId;
 use std::collections::BTreeSet;
@@ -82,6 +84,18 @@ pub struct ConflictsView {
     cut: f32,
     difference: two::Read,
     differing: crate::jobs::Lane,
+    focus: gpui::FocusHandle,
+    full: bool,
+    /// Chosen by scrolling in full screen; else the largest whole zoom that fits.
+    full_zoom: Option<f32>,
+    full_room: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
+    full_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
+    /// F held: the version in use shown in place of the focused one.
+    blink: bool,
+    /// The mod whose version is focused, kept across textures where it has one.
+    focus_owner: Option<String>,
+    /// Shown again: the keys come here once drawn.
+    claim_keys: bool,
 }
 
 impl ConflictsView {
@@ -128,6 +142,14 @@ impl ConflictsView {
             cut: 0.5,
             difference: None,
             differing: crate::jobs::Lane::default(),
+            focus: cx.focus_handle(),
+            full: false,
+            full_zoom: None,
+            full_room: std::rc::Rc::default(),
+            full_bounds: std::rc::Rc::default(),
+            blink: false,
+            focus_owner: None,
+            claim_keys: false,
         };
         view.unseen.shown(false);
         crate::ui::hear(cx, READS, Self::heard);
@@ -151,6 +173,7 @@ impl ConflictsView {
             self.heard(missed, cx);
         }
         if shown {
+            self.claim_keys = true;
             self.read(cx);
         }
     }
@@ -363,31 +386,54 @@ impl Render for ConflictsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let c = &theme.colours;
-        div()
-            .flex()
-            .size_full()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .w(Self::side_width(&theme, window))
-                    .h_full()
-                    .bg(c.panel)
-                    .border_r_1()
-                    .border_color(c.edge)
-                    .child(self.finding(&theme, window, cx))
-                    .child(match self.browse {
-                        Browse::Folders => self.tree(&theme, cx),
-                        Browse::Mods => self.mods_list(&theme, window, cx),
-                    }),
+        if std::mem::take(&mut self.claim_keys) {
+            cx.defer_in(window, |view, window, cx| view.take_keys(window, cx));
+        }
+        let full = self.full(&theme, cx);
+        let root = div()
+            .id("texture-conflicts")
+            .track_focus(&self.focus)
+            .key_context("TextureConflicts")
+            .on_key_down(cx.listener(Self::key))
+            .on_key_up(cx.listener(Self::key_up))
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|view, _, window, cx| {
+                    if !view.filter.read(cx).is_focused(window) {
+                        window.focus(&view.focus, cx);
+                    }
+                }),
             )
-            .child(self.surface(&theme, window, cx))
+            .relative()
+            .flex()
+            .size_full();
+        if let Some(full) = full {
+            return root.child(full);
+        }
+        root.child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w(Self::side_width(&theme, window))
+                .h_full()
+                .bg(c.panel)
+                .border_r_1()
+                .border_color(c.edge)
+                .child(self.finding(&theme, window, cx))
+                .child(match self.browse {
+                    Browse::Folders => self.tree(&theme, cx),
+                    Browse::Mods => self.mods_list(&theme, window, cx),
+                }),
+        )
+        .child(self.surface(&theme, window, cx))
     }
 }
 
 #[cfg(all(test, target_os = "linux"))]
 mod actions_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod keys_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod surface_tests;
 #[cfg(all(test, target_os = "linux"))]

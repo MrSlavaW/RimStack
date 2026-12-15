@@ -1,0 +1,178 @@
+use super::tests::{Opened, first_window, opened, settle};
+
+fn press(opened: &mut Opened, key: &'static str) {
+    let stroke = gpui::Keystroke::parse(key).unwrap();
+    opened
+        .cx
+        .update_window(opened._shell.into(), |_, window, cx| {
+            window.dispatch_keystroke(stroke, cx)
+        })
+        .unwrap();
+    opened.cx.run_until_parked();
+}
+
+fn focused(opened: &mut Opened) {
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update_window(opened._shell.into(), |_, window, cx| {
+            view.update(cx, |view, cx| view.take_keys(window, cx))
+        })
+        .unwrap();
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).survey.drawn.is_some()
+    });
+}
+
+fn looked_at(opened: &mut Opened) -> String {
+    opened.cx.update(|cx| {
+        let view = opened.view.read(cx);
+        let list = view.list().unwrap();
+        list.entries[view.listed()[view.chosen]].item.key.clone()
+    })
+}
+
+fn focus_owner(opened: &mut Opened) -> String {
+    opened.cx.update(|cx| {
+        let view = opened.view.read(cx);
+        let list = view.list().unwrap();
+        let entry = view.listed()[view.chosen];
+        let first = list.entries[entry].item.members[0];
+        let version = &list.textures[first].texture.versions[view.survey.focus];
+        list.owner(version.owner).key.clone()
+    })
+}
+
+#[test]
+fn up_and_down_move_through_the_filtered_list() {
+    let mut opened = opened(1.0, &first_window, false);
+    focused(&mut opened);
+    assert_eq!(looked_at(&mut opened), "things/item/rocket");
+    press(&mut opened, "down");
+    assert_eq!(looked_at(&mut opened), "things/pawn/dog*");
+    press(&mut opened, "down");
+    assert_eq!(looked_at(&mut opened), "things/pawn/dog*");
+    press(&mut opened, "up");
+    assert_eq!(looked_at(&mut opened), "things/item/rocket");
+}
+
+#[test]
+fn left_and_right_move_the_focus_and_keep_it_across_files() {
+    let mut opened = opened(1.0, &first_window, false);
+    focused(&mut opened);
+    assert_eq!(focus_owner(&mut opened), "fixture.mod035");
+    press(&mut opened, "left");
+    press(&mut opened, "left");
+    assert_eq!(focus_owner(&mut opened), "fixture.mod038");
+    press(&mut opened, "down");
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).survey.drawn.is_some()
+    });
+    assert_eq!(looked_at(&mut opened), "things/pawn/dog*");
+    assert_eq!(focus_owner(&mut opened), "fixture.mod038");
+}
+
+#[test]
+fn digits_typed_in_the_filter_choose_nothing() {
+    let mut opened = opened(1.0, &first_window, false);
+    focused(&mut opened);
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update_window(opened._shell.into(), |_, window, cx| {
+            view.update(cx, |view, cx| view.type_in_filter(window, cx))
+        })
+        .unwrap();
+    press(&mut opened, "2");
+    press(&mut opened, "space");
+    assert!(!opened.cx.update(|cx| opened.view.read(cx).undo_ready()));
+    let reviewed = opened
+        .cx
+        .update(|cx| opened.view.read(cx).list().unwrap().reviewed);
+    assert_eq!(reviewed, 0);
+    let text = opened
+        .cx
+        .update(|cx| opened.view.read(cx).filters.text.clone());
+    assert_eq!(text, "2 ");
+}
+
+#[test]
+fn enter_opens_full_screen_and_escape_returns_to_the_same_texture() {
+    let mut opened = opened(1.0, &first_window, false);
+    focused(&mut opened);
+    press(&mut opened, "down");
+    press(&mut opened, "enter");
+    assert!(opened.cx.update(|cx| opened.view.read(cx).full_screen()));
+    press(&mut opened, "escape");
+    assert!(!opened.cx.update(|cx| opened.view.read(cx).full_screen()));
+    assert_eq!(looked_at(&mut opened), "things/pawn/dog*");
+}
+
+#[test]
+fn full_screen_shows_every_side_of_a_set() {
+    let mut opened = opened(1.0, &first_window, false);
+    focused(&mut opened);
+    press(&mut opened, "down");
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).survey.drawn.is_some()
+    });
+    press(&mut opened, "enter");
+    let shown = opened.cx.update(|cx| opened.view.read(cx).full_shown());
+    assert_eq!(shown.len(), 4);
+    let focus = opened.cx.update(|cx| opened.view.read(cx).survey.focus);
+    assert!(shown.iter().all(|&(_, version)| version == focus));
+}
+
+fn drawn_full(
+    text_scale: f32,
+    window: super::tests::Shape<'_>,
+) -> Vec<crate::ui::widgets::watch::Seen> {
+    let mut opened = opened(text_scale, window, false);
+    focused(&mut opened);
+    press(&mut opened, "down");
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).survey.drawn.is_some()
+    });
+    press(&mut opened, "enter");
+    let draw = |opened: &mut Opened| {
+        let view = opened.view.clone();
+        opened.cx.update(|cx| view.update(cx, |_, cx| cx.notify()));
+        opened
+            .cx
+            .update_window(opened._shell.into(), |_, window, cx| {
+                window.draw(cx).clear(cx)
+            })
+            .unwrap();
+        opened.cx.run_until_parked();
+    };
+    draw(&mut opened);
+    crate::ui::widgets::watch::start();
+    draw(&mut opened);
+    let seen = crate::ui::widgets::watch::take();
+    let full_only = opened
+        .cx
+        .update(|cx| opened.view.read(cx).full_room_bounds());
+    seen.into_iter()
+        .filter(|s| full_only.intersects(&s.bounds))
+        .collect()
+}
+
+#[test]
+fn full_screen_fits_at_every_text_size() {
+    crate::ui::layout_checks::check_scene(
+        "Full screen, first window",
+        6,
+        &first_window,
+        drawn_full,
+    );
+    crate::ui::layout_checks::check_scene(
+        "Full screen, smallest window",
+        6,
+        &|theme| gpui::size(theme.sized(1000.), theme.sized(560.)),
+        drawn_full,
+    );
+}

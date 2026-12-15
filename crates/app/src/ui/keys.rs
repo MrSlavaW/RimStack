@@ -110,14 +110,27 @@ fn groups() -> Vec<(Sentence, Vec<(Sentence, Sentence)>)> {
             ],
         ),
         (
-            say!("Texture comparison"),
+            say!("Texture conflicts"),
             vec![
-                (say!("Up, Down"), say!("Previous or next texture")),
                 (
-                    Sentence::Plain("1, 2".into()),
-                    say!("Keep the first or the second mod's"),
+                    say!("Up, Down"),
+                    say!("Previous or next texture (Left and Right did this before)"),
                 ),
-                (say!("Esc"), say!("Back to the lists")),
+                (
+                    say!("Left, Right"),
+                    say!("Previous or next version; the mod stays focused across textures"),
+                ),
+                (say!("1 to 9"), say!("Use that version and go to the next")),
+                (
+                    say!("Space"),
+                    say!("Keep the version in use and go to the next"),
+                ),
+                (say!("Enter, Esc"), say!("Full screen, and back")),
+                (
+                    say!("F (held)"),
+                    say!("Show the version in use in place of the focused one"),
+                ),
+                (say!("Scroll"), say!("Zoom in full screen")),
             ],
         ),
     ]

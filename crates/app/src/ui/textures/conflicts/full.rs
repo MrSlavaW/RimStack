@@ -1,0 +1,256 @@
+//! One version over the whole comparison, at a whole zoom; a set's sides side by side.
+
+use super::ConflictsView;
+use crate::ui::button::Btn;
+use crate::ui::theme::{self, Theme};
+use crate::ui::widgets::label;
+use crate::words::put;
+use crate::workspace::textures::conflict_list::ConflictList;
+use gpui::{
+    AnyElement, Bounds, Context, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels,
+    ScrollEvent, StatefulInteractiveElement, Styled, StyledImage, canvas, div,
+    prelude::FluentBuilder, px,
+};
+use rimstack_core::say;
+use std::path::PathBuf;
+
+impl ConflictsView {
+    /// The version shown of each member: the focused one, or the one in use while F is held.
+    pub fn full_shown(&self) -> Vec<(usize, usize)> {
+        let Some((entry, list)) = &self.survey.of else {
+            return Vec::new();
+        };
+        let members = &list.entries[*entry].item.members;
+        let first = &list.textures[members[0]].texture;
+        let at = match self.blink {
+            true => first.in_use,
+            false => self
+                .survey
+                .focus
+                .min(first.versions.len().saturating_sub(1)),
+        };
+        let owner = first.versions[at].owner;
+        members
+            .iter()
+            .enumerate()
+            .filter_map(|(m, &t)| {
+                let versions = &list.textures[t].texture.versions;
+                Some((m, versions.iter().position(|v| v.owner == owner)?))
+            })
+            .collect()
+    }
+
+    /// Where full screen is drawn: the whole view, over the panes.
+    #[cfg(test)]
+    pub(crate) fn full_room_bounds(&self) -> Bounds<Pixels> {
+        self.full_bounds.get()
+    }
+
+    /// The largest whole zoom at which every side fits; below one when even that does not.
+    fn whole_zoom(
+        &self,
+        list: &ConflictList,
+        entry: usize,
+        shown: &[(usize, usize)],
+        room: gpui::Size<Pixels>,
+    ) -> f32 {
+        let members = &list.entries[entry].item.members;
+        let gap = f32::from(theme::GAP_LARGE);
+        let sizes: Vec<(u32, u32)> = shown
+            .iter()
+            .filter_map(|&(m, v)| list.textures[members[m]].pixels.get(v).copied().flatten())
+            .collect();
+        let across: f32 = sizes.iter().map(|(w, _)| *w as f32).sum::<f32>().max(1.);
+        let down = sizes.iter().map(|(_, h)| *h as f32).fold(1., f32::max);
+        let gaps = gap * sizes.len().saturating_sub(1) as f32;
+        let fit = ((f32::from(room.width) - gaps) / across).min(f32::from(room.height) / down);
+        if fit >= 1. {
+            fit.floor()
+        } else {
+            fit.max(0.01)
+        }
+    }
+
+    fn scrolled(&mut self, event: &ScrollEvent, zoom: f32, cx: &mut Context<Self>) {
+        let theme = cx.global::<Theme>();
+        let delta = event.delta.pixel_delta(theme.line(theme.body())).y;
+        let step = if delta < px(0.) { 0.5 } else { 2. };
+        if delta != px(0.) {
+            self.full_zoom = Some((zoom * step).clamp(0.25, 64.));
+            cx.notify();
+        }
+    }
+
+    pub(super) fn full(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.full {
+            return None;
+        }
+        let (entry, list) = self.survey.of.clone()?;
+        let c = &theme.colours;
+        let members = &list.entries[entry].item.members;
+        let shown = self.full_shown();
+        let first = &list.textures[members[0]];
+        let version = shown.first().map_or(0, |&(_, v)| v);
+        let owner = list.owner(first.texture.versions[version].owner);
+        let room = self.full_room.get().size;
+        let zoom = self
+            .full_zoom
+            .unwrap_or_else(|| self.whole_zoom(&list, entry, &shown, room));
+        let key = list.entries[entry]
+            .item
+            .key
+            .trim_end_matches('*')
+            .to_string();
+        let pixels = first.pixels.get(version).copied().flatten();
+        let facts = [
+            Some(owner.name.clone()),
+            pixels.map(|(w, h)| format!("{w} × {h}")),
+            Some(put(&say!(
+                "{}×",
+                format!("{zoom:.2}")
+                    .trim_end_matches('0')
+                    .trim_end_matches('.')
+            ))),
+            Some(put(&say!("{} of {}", self.chosen + 1, self.listed.len()))),
+        ];
+        let pictures = self
+            .survey
+            .pictures
+            .of(&format!("full:{key}:{}", self.survey.raise), cx);
+        let drawn = self.survey.drawn.clone();
+        let file_of = |m: usize, v: usize| -> Option<PathBuf> {
+            let d = drawn.as_ref()?;
+            let raised = d
+                .raised
+                .get(m)?
+                .get(v)?
+                .clone()
+                .filter(|_| self.survey.raise);
+            raised.or_else(|| d.files.get(m)?.get(v)?.clone())
+        };
+        let sides = shown.iter().map(|&(m, v)| {
+            let (w, h) = list.textures[members[m]]
+                .pixels
+                .get(v)
+                .copied()
+                .flatten()
+                .unwrap_or((1, 1));
+            let size = gpui::size(px(w as f32 * zoom), px(h as f32 * zoom));
+            div()
+                .flex_none()
+                .w(size.width)
+                .h(size.height)
+                .when_some(file_of(m, v), |d, file| {
+                    d.child(pictures.img(file).size_full().object_fit(ObjectFit::Fill))
+                })
+        });
+        let (room_cell, me) = (self.full_room.clone(), cx.entity_id());
+        let measured = canvas(
+            move |bounds: Bounds<Pixels>, _, cx| {
+                if room_cell.replace(bounds) != bounds {
+                    crate::ui::redraw_after(me, cx);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0();
+        let strip = first.texture.versions.iter().enumerate().map(|(at, v)| {
+            let name = list.owner(v.owner).name.clone();
+            let said = match at < 9 {
+                true => format!("{}  {name}", at + 1),
+                false => name,
+            };
+            let current = at == version;
+            let in_use = at == first.texture.in_use;
+            div()
+                .id(("full-version", at))
+                .px(theme::GAP)
+                .py(theme::GAP_TINY)
+                .rounded(theme::CORNER)
+                .cursor_pointer()
+                .when(current, |d| d.border_1().border_color(c.focus))
+                .child(label(
+                    theme,
+                    theme.small(),
+                    if in_use { c.brand } else { c.ink2 },
+                    said,
+                ))
+                .on_click(cx.listener(move |view, _, _, cx| view.focus_version(at, cx)))
+        });
+        let whole = self.full_bounds.clone();
+        let whole_measured = canvas(
+            move |bounds: Bounds<Pixels>, _, _| whole.set(bounds),
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0();
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_col()
+                .bg(c.well)
+                .child(whole_measured)
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(theme::GAP_LARGE)
+                        .px(theme::GAP_LARGE)
+                        .py(theme::GAP)
+                        .border_b_1()
+                        .border_color(c.edge)
+                        .child(label(theme, theme.body(), c.ink, key).font_weight(theme.semibold))
+                        .children(
+                            facts
+                                .into_iter()
+                                .flatten()
+                                .map(|f| label(theme, theme.small(), c.ink2, f)),
+                        )
+                        .child(div().flex_1())
+                        .child(
+                            Btn::new("full-back", put(&say!("Back")))
+                                .tip(put(&say!("Back to every version (Esc)")))
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.full = false;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("full-room")
+                        .relative()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .items_center()
+                        .justify_center()
+                        .gap(theme::GAP_LARGE)
+                        .overflow_hidden()
+                        .child(measured)
+                        .children(sides)
+                        .on_scroll(cx.listener(move |view, event: &ScrollEvent, _, cx| {
+                            view.scrolled(event, zoom, cx)
+                        })),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .flex_wrap()
+                        .gap(theme::GAP)
+                        .px(theme::GAP_LARGE)
+                        .py(theme::GAP)
+                        .border_t_1()
+                        .border_color(c.edge)
+                        .children(strip),
+                )
+                .into_any_element(),
+        )
+    }
+}

@@ -101,8 +101,14 @@ impl ConflictsView {
             l.entries.get(*e).map(|x| &x.item.key) != Some(&list.entries[entry].item.key)
         });
         if moved {
-            let first = list.entries[entry].item.members[0];
-            self.survey.focus = list.textures[first].texture.in_use;
+            let first = &list.textures[list.entries[entry].item.members[0]].texture;
+            let kept = self.focus_owner.as_ref().and_then(|owner| {
+                first
+                    .versions
+                    .iter()
+                    .position(|v| &list.owner(v.owner).key == owner)
+            });
+            self.survey.focus = kept.unwrap_or(first.in_use);
             self.survey.pan = point(0.5, 0.5);
             self.survey.pointer = None;
             self.survey.drawn = None;
@@ -168,13 +174,20 @@ impl ConflictsView {
         if count == 0 {
             return;
         }
-        self.survey.focus = (self.survey.focus as isize + by).rem_euclid(count) as usize;
-        self.read_difference(cx);
-        cx.notify();
+        let to = (self.survey.focus as isize + by).rem_euclid(count) as usize;
+        self.focus_version(to, cx);
     }
 
     pub(super) fn focus_version(&mut self, version: usize, cx: &mut Context<Self>) {
         self.survey.focus = version;
+        if let Some((entry, list)) = &self.survey.of {
+            let first = &list.textures[list.entries[*entry].item.members[0]].texture;
+            let owner = first
+                .versions
+                .get(version)
+                .map(|v| list.owner(v.owner).key.clone());
+            self.focus_owner = owner;
+        }
         self.read_difference(cx);
         cx.notify();
     }
