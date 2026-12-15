@@ -204,6 +204,8 @@ pub struct App {
     records_writes: crate::jobs::Single<()>,
     bus: Arc<crate::changes::Bus>,
     unwritten: Unwritten,
+    /// The own colours' file as last read.
+    own_theme: Mutex<Option<Arc<serde_json::Value>>>,
 }
 
 impl App {
@@ -303,6 +305,7 @@ impl App {
                 bus: bus.clone(),
             },
             bus,
+            own_theme: Mutex::default(),
         }
     }
 

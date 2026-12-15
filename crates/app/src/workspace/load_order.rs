@@ -601,6 +601,7 @@ impl App {
         let _held = KEEPING
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        rimstack_core::base::waits::slow("when mods were activated");
         let file = self.activated_file();
         let saved: Vec<String> = saved.iter().filter(|id| !id.is_empty()).cloned().collect();
         let launched = launches::read(&self.launches_file());

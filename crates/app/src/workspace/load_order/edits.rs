@@ -2,6 +2,7 @@ use super::{LoadOrder, Side, rules};
 use crate::App;
 use rimstack_core::base::error::Error;
 use rimstack_core::base::sentence::Sentence;
+use rimstack_core::kept::activated;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::list::{Category, Mod, Row, edge_of_run};
 use rimstack_core::mods::rules::Rule;
@@ -332,7 +333,8 @@ impl LoadOrder {
     pub fn save(&mut self, app: &App) -> Result<(), Error> {
         let saving = self.to_save(app)?;
         app.write_list(&saving.file, &saving.written, &saving.expected)?;
-        self.saved(app, saving.list);
+        let activated = app.dated(&saving.list, crate::workspace::now_secs());
+        self.saved(app, saving.list, activated);
         Ok(())
     }
 
@@ -361,33 +363,52 @@ impl LoadOrder {
     }
 
     /// The file's list becomes the one last read, so the next save is not refused.
-    pub fn keep_file(&mut self, app: &App, take: bool) {
-        let Some(on_disk) = app.mods_config_list() else {
+    pub fn keep_file(&mut self, app: &App, take: bool, on_disk: Option<OnDisk>) {
+        let Some(OnDisk { list, activated }) = on_disk else {
             return;
         };
-        app.session().mark_saved_as(on_disk.clone());
-        self.follow_saved(app, &on_disk, app.list_written_at());
+        app.session().mark_saved_as(list.clone());
+        if let Some(activated) = activated {
+            self.activated = activated;
+        }
         if take {
-            app.session().record(on_disk);
+            app.session().record(list);
         }
         app.forget_list_on_disk();
         self.sync(app);
     }
 
-    pub fn saved(&mut self, app: &App, list: Vec<String>) {
-        self.follow_saved(app, &list, crate::workspace::now_secs());
+    /// `activated`: `App::dated` for `list`, asked once it was written.
+    pub fn saved(&mut self, app: &App, list: Vec<String>, activated: Option<activated::Since>) {
+        if let Some(activated) = activated {
+            self.activated = activated;
+        }
         app.session().mark_saved_as(list);
         let mut mods = self.active.mods().to_vec();
         super::date(&mut mods, &self.activated);
         self.active.set_mods(mods);
         self.settle(app);
     }
+}
 
-    fn follow_saved(&mut self, app: &App, saved: &[String], at: u64) {
-        let loaded = self.reading(app);
-        if let Ok((library, _)) = &*loaded {
-            self.activated = app.activated_since(library, saved, at);
-        }
+/// The list in ModsConfig.xml and when its mods were activated, read off the window's thread.
+pub struct OnDisk {
+    list: Vec<String>,
+    activated: Option<activated::Since>,
+}
+
+impl App {
+    pub fn list_on_disk(&self) -> Option<OnDisk> {
+        let list = self.mods_config_list()?;
+        let activated = self.dated(&list, self.list_written_at());
+        Some(OnDisk { list, activated })
+    }
+
+    /// When each mod of `saved` was activated, once the mods are read; reads files.
+    pub fn dated(&self, saved: &[String], at: u64) -> Option<activated::Since> {
+        let loaded = self.library();
+        let (library, _) = loaded.as_ref().as_ref().ok()?;
+        Some(self.activated_since(library, saved, at))
     }
 }
 

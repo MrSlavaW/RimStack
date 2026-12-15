@@ -5,7 +5,7 @@ use crate::reports::{
     Summary,
 };
 use rimstack_core::base::error::Error;
-use rimstack_core::base::locks::Shared;
+use rimstack_core::base::locks::{Held, Shared};
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::base::translate::{LOCALE, detected};
 use rimstack_core::kept::owntheme;
@@ -16,6 +16,7 @@ use rimstack_core::sources::replacements;
 use rimstack_core::{said, say, say_n};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 const GLANCED: usize = 3;
 
@@ -370,8 +371,8 @@ impl App {
     }
 
     pub fn own_colours(&self, theme: &str) -> Map<String, Value> {
-        let text = std::fs::read_to_string(self.theme_file()).unwrap_or_default();
-        let file = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+        let kept = self.own_theme.held().clone();
+        let file = kept.unwrap_or_else(|| self.read_own_theme());
         let known = self.settings().get("ownColoursFor").map(String::from);
         let flat_for = match known {
             Some(known) => known,
@@ -386,6 +387,15 @@ impl App {
         owntheme::colours_for(&file, theme, &flat_for)
     }
 
+    /// Kept for `own_colours`, which a change of appearance asks on the window's thread.
+    pub fn read_own_theme(&self) -> Arc<Value> {
+        rimstack_core::base::waits::slow("own colours");
+        let text = std::fs::read_to_string(self.theme_file()).unwrap_or_default();
+        let file = Arc::new(serde_json::from_str::<Value>(&text).unwrap_or(Value::Null));
+        *self.own_theme.held() = Some(file.clone());
+        file
+    }
+
     pub fn start_own_theme(&self, theme: &str, colours: &Value) -> Result<PathBuf, Error> {
         let file = self.theme_file();
         let now = std::fs::read_to_string(&file)
@@ -395,8 +405,10 @@ impl App {
             None => Some(json!({ theme: colours })),
             Some(now) => owntheme::with_theme(&now, theme, colours),
         };
-        if let Some(pretty) = wanted.and_then(|w| serde_json::to_string_pretty(&w).ok()) {
+        let pretty = wanted.and_then(|w| Some((serde_json::to_string_pretty(&w).ok()?, w)));
+        if let Some((pretty, wanted)) = pretty {
             rimstack_core::base::atomic_file::write(&file, pretty)?;
+            *self.own_theme.held() = Some(Arc::new(wanted));
             self.publish(Changes::THEME);
         }
         Ok(file)

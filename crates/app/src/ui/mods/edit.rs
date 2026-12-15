@@ -241,10 +241,18 @@ impl Mods {
     /// The list on disk taken in place of this one, or this one kept to overwrite it.
     pub fn keep_file(&mut self, take: bool, cx: &mut Context<Self>) {
         let app = super::super::app(cx);
-        self.edit_list(cx, |list, _| list.order.keep_file(&app, take));
-        self.status.save_problem.clear();
-        self.status.file_changed = false;
-        self.changed(cx);
+        let reading = app.clone();
+        crate::jobs::run(
+            "list on disk",
+            cx,
+            move || reading.list_on_disk(),
+            move |mods, on_disk, cx| {
+                mods.edit_list(cx, |list, _| list.order.keep_file(&app, take, on_disk));
+                mods.status.save_problem.clear();
+                mods.status.file_changed = false;
+                mods.changed(cx);
+            },
+        );
     }
 
     /// Writes the load order to ModsConfig.xml off the window's thread; `then` runs once written.
@@ -288,13 +296,17 @@ impl Mods {
                             "RimStack stopped on an error, written in the diagnostics"
                         )))
                     });
-                (saving.list, written)
+                let activated = written
+                    .is_ok()
+                    .then(|| worker.dated(&saving.list, crate::workspace::now_secs()))
+                    .flatten();
+                (saving.list, written, activated)
             },
-            move |mods, (list, written), cx| {
+            move |mods, (list, written, activated), cx| {
                 mods.edit_list(cx, |state, _| {
                     state.saving = false;
                     if written.is_ok() {
-                        state.order.saved(&app, list);
+                        state.order.saved(&app, list, activated);
                     }
                 });
                 mods.status.save_problem = crate::words::why_not(&written);

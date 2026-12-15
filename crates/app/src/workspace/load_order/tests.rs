@@ -330,7 +330,8 @@ fn a_list_saved_here_is_never_taken_for_one_written_outside() {
     app.write_list(&saving.file, &saving.written, &saving.expected)
         .unwrap();
     assert_eq!(app.stamps().mods_config, 0);
-    order.saved(&app, saving.list);
+    let activated = app.dated(&saving.list, crate::workspace::now_secs());
+    order.saved(&app, saving.list, activated);
 
     assert_eq!(app.stamps().mods_config, 0);
 }
@@ -358,7 +359,7 @@ fn a_file_written_outside_is_not_saved_over_until_its_list_or_ours_is_kept() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
     assert!(app.session().is_dirty());
 
-    order.keep_file(&app, false);
+    order.keep_file(&app, false, app.list_on_disk());
     assert_eq!(app.session().current(), ["ludeon.rimworld", "ann.roads"]);
     order.save(&app).unwrap();
     let written = std::fs::read_to_string(&file).unwrap();
@@ -374,7 +375,7 @@ fn taking_the_list_of_a_file_written_outside_leaves_nothing_to_save() {
 
     assert_ne!(app.stamps().mods_config, 0);
 
-    order.keep_file(&app, true);
+    order.keep_file(&app, true, app.list_on_disk());
 
     assert_eq!(app.session().current(), ["ludeon.rimworld", "other.mod"]);
     assert!(!app.session().is_dirty());
