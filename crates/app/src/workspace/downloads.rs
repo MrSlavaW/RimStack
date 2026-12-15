@@ -228,13 +228,23 @@ impl App {
             .chain(copies.map(|(_, m)| m.folder.as_str()))
             .collect();
         let ids: Vec<String> = ids.into_iter().map(str::to_string).collect();
-        let problem = match workshop::fetch_details(&ids) {
-            Ok(now) => {
-                kept.answered(&ids, &now, super::now_secs());
-                None
+        let (mut asked, mut now, mut unasked, mut problem) = (vec![], vec![], vec![], None);
+        for (batch, answer) in workshop::fetch_batches(&ids) {
+            match answer {
+                Ok(answer) => {
+                    asked.extend_from_slice(batch);
+                    now.extend(answer);
+                }
+                Err(failed) => {
+                    unasked.extend_from_slice(batch);
+                    problem = Some(failed);
+                }
             }
-            Err(problem) => Some(problem.sentence().clone()),
-        };
+        }
+        if !asked.is_empty() {
+            kept.answered(&asked, &now, &unasked, super::now_secs());
+        }
+        let problem = problem.map(|problem| problem.sentence().clone());
         let before = std::mem::replace(&mut kept.checkouts, self.checkouts_asked(library));
         kept.keep_refusals(&before);
         self.keep_check(&kept);

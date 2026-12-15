@@ -4,7 +4,6 @@ use crate::rimworld::paths::APP_ID;
 use crate::{said, say};
 
 use crate::base::vdf::{Token, tokens};
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -309,18 +308,37 @@ pub fn fetch_batch(agent: &ureq::Agent, batch: &[String]) -> Result<Vec<Details>
     parse_details(&text)
 }
 
-/// Blocks on the network. Steam is slow per item, so chunks of 100 go out in parallel.
+/// Every one or a failure.
 pub fn fetch_details(ids: &[String]) -> Result<Vec<Details>, Error> {
-    let agent = crate::base::web::steam_agent();
-    let answers: Vec<Result<Vec<Details>, Error>> = ids
-        .par_chunks(100)
-        .map(|batch| fetch_batch(&agent, batch))
-        .collect();
     let mut all = Vec::new();
-    for answer in answers {
+    for (_, answer) in fetch_batches(ids) {
         all.extend(answer?);
     }
     Ok(all)
+}
+
+pub type Answered<'a> = (&'a [String], Result<Vec<Details>, Error>);
+
+/// Each batch of up to 100 ids with Steam's answer to it. Blocks on the network. Steam is slow
+/// per item, so the batches go out at once, each on a thread of its own: rayon's threads stay
+/// for the work that keeps them busy.
+pub fn fetch_batches(ids: &[String]) -> Vec<Answered<'_>> {
+    let agent = crate::base::web::steam_agent();
+    std::thread::scope(|scope| {
+        let asked: Vec<_> = ids
+            .chunks(100)
+            .map(|batch| (batch, scope.spawn(|| fetch_batch(&agent, batch))))
+            .collect();
+        asked
+            .into_iter()
+            .map(|(batch, answer)| {
+                let answer = answer
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                (batch, answer)
+            })
+            .collect()
+    })
 }
 
 const COLLECTIONS_URL: &str =
