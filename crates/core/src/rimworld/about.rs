@@ -49,29 +49,55 @@ impl About {
     }
 }
 
-pub fn locate(mod_root: &Path) -> Option<PathBuf> {
-    let exact = mod_root.join("About").join("About.xml");
-    if exact.is_file() {
-        return Some(exact);
+/// A mod's `About/About.xml` and its preview, `About/Preview.png` or a JPEG of that name,
+/// whatever their case; each folder is listed once.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Located {
+    pub about: Option<PathBuf>,
+    pub preview: Option<PathBuf>,
+}
+
+pub fn located(mod_root: &Path) -> Located {
+    let Some(dir) = entry_named(&listed(mod_root), "About").filter(|dir| dir.is_dir()) else {
+        return Located::default();
+    };
+    let inside = listed(&dir);
+    let file = |name: &str| entry_named(&inside, name).filter(|p| p.is_file());
+    Located {
+        about: file("About.xml"),
+        preview: ["Preview.png", "Preview.jpg", "Preview.jpeg"]
+            .iter()
+            .find_map(|name| file(name)),
     }
-    let dir = child_ignoring_case(mod_root, "about")?;
-    child_ignoring_case(&dir, "about.xml").filter(|p| p.is_file())
 }
 
-/// `About/Preview.png`, or a JPEG of that name.
+pub fn locate(mod_root: &Path) -> Option<PathBuf> {
+    located(mod_root).about
+}
+
 pub fn preview(mod_root: &Path) -> Option<PathBuf> {
-    let dir = child_ignoring_case(mod_root, "about")?;
-    ["preview.png", "preview.jpg", "preview.jpeg"]
-        .iter()
-        .find_map(|name| child_ignoring_case(&dir, name).filter(|p| p.is_file()))
+    located(mod_root).preview
 }
 
-fn child_ignoring_case(dir: &Path, lower_name: &str) -> Option<PathBuf> {
+fn listed(dir: &Path) -> Vec<std::fs::DirEntry> {
     std::fs::read_dir(dir)
-        .ok()?
+        .into_iter()
         .flatten()
-        .find(|e| e.file_name().to_string_lossy().to_lowercase() == lower_name)
-        .map(|e| e.path())
+        .flatten()
+        .collect()
+}
+
+/// The one named `name` exactly, else the first named so in another case.
+fn entry_named(entries: &[std::fs::DirEntry], name: &str) -> Option<PathBuf> {
+    let exact = entries.iter().find(|e| e.file_name() == name);
+    let named = || {
+        entries.iter().find(|e| {
+            e.file_name()
+                .to_str()
+                .is_some_and(|n| n.eq_ignore_ascii_case(name))
+        })
+    };
+    exact.or_else(named).map(std::fs::DirEntry::path)
 }
 
 pub fn parse(bytes: &[u8]) -> Result<About> {

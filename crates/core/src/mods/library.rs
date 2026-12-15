@@ -151,7 +151,10 @@ fn created(path: &Path) -> Option<u64> {
 }
 
 fn read_mod(path: PathBuf, source: Source) -> Installed {
-    let located = about::locate(&path);
+    let about::Located {
+        about: located,
+        preview,
+    } = about::located(&path);
     let leftover = located.is_none() && source == Source::Workshop;
     let about = match located {
         None => Err(Error::format(said!("no About.xml"))),
@@ -167,7 +170,7 @@ fn read_mod(path: PathBuf, source: Source) -> Installed {
             .into_owned(),
         kinds: kinds(&path),
         code: Code::default(),
-        preview: about::preview(&path),
+        preview,
         git: is_checkout(&path),
         created: created(&path),
         leftover,
