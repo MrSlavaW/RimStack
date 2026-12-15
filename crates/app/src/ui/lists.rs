@@ -371,6 +371,13 @@ impl Lists {
             if let Some(ids) = app.snapshot_named(&line.restore) {
                 super::navigate::go(super::navigate::Go::TakeList(ids), cx);
             }
+        } else if !line.undo.is_empty() {
+            match app.undo_kept_textures(&line.undo) {
+                Ok(()) => notices::say(put(&say!("Textures brought back")), notices::Tone::Ok, cx),
+                Err(problem) => {
+                    notices::say(crate::words::said_of(&problem), notices::Tone::Err, cx)
+                }
+            }
         } else if !line.bring_back.is_empty() {
             let done = app.unhide_folder(std::path::Path::new(&line.bring_back));
             match done {
@@ -651,7 +658,7 @@ impl Lists {
         for (at, line) in self.history.iter().enumerate() {
             let said = put(&line.said);
             let restores = !line.restore.is_empty();
-            let reverts = restores || !line.bring_back.is_empty();
+            let reverts = restores || !line.bring_back.is_empty() || !line.undo.is_empty();
             let held = line.clone();
             shown.push(
                 div()

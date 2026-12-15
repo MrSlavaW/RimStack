@@ -1,0 +1,333 @@
+//! Every texture the active mods share, or share with the game, gathered once for the
+//! Textures tab: read in a job, as it walks every active mod's folders.
+
+use crate::App;
+use rayon::prelude::*;
+use rimstack_core::kept::digests::Digests;
+use rimstack_core::kept::reviews::{self, Judged, Reviews};
+use rimstack_core::mods::hidden::Hidden;
+use rimstack_core::mods::library::ModId;
+use rimstack_core::mods::versions::{self, Item, Owner, Source, Texture, Wanted};
+use rimstack_core::rimworld::engine::Engine;
+use rimstack_core::rimworld::gametextures;
+use rimstack_core::rimworld::paths;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+mod act;
+pub use act::{Planned, Undo};
+pub use reviews::State;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Vanilla,
+    Mods,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Owned {
+    /// The package id; empty for the game.
+    pub key: String,
+    pub name: String,
+    /// In the active load order.
+    pub place: Option<usize>,
+    pub id: Option<ModId>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shown {
+    pub texture: Texture,
+    /// By version, as `texture.versions`.
+    pub pixels: Vec<Option<(u32, u32)>>,
+    /// The earlier version whose file holds the same.
+    pub same_as: Vec<Option<usize>>,
+    pub digests: Vec<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    pub item: Item,
+    pub state: State,
+    /// A version of it is set aside.
+    pub overridden: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tally {
+    pub id: ModId,
+    pub place: usize,
+    pub name: String,
+    pub shared: usize,
+    pub hidden: usize,
+    /// Each other mod it shares textures with: how many, and how many of its own are set aside.
+    pub with: Vec<(ModId, usize, usize)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConflictList {
+    pub mode: Mode,
+    pub game: Owned,
+    /// By `Owner::Mod`'s place.
+    pub owners: Vec<Owned>,
+    pub textures: Vec<Shown>,
+    pub entries: Vec<Entry>,
+    /// The mods sharing any, in load order.
+    pub mods: Vec<Tally>,
+    pub reviewed: usize,
+    pub overrides: usize,
+    pub brought_back: Vec<PathBuf>,
+    pub brought_back_mods: usize,
+    pub vanilla_possible: bool,
+}
+
+impl ConflictList {
+    pub fn owner(&self, owner: Owner) -> &Owned {
+        match owner {
+            Owner::Game => &self.game,
+            Owner::Mod(at) => &self.owners[at],
+        }
+    }
+
+    fn judged(&self, shown: &Shown, hidden: impl Fn(usize) -> bool) -> Vec<Judged> {
+        let versions = shown.texture.versions.iter().enumerate();
+        versions
+            .map(|(at, v)| {
+                (
+                    self.owner(v.owner).key.clone(),
+                    shown.digests[at],
+                    hidden(at),
+                )
+            })
+            .collect()
+    }
+
+    /// As it would be with `chosen` in use where given, by member.
+    fn fingerprint(&self, item: &Item, chosen: &dyn Fn(usize) -> Option<usize>) -> u64 {
+        let members: Vec<(&str, Vec<Judged>, usize)> = item
+            .members
+            .iter()
+            .map(|&t| {
+                let shown = &self.textures[t];
+                let versions = &shown.texture.versions;
+                let (judged, in_use) = match chosen(t) {
+                    Some(c) => (self.judged(shown, |at| at > c), c),
+                    None => (
+                        self.judged(shown, |at| versions[at].hidden),
+                        shown.texture.in_use,
+                    ),
+                };
+                (shown.texture.name.as_str(), judged, in_use)
+            })
+            .collect();
+        let members: Vec<reviews::Member<'_>> = members
+            .iter()
+            .map(|(name, judged, in_use)| (*name, judged.as_slice(), *in_use))
+            .collect();
+        reviews::fingerprint(&members)
+    }
+}
+
+fn dds_pixels(file: &Path) -> Option<(u32, u32)> {
+    let mut header = [0u8; 20];
+    std::fs::File::open(file)
+        .ok()?
+        .read_exact(&mut header)
+        .ok()?;
+    let at = |i: usize| u32::from_le_bytes(header[i..i + 4].try_into().unwrap());
+    (&header[..4] == b"DDS ").then(|| (at(16), at(12)))
+}
+
+fn pixels_of(version: &versions::Version) -> Option<(u32, u32)> {
+    match (&version.source, version.picture()) {
+        (Source::Pack(packed), _) => gametextures::pixels(packed),
+        (Source::Dds, Some(file)) => dds_pixels(file),
+        (_, Some(file)) => image::ImageReader::open(file)
+            .ok()?
+            .with_guessed_format()
+            .ok()?
+            .into_dimensions()
+            .ok(),
+        (_, None) => None,
+    }
+}
+
+fn digest_of(digests: &mut Digests, version: &versions::Version) -> u64 {
+    let read = match (&version.source, version.picture()) {
+        (Source::Pack(packed), _) => digests.of_packed(packed),
+        (_, Some(file)) => digests.of(file),
+        (_, None) => return 0,
+    };
+    read.unwrap_or_default()
+}
+
+fn shown(texture: Texture, digests: &mut Digests) -> Shown {
+    let held: Vec<u64> = texture
+        .versions
+        .iter()
+        .map(|v| digest_of(digests, v))
+        .collect();
+    let same_as = (0..held.len())
+        .map(|at| (0..at).find(|&j| held[at] != 0 && held[j] == held[at]))
+        .collect();
+    Shown {
+        pixels: texture.versions.iter().map(pixels_of).collect(),
+        same_as,
+        digests: held,
+        texture,
+    }
+}
+
+/// Shared, set aside, and the same by other mod.
+type Counted = (usize, usize, BTreeMap<usize, (usize, usize)>);
+
+fn tallies(owners: &[Owned], textures: &[Shown]) -> Vec<Tally> {
+    let mut counts: BTreeMap<usize, Counted> = BTreeMap::new();
+    for shown in textures {
+        let mods: Vec<(usize, bool)> = shown
+            .texture
+            .versions
+            .iter()
+            .filter_map(|v| match v.owner {
+                Owner::Mod(at) => Some((at, v.hidden)),
+                Owner::Game => None,
+            })
+            .collect();
+        for &(at, hidden) in &mods {
+            let held = counts.entry(at).or_default();
+            held.0 += 1;
+            held.1 += usize::from(hidden);
+            for &(other, _) in mods.iter().filter(|(o, _)| *o != at) {
+                let pair = held.2.entry(other).or_default();
+                pair.0 += 1;
+                pair.1 += usize::from(hidden);
+            }
+        }
+    }
+    counts
+        .into_iter()
+        .filter_map(|(at, (shared, hidden, with))| {
+            let owned = &owners[at];
+            Some(Tally {
+                id: owned.id?,
+                place: owned.place?,
+                name: owned.name.clone(),
+                shared,
+                hidden,
+                with: with
+                    .into_iter()
+                    .filter_map(|(o, (n, h))| Some((owners[o].id?, n, h)))
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+impl App {
+    pub fn reviews_file(&self) -> PathBuf {
+        self.data_dir().join("texture-reviews.json")
+    }
+
+    fn digests_file(&self) -> PathBuf {
+        self.data_dir().join("cache").join("texture-digests.json")
+    }
+
+    /// Reads every active mod's textures: call it in a job.
+    pub fn texture_conflicts(&self, mode: Mode) -> Option<ConflictList> {
+        let loaded = self.library();
+        let (library, _) = loaded.as_ref().as_ref().ok()?;
+        let active = self.active_keys(library);
+        let arranged = library.arrange(self.session().current());
+        let mut owners = Vec::new();
+        for (place, m) in arranged.active.iter().enumerate() {
+            let Some((id, installed)) = m.installed.and_then(|id| Some((id, library.get(id)?)))
+            else {
+                continue;
+            };
+            if installed.source == paths::Source::Official {
+                continue;
+            }
+            owners.push((
+                Owned {
+                    key: installed.key().unwrap_or_default(),
+                    name: installed.display_name().to_string(),
+                    place: Some(place),
+                    id: Some(id),
+                },
+                installed.path.clone(),
+            ));
+        }
+        let provided: Vec<_> = owners
+            .par_iter()
+            .enumerate()
+            .map(|(at, (_, root))| {
+                let folders = self.folders_read(library, root, &active);
+                versions::provided(&folders, Owner::Mod(at))
+            })
+            .collect();
+        let wanted = match mode {
+            Mode::Vanilla => Wanted::Vanilla,
+            Mode::Mods => Wanted::Mods,
+        };
+        let found = versions::gather(&self.game_textures(), &provided, wanted);
+        let digests_file = self.digests_file();
+        let mut digests = Digests::read(&digests_file);
+        let textures: Vec<Shown> = found.into_iter().map(|t| shown(t, &mut digests)).collect();
+        if let Err(problem) = digests.write(&digests_file) {
+            rimstack_core::problem!("{problem}");
+        }
+        let folders: Vec<PathBuf> = owners.iter().map(|(_, root)| root.clone()).collect();
+        let owners: Vec<Owned> = owners.into_iter().map(|(owned, _)| owned).collect();
+        let brought_back = Hidden::read(&self.hidden_file()).brought_back();
+        let brought_back_mods = brought_back
+            .iter()
+            .filter_map(|file| folders.iter().position(|root| file.starts_with(root)))
+            .collect::<BTreeSet<_>>()
+            .len();
+        let mut list = ConflictList {
+            mode,
+            game: Owned {
+                key: String::new(),
+                name: "RimWorld".into(),
+                place: None,
+                id: None,
+            },
+            mods: tallies(&owners, &textures),
+            owners,
+            textures,
+            entries: Vec::new(),
+            reviewed: 0,
+            overrides: 0,
+            brought_back,
+            brought_back_mods,
+            vanilla_possible: library.engine() == Engine::Waylith,
+        };
+        let plain: Vec<Texture> = list.textures.iter().map(|s| s.texture.clone()).collect();
+        let reviews = Reviews::read(&self.reviews_file());
+        list.entries = versions::sets(&plain)
+            .into_iter()
+            .map(|item| {
+                let fingerprint = list.fingerprint(&item, &|_| None);
+                let overridden = item.members.iter().any(|&t| {
+                    let versions = &list.textures[t].texture.versions;
+                    versions.iter().any(|v| v.hidden)
+                });
+                Entry {
+                    state: reviews.state(&item.key, fingerprint),
+                    item,
+                    overridden,
+                }
+            })
+            .collect();
+        list.reviewed = list
+            .entries
+            .iter()
+            .filter(|e| e.state == State::Reviewed)
+            .count();
+        list.overrides = list.entries.iter().filter(|e| e.overridden).count();
+        Some(list)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,305 @@
+use super::ConflictList;
+use crate::App;
+use rimstack_core::base::error::Error;
+use rimstack_core::kept::reviews::{Review, Reviews, State};
+use rimstack_core::mods::hidden::Hidden;
+use rimstack_core::mods::versions::{self, Change, Refused};
+use rimstack_core::{said, say, say_n};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+/// What one action changed, to put back exactly that.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Undo {
+    /// Textures by their PNG's name.
+    hide: Vec<PathBuf>,
+    show: Vec<PathBuf>,
+    reviews: Vec<(String, Option<Review>)>,
+}
+
+/// A choice for one entry, before anything is renamed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planned {
+    pub entry: usize,
+    pub change: Change,
+    pub owner: String,
+    /// By member texture, the version chosen.
+    chosen: Vec<(usize, usize)>,
+}
+
+/// `Hidden` takes a texture by its PNG's name and sets its DDS aside with it.
+fn as_png(file: &Path) -> PathBuf {
+    file.with_extension("png")
+}
+
+fn pngs(files: &[PathBuf]) -> Vec<PathBuf> {
+    let unique: BTreeSet<PathBuf> = files.iter().map(|f| as_png(f)).collect();
+    unique.into_iter().collect()
+}
+
+impl Undo {
+    fn to_kept(&self) -> String {
+        let text = |files: &[PathBuf]| -> Vec<String> {
+            files
+                .iter()
+                .map(|f| f.to_string_lossy().into_owned())
+                .collect()
+        };
+        json!({"hide": text(&self.hide), "show": text(&self.show)}).to_string()
+    }
+
+    /// The files alone: a review from the history is left as it is now.
+    pub fn from_kept(kept: &str) -> Option<Self> {
+        let value: Value = serde_json::from_str(kept).ok()?;
+        let files = |key: &str| -> Option<Vec<PathBuf>> {
+            let listed = value.get(key)?.as_array()?;
+            listed
+                .iter()
+                .map(|f| Some(PathBuf::from(f.as_str()?)))
+                .collect()
+        };
+        Some(Undo {
+            hide: files("hide")?,
+            show: files("show")?,
+            reviews: Vec::new(),
+        })
+    }
+}
+
+impl App {
+    fn plan_use(&self, list: &ConflictList, entry: usize, owner: &str) -> Result<Planned, Error> {
+        let item = &list.entries[entry].item;
+        let mut planned = Planned {
+            entry,
+            change: Change::default(),
+            owner: owner.to_string(),
+            chosen: Vec::new(),
+        };
+        for &t in &item.members {
+            let texture = &list.textures[t].texture;
+            let versions = &texture.versions;
+            let Some(at) = versions
+                .iter()
+                .position(|v| list.owner(v.owner).key == owner)
+            else {
+                continue;
+            };
+            match versions::to_use(texture, at) {
+                Ok(change) => {
+                    planned.change.hide.extend(change.hide);
+                    planned.change.show.extend(change.show);
+                    planned.chosen.push((t, at));
+                }
+                Err(Refused::Packed(packed)) => {
+                    let name = &list.owner(packed).name;
+                    return Err(Error::refused(said!(
+                        "{} has this texture in its pack: it can only lose by loading earlier",
+                        name
+                    )));
+                }
+            }
+        }
+        Ok(planned)
+    }
+
+    pub fn use_version(
+        &self,
+        list: &ConflictList,
+        entry: usize,
+        owner: &str,
+    ) -> Result<Undo, Error> {
+        let planned = self.plan_use(list, entry, owner)?;
+        let undo = self.apply(list, std::slice::from_ref(&planned))?;
+        let texture = &list.entries[entry].item.key;
+        let name = list
+            .owners
+            .iter()
+            .find(|o| o.key == owner)
+            .map_or(&list.game.name, |o| &o.name);
+        self.note(
+            say!("Used {}'s version of {}", name, texture),
+            self.revert_of(&undo),
+        );
+        Ok(undo)
+    }
+
+    /// Every entry where `loser`'s version is in use and `winner` has one.
+    pub fn preference(&self, list: &ConflictList, winner: &str, loser: &str) -> Vec<Planned> {
+        (0..list.entries.len())
+            .filter(|&entry| {
+                list.entries[entry].item.members.iter().any(|&t| {
+                    let texture = &list.textures[t].texture;
+                    let used = &texture.versions[texture.in_use];
+                    let has = |key: &str| {
+                        texture
+                            .versions
+                            .iter()
+                            .any(|v| list.owner(v.owner).key == key)
+                    };
+                    list.owner(used.owner).key == loser && has(winner)
+                })
+            })
+            .filter_map(|entry| self.plan_use(list, entry, winner).ok())
+            .collect()
+    }
+
+    pub fn prefer(&self, list: &ConflictList, planned: &[Planned]) -> Result<Undo, Error> {
+        let undo = self.apply(list, planned)?;
+        if let Some(first) = planned.first() {
+            let name = list
+                .owners
+                .iter()
+                .find(|o| o.key == first.owner)
+                .map_or("", |o| o.name.as_str());
+            let said = say_n!(
+                planned.len(),
+                "Preferred {} for {} texture",
+                "Preferred {} for {} textures",
+                name
+            );
+            self.note(said, self.revert_of(&undo));
+        }
+        Ok(undo)
+    }
+
+    fn revert_of(&self, undo: &Undo) -> String {
+        match undo.hide.is_empty() && undo.show.is_empty() {
+            true => String::new(),
+            false => format!("textures {}", undo.to_kept()),
+        }
+    }
+
+    fn apply(&self, list: &ConflictList, planned: &[Planned]) -> Result<Undo, Error> {
+        let file = self.hidden_file();
+        let mut hidden = Hidden::read(&file);
+        let mut undo = Undo::default();
+        let show: Vec<PathBuf> = planned.iter().flat_map(|p| p.change.show.clone()).collect();
+        let hide: Vec<PathBuf> = planned.iter().flat_map(|p| p.change.hide.clone()).collect();
+        let mut done = Ok(());
+        for png in pngs(&show) {
+            done = hidden.unhide(&png);
+            if done.is_err() {
+                break;
+            }
+            undo.hide.push(png);
+        }
+        if done.is_ok() {
+            for png in pngs(&hide) {
+                done = hidden.hide(&png);
+                if done.is_err() {
+                    break;
+                }
+                undo.show.push(png);
+            }
+        }
+        if let Err(problem) = done {
+            let _ = self.put_back(&mut hidden, &undo);
+            let written = hidden.write(&file);
+            self.textures_changed();
+            return Err(written.err().unwrap_or(problem));
+        }
+        hidden.write(&file)?;
+        let reviews_file = self.reviews_file();
+        let mut reviews = Reviews::read(&reviews_file);
+        for planned in planned {
+            let item = &list.entries[planned.entry].item;
+            let chosen = |t: usize| {
+                planned
+                    .chosen
+                    .iter()
+                    .find(|(m, _)| *m == t)
+                    .map(|(_, v)| *v)
+            };
+            let review = Review {
+                fingerprint: list.fingerprint(item, &chosen),
+                chose: planned.owner.clone(),
+                at: crate::workspace::now_secs(),
+            };
+            let was = reviews.mark(&item.key, review);
+            undo.reviews.push((item.key.clone(), was));
+        }
+        reviews.write(&reviews_file)?;
+        self.textures_changed();
+        Ok(undo)
+    }
+
+    fn put_back(&self, hidden: &mut Hidden, undo: &Undo) -> Result<(), Error> {
+        for png in &undo.show {
+            hidden.unhide(png)?;
+        }
+        for png in &undo.hide {
+            hidden.hide(png)?;
+        }
+        Ok(())
+    }
+
+    /// Renames nothing: what the view shows of it changes in place.
+    pub fn keep_current(&self, list: &ConflictList, entry: usize) -> Result<(Undo, State), Error> {
+        let item = &list.entries[entry].item;
+        let in_use = |t: usize| {
+            let texture = &list.textures[t].texture;
+            list.owner(texture.versions[texture.in_use].owner)
+                .key
+                .clone()
+        };
+        let review = Review {
+            fingerprint: list.fingerprint(item, &|_| None),
+            chose: item.members.first().map(|&t| in_use(t)).unwrap_or_default(),
+            at: crate::workspace::now_secs(),
+        };
+        let file = self.reviews_file();
+        let mut reviews = Reviews::read(&file);
+        let was = reviews.mark(&item.key, review);
+        reviews.write(&file)?;
+        let undo = Undo {
+            reviews: vec![(item.key.clone(), was)],
+            ..Undo::default()
+        };
+        Ok((undo, State::Reviewed))
+    }
+
+    pub fn undo_textures(&self, undo: &Undo) -> Result<(), Error> {
+        if !undo.hide.is_empty() || !undo.show.is_empty() {
+            let file = self.hidden_file();
+            let mut hidden = Hidden::read(&file);
+            let done = self.put_back(&mut hidden, undo);
+            let written = hidden.write(&file);
+            self.textures_changed();
+            done.and(written)?;
+        }
+        if !undo.reviews.is_empty() {
+            let file = self.reviews_file();
+            let mut reviews = Reviews::read(&file);
+            for (key, was) in undo.reviews.iter().rev() {
+                reviews.restore(key, was.clone());
+            }
+            reviews.write(&file)?;
+        }
+        Ok(())
+    }
+
+    pub fn undo_kept_textures(&self, kept: &str) -> Result<(), Error> {
+        let undo = Undo::from_kept(kept)
+            .ok_or_else(|| Error::format(format!("not a texture choice kept: {kept}")))?;
+        self.undo_textures(&undo)
+    }
+
+    /// Files Steam put back, by their own names: how many were set aside again.
+    pub fn set_aside_again(&self, files: &[PathBuf]) -> Result<usize, Error> {
+        let file = self.hidden_file();
+        let mut hidden = Hidden::read(&file);
+        let mut done = 0;
+        let mut result = Ok(());
+        for png in pngs(files) {
+            result = hidden.hide_again(&png);
+            if result.is_err() {
+                break;
+            }
+            done += 1;
+        }
+        let written = hidden.write(&file);
+        self.textures_changed();
+        result.and(written).map(|()| done)
+    }
+}

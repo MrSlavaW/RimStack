@@ -22,7 +22,7 @@ impl App {
         Some(found.0)
     }
 
-    fn game_textures(&self) -> BTreeMap<String, Packed> {
+    pub(super) fn game_textures(&self) -> BTreeMap<String, Packed> {
         let game = self.paths().game.clone();
         game.map(|game| gametextures::packed(&game))
             .unwrap_or_default()

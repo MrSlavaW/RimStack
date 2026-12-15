@@ -37,6 +37,22 @@ pub struct Version {
     pub hidden: bool,
 }
 
+impl Version {
+    /// The loose file its picture is read from, set aside or not; `None` for a packed one.
+    pub fn picture(&self) -> Option<&Path> {
+        let wanted = match self.source {
+            Source::Pack(_) => return None,
+            Source::Dds => "dds",
+            Source::Png => "png",
+        };
+        self.files.iter().map(PathBuf::as_path).find(|file| {
+            let own = hidden::original_of(file).unwrap_or_else(|| file.to_path_buf());
+            own.extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case(wanted))
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Texture {
     pub name: String,

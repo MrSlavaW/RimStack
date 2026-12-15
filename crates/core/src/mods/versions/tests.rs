@@ -100,7 +100,8 @@ fn a_loose_dds_makes_the_version() {
     assert_eq!(
         files,
         [root.join("Textures/x.dds"), root.join("Textures/x.png")]
-    );
+    );    let dds = root.join("Textures/x.dds");
+    assert_eq!(found["x"].picture(), Some(dds.as_path()));
 }
 
 #[test]
@@ -129,7 +130,9 @@ fn a_hidden_png_with_its_pack_entry_is_not_hidden() {
     assert_eq!(
         found["z"].files,
         [root.join("Textures/z.png.rimstack-hidden")]
-    );
+    );    let renamed = root.join("Textures/z.png.rimstack-hidden");
+    assert_eq!(found["z"].picture(), Some(renamed.as_path()));
+    assert_eq!(found["x"].picture(), None);
 }
 
 #[test]

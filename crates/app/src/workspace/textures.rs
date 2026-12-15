@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 mod compared;
+pub mod conflict_list;
 mod faint;
 mod folders;
 pub(crate) mod game;
