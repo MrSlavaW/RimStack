@@ -1,3 +1,4 @@
+pub mod conflicts;
 mod files;
 mod row;
 mod screen;
@@ -9,7 +10,7 @@ use crate::changes::Changes;
 use crate::words::put;
 use crate::workspace::textures::{Refused, SpareFound};
 use files::{FileList, Group, Item, Note, Which};
-use gpui::{Context, Window};
+use gpui::{AppContext, Context, Window};
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::textures::Row;
@@ -22,8 +23,19 @@ const READS: Changes = Changes::LIBRARY
     .or(Changes::LOAD_ORDER)
     .or(Changes::LANGUAGE);
 
+/// What the tab shows: the textures the mods share, or the mods' files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pane {
+    Conflicts,
+    Files,
+}
+
 pub struct Textures {
     unseen: crate::ui::section::Unseen,
+    /// `None` until chosen: then the game's version decides.
+    chosen_pane: Option<Pane>,
+    pub(crate) conflicts: gpui::Entity<conflicts::ConflictsView>,
+    shown: bool,
     demo: bool,
     rows: Rc<Vec<Row>>,
     /// Up to 1.6, where a DDS loads faster; `None` until the mods are counted.
@@ -57,6 +69,9 @@ impl Textures {
             .set_reduce_motion(theme.appearance.reduce_motion);
         let mut textures = Self {
             unseen: Default::default(),
+            chosen_pane: None,
+            conflicts: cx.new(conflicts::ConflictsView::new),
+            shown: false,
             demo,
             rows: Rc::default(),
             dds_faster: None,
@@ -112,6 +127,7 @@ impl Textures {
             |textures, counted, cx| {
                 textures.rows = Rc::new(counted.rows);
                 textures.dds_faster = Some(counted.converts);
+                textures.tell_conflicts(cx);
                 textures.busy = false;
                 textures.count(cx);
                 cx.notify();
@@ -401,5 +417,45 @@ impl crate::ui::section::Shown for Textures {
         if let Some(missed) = self.unseen.shown(shown) {
             self.heard(missed, cx);
         }
+        self.shown = shown;
+        self.tell_conflicts(cx);
+    }
+}
+
+impl Textures {
+    /// From 1.7 the conflicts, where the files have little left to do; up to 1.6 the files.
+    pub fn pane(&self) -> Pane {
+        self.chosen_pane.unwrap_or(match self.dds_faster {
+            Some(false) => Pane::Conflicts,
+            _ => Pane::Files,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn counted(&self) -> bool {
+        self.dds_faster.is_some()
+    }
+
+    pub fn choose_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        self.chosen_pane = Some(pane);
+        self.tell_conflicts(cx);
+        cx.notify();
+    }
+
+    fn tell_conflicts(&mut self, cx: &mut Context<Self>) {
+        let shown = self.shown && self.pane() == Pane::Conflicts;
+        self.conflicts
+            .update(cx, |view, cx| view.set_shown(shown, cx));
+    }
+
+    pub fn show_conflicts(
+        &mut self,
+        mode: crate::workspace::textures::conflict_list::Mode,
+        narrow: conflicts::Narrow,
+        cx: &mut Context<Self>,
+    ) {
+        self.conflicts
+            .update(cx, |view, cx| view.show(mode, narrow, cx));
+        self.choose_pane(Pane::Conflicts, cx);
     }
 }

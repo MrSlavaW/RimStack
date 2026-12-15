@@ -199,7 +199,7 @@ impl DetailsView {
                                     "Both mods' versions of each shared texture, side by side"
                                 )))
                                 .on_click(
-                                    self.on_mods(move |mods, cx| mods.compare_with(other, cx)),
+                                    self.on_mods(move |mods, cx| mods.conflicts_with(other, cx)),
                                 ),
                         )
                         .when(loses, |d| {
@@ -481,7 +481,9 @@ impl DetailsView {
                                     .tip(put(&say!(
                                         "This mod's textures side by side with vanilla"
                                     )))
-                                    .on_click(self.on_mods(|mods, cx| mods.compare_with_game(cx))),
+                                    .on_click(
+                                        self.on_mods(|mods, cx| mods.conflicts_with_game(cx)),
+                                    ),
                             ),
                     )
                     .into_any_element(),

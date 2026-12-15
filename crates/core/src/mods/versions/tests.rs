@@ -29,7 +29,7 @@ fn pack(root: &Path, entries: &[(&str, &[u8])]) {
 
 fn mod_of(files: &[&str], place: usize) -> (tempfile::TempDir, BTreeMap<String, Version>) {
     let (tmp, root) = folder(files);
-    let found = provided(&[root], Owner::Mod(place));
+    let found = provided(&[root], Owner::Mod(place), true);
     (tmp, found)
 }
 
@@ -93,14 +93,15 @@ fn mod_conflicts_need_two_mods() {
 #[test]
 fn a_loose_dds_makes_the_version() {
     let (_t, root) = folder(&["Textures/x.png", "Textures/x.dds"]);
-    let found = provided(std::slice::from_ref(&root), Owner::Mod(0));
+    let found = provided(std::slice::from_ref(&root), Owner::Mod(0), true);
     assert_eq!(found["x"].source, Source::Dds);
     let mut files = found["x"].files.clone();
     files.sort();
     assert_eq!(
         files,
         [root.join("Textures/x.dds"), root.join("Textures/x.png")]
-    );    let dds = root.join("Textures/x.dds");
+    );
+    let dds = root.join("Textures/x.dds");
     assert_eq!(found["x"].picture(), Some(dds.as_path()));
 }
 
@@ -111,10 +112,13 @@ fn a_pack_entry_without_a_loose_dds_makes_the_version() {
         &root,
         &[("Textures/x.png.dds", b""), ("Textures/y.png.dds", b"")],
     );
-    let found = provided(std::slice::from_ref(&root), Owner::Mod(0));
+    let found = provided(std::slice::from_ref(&root), Owner::Mod(0), true);
     assert!(matches!(found["x"].source, Source::Pack(_)));
     assert!(matches!(found["y"].source, Source::Pack(_)));
     assert!(found["y"].files.is_empty());
+    let before_1_7 = provided(std::slice::from_ref(&root), Owner::Mod(0), false);
+    assert_eq!(before_1_7["x"].source, Source::Png);
+    assert!(!before_1_7.contains_key("y"));
 }
 
 #[test]
@@ -124,13 +128,14 @@ fn a_hidden_png_with_its_pack_entry_is_not_hidden() {
         "Textures/z.png.rimstack-hidden",
     ]);
     pack(&root, &[("Textures/x.png.dds", b"")]);
-    let found = provided(std::slice::from_ref(&root), Owner::Mod(0));
+    let found = provided(std::slice::from_ref(&root), Owner::Mod(0), true);
     assert!(!found["x"].hidden);
     assert!(found["z"].hidden);
     assert_eq!(
         found["z"].files,
         [root.join("Textures/z.png.rimstack-hidden")]
-    );    let renamed = root.join("Textures/z.png.rimstack-hidden");
+    );
+    let renamed = root.join("Textures/z.png.rimstack-hidden");
     assert_eq!(found["z"].picture(), Some(renamed.as_path()));
     assert_eq!(found["x"].picture(), None);
 }

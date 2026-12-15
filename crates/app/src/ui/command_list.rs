@@ -280,7 +280,15 @@ impl Shell {
             say!("Compare with vanilla"),
             &order,
             none.clone(),
-            Rc::new(|_, _, cx| super::navigate::go(super::navigate::Go::CompareWithGame, cx)),
+            Rc::new(|_, _, cx| {
+                super::navigate::go(
+                    super::navigate::Go::TextureConflicts(
+                        crate::workspace::textures::conflict_list::Mode::Vanilla,
+                        super::textures::conflicts::Narrow::Everything,
+                    ),
+                    cx,
+                )
+            }),
         );
         push(
             !demo,

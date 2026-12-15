@@ -90,7 +90,7 @@ fn named(dir: &Path, file: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn read_folder(folder: &Path, into: &mut BTreeMap<String, Loose>) {
+fn read_folder(folder: &Path, packs: bool, into: &mut BTreeMap<String, Loose>) {
     if let Some(dir) = textures_folder(folder) {
         for file in crate::base::walk::files(&dir) {
             let Some(name) = named(&dir, &file) else {
@@ -113,6 +113,9 @@ fn read_folder(folder: &Path, into: &mut BTreeMap<String, Loose>) {
                 }
             }
         }
+    }
+    if !packs {
+        return;
     }
     for (texture, packed) in gametextures::packed_in(&folder.join("Assets.zip")) {
         into.entry(texture).or_default().packed = Some(packed);
@@ -145,11 +148,12 @@ impl Loose {
 }
 
 /// One mod's textures, its load folders given first to last: a later folder's file wins.
-pub fn provided(load_folders: &[PathBuf], owner: Owner) -> BTreeMap<String, Version> {
+/// `packs` from 1.7, where the game reads a folder's `Assets.zip`.
+pub fn provided(load_folders: &[PathBuf], owner: Owner, packs: bool) -> BTreeMap<String, Version> {
     let mut found: BTreeMap<String, Loose> = BTreeMap::new();
     for folder in load_folders {
         let mut own = BTreeMap::new();
-        read_folder(folder, &mut own);
+        read_folder(folder, packs, &mut own);
         for (texture, loose) in own {
             let held = found.entry(texture).or_default();
             held.png = loose.png.or(held.png.take());

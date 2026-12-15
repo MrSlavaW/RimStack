@@ -257,12 +257,13 @@ impl App {
                 installed.path.clone(),
             ));
         }
+        let packs = library.engine() == Engine::Waylith;
         let provided: Vec<_> = owners
             .par_iter()
             .enumerate()
             .map(|(at, (_, root))| {
                 let folders = self.folders_read(library, root, &active);
-                versions::provided(&folders, Owner::Mod(at))
+                versions::provided(&folders, Owner::Mod(at), packs)
             })
             .collect();
         let wanted = match mode {
@@ -300,7 +301,7 @@ impl App {
             overrides: 0,
             brought_back,
             brought_back_mods,
-            vanilla_possible: library.engine() == Engine::Waylith,
+            vanilla_possible: packs,
         };
         let plain: Vec<Texture> = list.textures.iter().map(|s| s.texture.clone()).collect();
         let reviews = Reviews::read(&self.reviews_file());

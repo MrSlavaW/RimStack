@@ -156,7 +156,7 @@ impl Textures {
                 d.child(
                     Btn::new("compare-all-game", put(&say!("Compare with vanilla")))
                         .tip(put(&say!("All vanilla textures your active mods replace, in one list")))
-                        .on_click(|_, _, cx| crate::ui::navigate::go(crate::ui::navigate::Go::CompareWithGame, cx)),
+                        .on_click(|_, _, cx| crate::ui::navigate::go(crate::ui::navigate::Go::TextureConflicts(crate::workspace::textures::conflict_list::Mode::Vanilla, crate::ui::textures::conflicts::Narrow::Everything), cx)),
                 )
                 .child(
                         Btn::new("find-spare", put(&say!("Find spare DDS files")))
@@ -651,9 +651,44 @@ impl Textures {
     }
 }
 
+impl Textures {
+    /// Conflicts or Files, at the top of either pane.
+    pub(super) fn pane_switch(&self, cx: &mut Context<Self>) -> Choice {
+        let panes = [say!("Conflicts"), say!("Files")].map(|s| SharedString::from(put(&s)));
+        let at = match self.pane() {
+            super::Pane::Conflicts => 0,
+            super::Pane::Files => 1,
+        };
+        Choice::new("textures-pane", panes.to_vec(), at)
+            .title(put(&say!("Show")))
+            .on_pick(crate::ui::act(
+                cx,
+                |textures: &mut Self, at: usize, _, cx| {
+                    let pane = [super::Pane::Conflicts, super::Pane::Files][at.min(1)];
+                    textures.choose_pane(pane, cx);
+                },
+            ))
+    }
+}
+
 impl Render for Textures {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
+        let switch = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(theme.header())
+            .px(theme::GAP_LARGE)
+            .child(self.pane_switch(cx));
+        if self.pane() == super::Pane::Conflicts {
+            return div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(switch)
+                .child(div().flex_1().min_h_0().child(self.conflicts.clone()));
+        }
         let rows = self.rows.clone();
         let shown = shown(&rows, self.active_only, self.converts());
         let listed = self.listed(&shown, &theme);
@@ -676,6 +711,7 @@ impl Render for Textures {
                     .flex_1()
                     .min_w_0()
                     .h_full()
+                    .child(switch)
                     .child(self.summary(&shown, &theme, cx))
                     .children(self.confirm(&shown, &theme, cx))
                     .child(heading)

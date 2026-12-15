@@ -246,6 +246,13 @@ impl Shell {
                     .mods
                     .update(cx, |mods, cx| mods.compare_every_mod(cx));
             }
+            Go::TextureConflicts(mode, narrow) => {
+                self.go(Section::Textures, cx);
+                let textures: Entity<super::textures::Textures> = self.sections.get(cx);
+                textures.update(cx, |textures, cx| {
+                    textures.show_conflicts(*mode, *narrow, cx)
+                });
+            }
             Go::Browse(text) => {
                 let (text, workshop) = (text.clone(), self.workshop(cx));
                 workshop.update(cx, |workshop, cx| workshop.browse(text, cx));
