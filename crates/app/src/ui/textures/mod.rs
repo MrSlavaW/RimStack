@@ -41,7 +41,12 @@ pub struct Textures {
     pub(crate) stop: Arc<AtomicBool>,
     scroll: Scrolling,
     focus: gpui::FocusHandle,
+    listed: Option<(ListedFor, screen::Listed)>,
 }
+
+/// What the list's rows are made from: the rows counted, whether only active mods show,
+/// whether textures convert, the row's height and the language.
+type ListedFor = (usize, bool, bool, gpui::Pixels, usize);
 
 impl Textures {
     pub fn new(demo: bool, cx: &mut Context<Self>) -> Self {
@@ -67,6 +72,7 @@ impl Textures {
             stop: Arc::default(),
             scroll,
             focus: cx.focus_handle(),
+            listed: None,
         };
         if !demo {
             textures.hear(cx);

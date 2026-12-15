@@ -334,9 +334,43 @@ impl Textures {
             .into_any_element()
     }
 
+    /// Made again only when what it is made from changed, not at each progress note.
+    fn listed(&mut self, shown: &TexturesShown<'_>, theme: &Theme) -> Listed {
+        let row = theme.row();
+        let made_for = (
+            Rc::as_ptr(&self.rows) as usize,
+            self.active_only,
+            self.converts(),
+            row,
+            crate::words::in_use(),
+        );
+        if let Some((was, listed)) = &self.listed
+            && *was == made_for
+        {
+            return listed.clone();
+        }
+        let listed = Listed {
+            tops: (0..=shown.rows.len())
+                .map(|at| theme::GAP_TINY + row * at as f32)
+                .collect::<Vec<_>>()
+                .into(),
+            ids: shown.rows.iter().map(|r| r.row.id).collect(),
+            rows: Rc::new(
+                shown
+                    .rows
+                    .iter()
+                    .map(|r: &RowShown<'_>| (r.row.clone(), put(&r.said)))
+                    .collect(),
+            ),
+        };
+        self.listed = Some((made_for, listed.clone()));
+        listed
+    }
+
     fn list(
         &self,
         shown: &TexturesShown<'_>,
+        listed: Listed,
         columns: Columns,
         theme: &Theme,
         window: &Window,
@@ -384,11 +418,11 @@ impl Textures {
                 .into_any_element();
         }
         let row = theme.row();
-        let tops: Rc<[Pixels]> = (0..=shown.rows.len())
-            .map(|at| theme::GAP_TINY + row * at as f32)
-            .collect::<Vec<_>>()
-            .into();
-        let ids: Vec<_> = shown.rows.iter().map(|r| r.row.id).collect();
+        let Listed {
+            tops,
+            ids,
+            rows: rows_shown,
+        } = listed;
         let current = self
             .selected
             .and_then(|id| ids.iter().position(|i| *i == id));
@@ -396,13 +430,6 @@ impl Textures {
         let me = cx.entity().downgrade();
         let busy = self.busy;
         let theme_owned = theme.clone();
-        let rows_shown: Rc<Vec<(rimstack_core::mods::textures::Row, String)>> = Rc::new(
-            shown
-                .rows
-                .iter()
-                .map(|r: &RowShown<'_>| (r.row.clone(), put(&r.said)))
-                .collect(),
-        );
         let (selected, converts) = (self.selected, self.converts());
         let columns = Rc::new(columns);
         let list = rows(
@@ -629,6 +656,7 @@ impl Render for Textures {
         let theme = cx.global::<Theme>().clone();
         let rows = self.rows.clone();
         let shown = shown(&rows, self.active_only, self.converts());
+        let listed = self.listed(&shown, &theme);
         let side = self.side(&shown, &theme, window, cx);
         let list_width = window.viewport_size().width
             - if side.is_some() {
@@ -651,8 +679,15 @@ impl Render for Textures {
                     .child(self.summary(&shown, &theme, cx))
                     .children(self.confirm(&shown, &theme, cx))
                     .child(heading)
-                    .child(self.list(&shown, columns, &theme, window, cx)),
+                    .child(self.list(&shown, listed, columns, &theme, window, cx)),
             )
             .children(side)
     }
+}
+
+#[derive(Clone)]
+pub(super) struct Listed {
+    tops: Rc<[Pixels]>,
+    ids: Rc<[rimstack_core::mods::library::ModId]>,
+    rows: Rc<Vec<(rimstack_core::mods::textures::Row, String)>>,
 }
