@@ -195,10 +195,7 @@ impl App {
     }
 
     pub fn back_up_newest_save(&self, into: &str, kept: usize) -> Result<(), Error> {
-        let Some(newest) = self
-            .saves_dir()
-            .and_then(|dir| saves::list(&dir).into_iter().next())
-        else {
+        let Some(newest) = self.saves_dir().and_then(|dir| saves::newest(&dir)) else {
             return Ok(());
         };
         let backups = self.data_dir().join(into);

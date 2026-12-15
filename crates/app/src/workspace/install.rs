@@ -121,12 +121,11 @@ impl Install {
 
     pub fn newest_save(&self) -> Arc<Option<HashSet<String>>> {
         let read = || {
-            let saves = self
-                .paths
-                .config
-                .as_ref()
-                .map(|config| rimstack_core::rimworld::saves::list(&config.join("Saves")));
-            let header = saves.and_then(|saves| saves.into_iter().next()?.header.ok());
+            let saves =
+                self.paths.config.as_ref().and_then(|config| {
+                    rimstack_core::rimworld::saves::newest(&config.join("Saves"))
+                });
+            let header = saves.and_then(|save| save.header.ok());
             let ids = header.map(|header| {
                 let ids = header.mod_ids.iter();
                 ids.map(|id| rimstack_core::rimworld::id::split_steam(id).0)

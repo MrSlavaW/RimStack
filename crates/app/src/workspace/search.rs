@@ -74,9 +74,7 @@ impl App {
             let before = self.snapshot("@hunt", &list);
             self.note_change(say!("Began finding the broken mod"), before.as_deref());
         }
-        let newest = self
-            .saves_dir()
-            .and_then(|dir| saves::list(&dir).into_iter().next());
+        let newest = self.saves_dir().and_then(|dir| saves::newest(&dir));
         if let Some(save) = newest {
             let kept = self.data_dir().join("save-before-search");
             let copied = saves::back_up(&save.path, &kept, super::now_secs(), SAVES_BEFORE_SEARCH);

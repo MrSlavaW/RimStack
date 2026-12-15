@@ -95,12 +95,42 @@ fn parse_header(text: &str) -> Result<Header, Error> {
     })
 }
 
-/// Newest first; a missing folder has no saves.
+/// Newest first; a missing folder has no saves. The headers are read on all cores.
 pub fn list(dir: &Path) -> Vec<SaveFile> {
+    use rayon::prelude::*;
+    unread(dir).into_par_iter().map(Unread::read).collect()
+}
+
+/// The newest save, its header alone read.
+pub fn newest(dir: &Path) -> Option<SaveFile> {
+    unread(dir).into_iter().next().map(Unread::read)
+}
+
+struct Unread {
+    path: PathBuf,
+    name: String,
+    modified: u64,
+    bytes: u64,
+}
+
+impl Unread {
+    fn read(self) -> SaveFile {
+        SaveFile {
+            header: read_header(&self.path),
+            path: self.path,
+            name: self.name,
+            modified: self.modified,
+            bytes: self.bytes,
+        }
+    }
+}
+
+/// Newest first, each header yet to be read.
+fn unread(dir: &Path) -> Vec<Unread> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut saves: Vec<SaveFile> = entries
+    let mut saves: Vec<Unread> = entries
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("rws")))
@@ -108,7 +138,7 @@ pub fn list(dir: &Path) -> Vec<SaveFile> {
             let meta = std::fs::metadata(&path).ok();
             let modified = meta.as_ref().and_then(|m| m.modified().ok());
             let since = modified.and_then(|t| t.duration_since(UNIX_EPOCH).ok());
-            SaveFile {
+            Unread {
                 name: path
                     .file_stem()
                     .unwrap_or_default()
@@ -116,7 +146,6 @@ pub fn list(dir: &Path) -> Vec<SaveFile> {
                     .into_owned(),
                 modified: since.map_or(0, |d| d.as_secs()),
                 bytes: meta.map_or(0, |m| m.len()),
-                header: read_header(&path),
                 path,
             }
         })
