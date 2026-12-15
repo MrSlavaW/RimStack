@@ -88,18 +88,37 @@ const SETTLE_AT_MOST: Duration = Duration::from_secs(10);
 
 type Write = Box<dyn FnOnce() + Send>;
 
+/// Writes of what was kept in memory that failed, for the notices to tell.
+#[derive(Clone)]
+pub(crate) struct Unwritten {
+    said: Arc<Mutex<Vec<rimstack_core::base::sentence::Sentence>>>,
+    bus: Arc<crate::changes::Bus>,
+}
+
+impl Unwritten {
+    pub(crate) fn tell(&self, problem: &rimstack_core::base::error::Error) {
+        rimstack_core::problem!("{problem}");
+        let said = rimstack_core::say!("Not saved: {}", problem.within());
+        self.said.held().push(said);
+        self.bus.publish(crate::changes::Changes::UNWRITTEN);
+    }
+}
+
 /// `value`, already kept in memory, written to `file` off this thread: once for however many
-/// are asked while one is written, the newest, and a failure reported.
+/// are asked while one is written, the newest, and a failure told. Asked while the lock on
+/// `value` is held, so that a newer value is never asked first.
 fn write_behind<T: Send + 'static>(
     writes: &crate::jobs::Single<T>,
+    unwritten: &Unwritten,
     file: PathBuf,
     value: T,
     write: fn(&T, &Path) -> Result<(), rimstack_core::base::error::Error>,
 ) {
     let name = format!("{} written", file.display());
+    let unwritten = unwritten.clone();
     writes.ask(&name, value, move |value| {
         if let Err(problem) = write(&value, &file) {
-            rimstack_core::problem!("{problem}");
+            unwritten.tell(&problem);
         }
     });
 }
@@ -184,6 +203,7 @@ pub struct App {
     records_waiting: Arc<Mutex<std::collections::VecDeque<Write>>>,
     records_writes: crate::jobs::Single<()>,
     bus: Arc<crate::changes::Bus>,
+    unwritten: Unwritten,
 }
 
 impl App {
@@ -217,6 +237,7 @@ impl App {
     ) -> Self {
         let settings_dir = settings_root.join("RimStack");
         let web: Arc<dyn Transport> = Arc::new(Web::default());
+        let bus = Arc::<crate::changes::Bus>::default();
         Self {
             settings: RwLock::new(Settings::read(&settings_dir.join("settings.json"))),
             prefs: Arc::default(),
@@ -277,8 +298,21 @@ impl App {
             snapshots_named: Arc::default(),
             records_waiting: Arc::default(),
             records_writes: crate::jobs::Single::default(),
-            bus: Arc::default(),
+            unwritten: Unwritten {
+                said: Arc::default(),
+                bus: bus.clone(),
+            },
+            bus,
         }
+    }
+
+    /// What failed to be written since last asked.
+    pub fn take_unwritten(&self) -> Vec<rimstack_core::base::sentence::Sentence> {
+        std::mem::take(&mut *self.unwritten.said.held())
+    }
+
+    pub(crate) fn unwritten(&self) -> &Unwritten {
+        &self.unwritten
     }
 
     pub fn publish(&self, changes: crate::changes::Changes) {
@@ -365,15 +399,13 @@ impl App {
         name: &str,
         value: &str,
     ) -> Result<(), rimstack_core::base::error::Error> {
-        let kept = {
-            let mut settings = self.settings.writing();
-            settings.set(name, value)?;
-            settings.clone()
-        };
+        let mut settings = self.settings.writing();
+        settings.set(name, value)?;
         write_behind(
             &self.settings_writes,
+            &self.unwritten,
             self.settings_file(),
-            kept,
+            settings.clone(),
             Settings::write,
         );
         Ok(())
@@ -399,12 +431,19 @@ impl App {
     }
 
     pub(crate) fn write_notes(&self, notes: Notes) {
-        write_behind(&self.notes_writes, self.notes_file(), notes, Notes::write);
+        write_behind(
+            &self.notes_writes,
+            &self.unwritten,
+            self.notes_file(),
+            notes,
+            Notes::write,
+        );
     }
 
     pub(crate) fn write_user_rules(&self, rules: UserRules) {
         write_behind(
             &self.rules_writes,
+            &self.unwritten,
             self.user_rules_file(),
             rules,
             UserRules::write,
@@ -823,6 +862,16 @@ pub(crate) mod tests {
         app.settle_writes();
         let kept = Settings::read(&app.settings_file());
         assert_eq!(kept.get("databasesOff"), Some("rules,names"));
+    }
+
+    #[test]
+    fn a_setting_that_cannot_be_written_is_told_once() {
+        let (_tmp, app) = installed();
+        fs::create_dir_all(app.settings_file()).unwrap();
+        app.set_setting("databasesOff", "rules").unwrap();
+        app.settle_writes();
+        assert_eq!(app.take_unwritten().len(), 1);
+        assert!(app.take_unwritten().is_empty());
     }
 
     #[test]

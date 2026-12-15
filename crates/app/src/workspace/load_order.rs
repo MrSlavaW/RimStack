@@ -622,10 +622,11 @@ impl App {
         changed |= activated::follow(&mut since, &saved, at);
         if changed {
             *self.activated_kept.held() = Some(since.clone());
+            let unwritten = self.unwritten().clone();
             self.activated_writes
                 .ask("activated.json written", since.clone(), move |since| {
                     if let Err(problem) = activated::write(&file, &since) {
-                        rimstack_core::problem!("when mods were activated was not kept: {problem}");
+                        unwritten.tell(&problem);
                     }
                 });
         }

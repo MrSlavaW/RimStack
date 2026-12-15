@@ -156,6 +156,7 @@ impl App {
         Arc::make_mut(notes).insert(id, asked);
         super::write_behind(
             &self.fetched_notes_writes,
+            &self.unwritten,
             self.change_notes_file(),
             notes.clone(),
             |notes, file| changes::write_notes(notes, file),

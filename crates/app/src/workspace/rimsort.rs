@@ -71,9 +71,8 @@ impl App {
         };
         let mut yours = self.user_rules().writing();
         let added = yours.import(&pairs);
-        let kept = yours.clone();
+        self.write_user_rules(yours.clone());
         drop(yours);
-        self.write_user_rules(kept);
         if pairs.is_empty() {
             return say!("RimSort has no rules of your own.");
         }
