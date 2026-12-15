@@ -129,11 +129,11 @@ impl App {
             .library
             .as_ref()
             .is_some_and(|l| Arc::ptr_eq(l, library));
-        let mut by = if same {
-            (*slot.by).clone()
-        } else {
-            FactsBy::new()
-        };
+        if same {
+            Arc::make_mut(&mut slot.by).extend(found);
+            return true;
+        }
+        let mut by = FactsBy::new();
         by.extend(found);
         *slot = Read {
             library: Some(library.clone()),
@@ -150,11 +150,13 @@ impl App {
     ) {
         static WRITING: Mutex<()> = Mutex::new(());
         let _writing = WRITING.held();
-        if !self.facts_run_current(run) {
-            return;
+        let file = self.facts_file();
+        let on_disk = ModFacts::read(&file, record.game());
+        record.fill_from(on_disk);
+        if self.facts_run_current(run) {
+            record.keep_only(installed);
         }
-        record.keep_only(installed);
-        if let Err(problem) = record.write(&self.facts_file()) {
+        if let Err(problem) = record.write(&file) {
             rimstack_core::problem!("what the mods' files hold was not kept: {problem}");
         }
     }
