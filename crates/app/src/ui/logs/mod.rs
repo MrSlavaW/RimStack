@@ -234,7 +234,7 @@ impl Logs {
             .text
             .iter()
             .enumerate()
-            .filter(|(_, text)| filter.is_empty() || text.to_lowercase().contains(filter))
+            .filter(|(_, text)| filter.is_empty() || holds_folded(text, filter))
             .map(|(at, _)| at);
         self.lines = Rc::new(kept.collect());
         self.log_tops = None;
@@ -331,4 +331,18 @@ impl crate::ui::section::Shown for Logs {
             self.heard(missed, cx);
         }
     }
+}
+
+/// `text` holds `folded`, already lower case, in any case; without a copy of each line while
+/// `folded` is ASCII.
+fn holds_folded(text: &str, folded: &str) -> bool {
+    if !folded.is_ascii() {
+        return text.to_lowercase().contains(folded);
+    }
+    let wanted = folded.as_bytes();
+    wanted.is_empty()
+        || text
+            .as_bytes()
+            .windows(wanted.len())
+            .any(|window| window.eq_ignore_ascii_case(wanted))
 }
