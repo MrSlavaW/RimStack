@@ -1,0 +1,192 @@
+//! Every version of a texture the game could load, in load order. Within one mod a loose
+//! `X.dds` shadows `X.png`, and an `Assets.zip` entry `Textures/X.png.dds` stands for `X.png`
+//! whether or not the loose file is there: renaming the PNG leaves the packed copy loading
+//! (read in 1.7.5028, `Waylith.Assets.ContentPack`).
+
+use crate::mods::hidden;
+use crate::rimworld::gametextures::{self, Packed};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    Png,
+    Dds,
+    Pack(Packed),
+}
+
+/// A mod by its place in the active load order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Owner {
+    Game,
+    Mod(usize),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Version {
+    pub owner: Owner,
+    /// The loose files that make it, as named on disk now; empty for one only in a pack.
+    pub files: Vec<PathBuf>,
+    pub source: Source,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Texture {
+    pub name: String,
+    pub versions: Vec<Version>,
+    pub in_use: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wanted {
+    Vanilla,
+    Mods,
+}
+
+#[derive(Default)]
+struct Loose {
+    png: Option<PathBuf>,
+    dds: Option<PathBuf>,
+    hidden: Vec<PathBuf>,
+    packed: Option<Packed>,
+}
+
+fn textures_folder(folder: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.is_dir() && crate::mods::textures::is_textures(p))
+}
+
+fn named(dir: &Path, file: &Path) -> Option<String> {
+    let parts = file.strip_prefix(dir).ok()?.components();
+    let parts: Vec<String> = parts
+        .map(|part| part.as_os_str().to_string_lossy().to_lowercase())
+        .collect();
+    Some(parts.join("/"))
+}
+
+fn read_folder(folder: &Path, into: &mut BTreeMap<String, Loose>) {
+    if let Some(dir) = textures_folder(folder) {
+        for file in crate::base::walk::files(&dir) {
+            let Some(name) = named(&dir, &file) else {
+                continue;
+            };
+            if let Some(texture) = name.strip_suffix(".png") {
+                into.entry(texture.to_string()).or_default().png = Some(file);
+            } else if let Some(texture) = name.strip_suffix(".dds") {
+                into.entry(texture.to_string()).or_default().dds = Some(file);
+            } else if let Some(original) = name.strip_suffix(hidden::SUFFIX) {
+                let texture = original
+                    .strip_suffix(".png")
+                    .or_else(|| original.strip_suffix(".dds"));
+                let restored = hidden::original_of(&file).is_some_and(|own| own.exists());
+                if let Some(texture) = texture.filter(|_| !restored) {
+                    into.entry(texture.to_string())
+                        .or_default()
+                        .hidden
+                        .push(file);
+                }
+            }
+        }
+    }
+    for (texture, packed) in gametextures::packed_in(&folder.join("Assets.zip")) {
+        into.entry(texture).or_default().packed = Some(packed);
+    }
+}
+
+fn is_hidden_dds(file: &Path) -> bool {
+    let name = file.to_string_lossy().to_lowercase();
+    name.ends_with(&format!(".dds{}", hidden::SUFFIX))
+}
+
+impl Loose {
+    fn version(self, owner: Owner) -> Version {
+        let source = match (&self.dds, &self.packed, &self.png) {
+            (Some(_), _, _) => Source::Dds,
+            (None, Some(packed), _) => Source::Pack(packed.clone()),
+            (None, None, Some(_)) => Source::Png,
+            (None, None, None) if self.hidden.iter().any(|f| is_hidden_dds(f)) => Source::Dds,
+            (None, None, None) => Source::Png,
+        };
+        let hidden = self.dds.is_none() && self.png.is_none() && self.packed.is_none();
+        let loose = [self.dds, self.png].into_iter().flatten();
+        Version {
+            owner,
+            files: loose.chain(self.hidden).collect(),
+            source,
+            hidden,
+        }
+    }
+}
+
+/// One mod's textures, its load folders given first to last: a later folder's file wins.
+pub fn provided(load_folders: &[PathBuf], owner: Owner) -> BTreeMap<String, Version> {
+    let mut found: BTreeMap<String, Loose> = BTreeMap::new();
+    for folder in load_folders {
+        let mut own = BTreeMap::new();
+        read_folder(folder, &mut own);
+        for (texture, loose) in own {
+            let held = found.entry(texture).or_default();
+            held.png = loose.png.or(held.png.take());
+            held.dds = loose.dds.or(held.dds.take());
+            held.packed = loose.packed.or(held.packed.take());
+            held.hidden.extend(loose.hidden);
+        }
+    }
+    found
+        .into_iter()
+        .map(|(texture, loose)| (texture, loose.version(owner)))
+        .collect()
+}
+
+/// `mods` in load order, each read by `provided`; the game's version comes first.
+pub fn gather(
+    game: &BTreeMap<String, Packed>,
+    mods: &[BTreeMap<String, Version>],
+    wanted: Wanted,
+) -> Vec<Texture> {
+    let mut by_name: BTreeMap<&str, Vec<&Version>> = BTreeMap::new();
+    for provided in mods {
+        for (name, version) in provided {
+            by_name.entry(name).or_default().push(version);
+        }
+    }
+    by_name
+        .into_iter()
+        .filter_map(|(name, of_mods)| {
+            let of_game = game.get(name);
+            let enough = match wanted {
+                Wanted::Vanilla => of_game.is_some(),
+                Wanted::Mods => of_mods.len() > 1,
+            };
+            if !enough {
+                return None;
+            }
+            let game_version = of_game.map(|packed| Version {
+                owner: Owner::Game,
+                files: Vec::new(),
+                source: Source::Pack(packed.clone()),
+                hidden: false,
+            });
+            let versions: Vec<Version> = game_version
+                .into_iter()
+                .chain(of_mods.into_iter().cloned())
+                .collect();
+            let in_use = versions
+                .iter()
+                .rposition(|v| !v.hidden)
+                .unwrap_or(versions.len() - 1);
+            Some(Texture {
+                name: name.to_string(),
+                versions,
+                in_use,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

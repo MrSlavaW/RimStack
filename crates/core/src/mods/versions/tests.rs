@@ -1,0 +1,141 @@
+use super::*;
+use crate::base::zips;
+use std::fs;
+use std::path::Path;
+
+fn folder(files: &[&str]) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    for file in files {
+        let path = tmp.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, file.as_bytes()).unwrap();
+    }
+    let root = tmp.path().to_path_buf();
+    (tmp, root)
+}
+
+fn header(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = vec![0u8; 148];
+    bytes[..4].copy_from_slice(b"DDS ");
+    bytes[12..16].copy_from_slice(&height.to_le_bytes());
+    bytes[16..20].copy_from_slice(&width.to_le_bytes());
+    bytes[84..88].copy_from_slice(b"DX10");
+    bytes
+}
+
+fn pack(root: &Path, entries: &[(&str, &[u8])]) {
+    fs::write(root.join("Assets.zip"), zips::zip_holding(entries)).unwrap();
+}
+
+fn mod_of(files: &[&str], place: usize) -> (tempfile::TempDir, BTreeMap<String, Version>) {
+    let (tmp, root) = folder(files);
+    let found = provided(&[root], Owner::Mod(place));
+    (tmp, found)
+}
+
+fn names(textures: &[Texture]) -> Vec<&str> {
+    textures.iter().map(|t| t.name.as_str()).collect()
+}
+
+#[test]
+fn the_version_in_use_is_the_last_not_hidden() {
+    let (_a, a) = mod_of(&["Textures/Things/Wall.png"], 0);
+    let (_b, b) = mod_of(&["Textures/things/wall.png"], 1);
+    let (_c, c) = mod_of(&["Textures/Things/Wall.png.rimstack-hidden"], 2);
+    let found = gather(&BTreeMap::new(), &[a, b, c], Wanted::Mods);
+    assert_eq!(names(&found), ["things/wall"]);
+    assert_eq!(found[0].versions.len(), 3);
+    assert!(found[0].versions[2].hidden);
+    assert_eq!(found[0].in_use, 1);
+}
+
+#[test]
+fn every_version_hidden_leaves_the_last_in_use() {
+    let (_a, a) = mod_of(&["Textures/a.png.rimstack-hidden"], 0);
+    let (_b, b) = mod_of(&["Textures/a.png.rimstack-hidden"], 1);
+    let found = gather(&BTreeMap::new(), &[a, b], Wanted::Mods);
+    assert_eq!(found[0].in_use, 1);
+}
+
+fn game_with(names: &[&str]) -> (tempfile::TempDir, BTreeMap<String, gametextures::Packed>) {
+    let tmp = tempfile::tempdir().unwrap();
+    let entries: Vec<String> = names
+        .iter()
+        .map(|n| format!("Resources/Textures/{n}.png.dds"))
+        .collect();
+    let entries: Vec<(&str, &[u8])> = entries.iter().map(|e| (e.as_str(), &b""[..])).collect();
+    fs::write(tmp.path().join("Assets.zip"), zips::zip_holding(&entries)).unwrap();
+    let packed = gametextures::packed(tmp.path());
+    (tmp, packed)
+}
+
+#[test]
+fn vanilla_lists_only_textures_the_game_has() {
+    let (_g, game) = game_with(&["a"]);
+    let (_m, m) = mod_of(&["Textures/a.png", "Textures/b.png"], 0);
+    let found = gather(&game, &[m], Wanted::Vanilla);
+    assert_eq!(names(&found), ["a"]);
+    assert_eq!(found[0].versions[0].owner, Owner::Game);
+    assert_eq!(found[0].in_use, 1);
+}
+
+#[test]
+fn mod_conflicts_need_two_mods() {
+    let (_g, game) = game_with(&["a", "b"]);
+    let (_m, m) = mod_of(&["Textures/a.png", "Textures/b.png"], 0);
+    let (_n, n) = mod_of(&["Textures/b.png"], 1);
+    let found = gather(&game, &[m, n], Wanted::Mods);
+    assert_eq!(names(&found), ["b"]);
+    let owners: Vec<Owner> = found[0].versions.iter().map(|v| v.owner).collect();
+    assert_eq!(owners, [Owner::Game, Owner::Mod(0), Owner::Mod(1)]);
+}
+
+#[test]
+fn a_loose_dds_makes_the_version() {
+    let (_t, root) = folder(&["Textures/x.png", "Textures/x.dds"]);
+    let found = provided(std::slice::from_ref(&root), Owner::Mod(0));
+    assert_eq!(found["x"].source, Source::Dds);
+    let mut files = found["x"].files.clone();
+    files.sort();
+    assert_eq!(
+        files,
+        [root.join("Textures/x.dds"), root.join("Textures/x.png")]
+    );
+}
+
+#[test]
+fn a_pack_entry_without_a_loose_dds_makes_the_version() {
+    let (_t, root) = folder(&["Textures/x.png"]);
+    pack(
+        &root,
+        &[("Textures/x.png.dds", b""), ("Textures/y.png.dds", b"")],
+    );
+    let found = provided(std::slice::from_ref(&root), Owner::Mod(0));
+    assert!(matches!(found["x"].source, Source::Pack(_)));
+    assert!(matches!(found["y"].source, Source::Pack(_)));
+    assert!(found["y"].files.is_empty());
+}
+
+#[test]
+fn a_hidden_png_with_its_pack_entry_is_not_hidden() {
+    let (_t, root) = folder(&[
+        "Textures/x.png.rimstack-hidden",
+        "Textures/z.png.rimstack-hidden",
+    ]);
+    pack(&root, &[("Textures/x.png.dds", b"")]);
+    let found = provided(std::slice::from_ref(&root), Owner::Mod(0));
+    assert!(!found["x"].hidden);
+    assert!(found["z"].hidden);
+    assert_eq!(
+        found["z"].files,
+        [root.join("Textures/z.png.rimstack-hidden")]
+    );
+}
+
+#[test]
+fn a_pack_entry_reports_its_pixels() {
+    let (_t, root) = folder(&[]);
+    pack(&root, &[("Textures/x.png.dds", &header(256, 156))]);
+    let found = gametextures::packed_in(&root.join("Assets.zip"));
+    assert_eq!(gametextures::pixels(&found["x"]), Some((256, 156)));
+}
