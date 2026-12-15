@@ -616,6 +616,7 @@
  "ModsConfig.xml was written outside RimStack and now lists {} mod; the list here has {}.": "",
  "ModsConfig.xml was written outside RimStack and now lists {} mods; the list here has {}.": "",
  "More by the author of {}": "",
+ "More mods could not be loaded: {}": "",
  "Most popular": "",
  "Most subscribed": "",
  "Motion": "",

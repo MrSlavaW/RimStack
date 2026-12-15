@@ -1755,5 +1755,6 @@
  "Unsubscribed from {} mods": "모드 {}개 구독 해제됨",
  "Unsubscribing from {} mod…": "모드 {}개 구독 해제 중…",
  "Unsubscribing from {} mods…": "모드 {}개 구독 해제 중…",
- "RimStack stopped on an error, written in the diagnostics": "RimStack이 오류로 멈췄습니다. 진단에 기록되어 있습니다"
+ "RimStack stopped on an error, written in the diagnostics": "RimStack이 오류로 멈췄습니다. 진단에 기록되어 있습니다",
+ "More mods could not be loaded: {}": "모드를 더 불러오지 못했습니다: {}"
 }

@@ -1755,5 +1755,6 @@
  "Unsubscribed from {} mods": "Abonnement von {} Mods beendet",
  "Unsubscribing from {} mod…": "Abonnement von {} Mod wird beendet…",
  "Unsubscribing from {} mods…": "Abonnement von {} Mods wird beendet…",
- "RimStack stopped on an error, written in the diagnostics": "RimStack wurde durch einen Fehler angehalten, er steht in der Diagnose"
+ "RimStack stopped on an error, written in the diagnostics": "RimStack wurde durch einen Fehler angehalten, er steht in der Diagnose",
+ "More mods could not be loaded: {}": "Weitere Mods konnten nicht geladen werden: {}"
 }

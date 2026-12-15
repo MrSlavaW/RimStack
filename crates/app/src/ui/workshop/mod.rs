@@ -353,6 +353,11 @@ impl Workshop {
                     *shown = title;
                 }
             }
+            Err(problem) if append => {
+                self.more = false;
+                let said = say!("More mods could not be loaded: {}", problem.within());
+                notices::say(put(&said), Tone::Err, cx);
+            }
             Err(problem) => {
                 self.rows = Rc::default();
                 self.problem = crate::words::said_of(&problem);
