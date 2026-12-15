@@ -67,10 +67,15 @@ impl Textures {
         scroll
             .borrow_mut()
             .set_reduce_motion(theme.appearance.reduce_motion);
+        let conflicts = cx.new(conflicts::ConflictsView::new);
+        cx.subscribe(&conflicts, |textures, _, _: &conflicts::ShowFiles, cx| {
+            textures.choose_pane(Pane::Files, cx)
+        })
+        .detach();
         let mut textures = Self {
             unseen: Default::default(),
             chosen_pane: None,
-            conflicts: cx.new(conflicts::ConflictsView::new),
+            conflicts,
             shown: false,
             demo,
             rows: Rc::default(),

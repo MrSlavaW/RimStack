@@ -22,7 +22,7 @@ mod spare;
 pub use compared::{Comparison, Shared, Side};
 use compared::{Held, Pair};
 pub use faint::Opacity;
-pub use folders::{Row, every_folder, is_in, rows};
+pub use folders::{Row, every_folder, folders_in, is_in, rows, rows_of};
 pub use spare::SpareFound;
 
 const PROGRESS_EVERY: usize = 20;

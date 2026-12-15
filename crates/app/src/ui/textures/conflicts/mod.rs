@@ -1,11 +1,22 @@
 //! The textures the active mods share, every version of one laid out to compare: the left pane
 //! finds, the rest of the window compares.
 
+mod mods_list;
+mod pane;
+mod tree;
+
 use crate::changes::Changes;
-use crate::workspace::textures::conflict_list::{ConflictList, Mode};
-use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div};
+use crate::ui::rows::Scrolling;
+use crate::ui::text_field::{Edited, TextField};
+use crate::ui::theme::Theme;
+use crate::workspace::textures::Row;
+use crate::workspace::textures::conflict_list::{ConflictList, Counts, Filters, Mode};
+use gpui::{
+    AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Pixels, Render, Styled,
+    Window, div,
+};
 use rimstack_core::mods::library::ModId;
-use rimstack_core::mods::versions::Owner;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 const READS: Changes = Changes::LIBRARY
@@ -13,33 +24,79 @@ const READS: Changes = Changes::LIBRARY
     .or(Changes::LOAD_ORDER)
     .or(Changes::LANGUAGE);
 
-/// Which entries are listed: every one, those a mod has a version of, those two mods share.
+pub use crate::workspace::textures::conflict_list::Narrow;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Narrow {
-    Everything,
-    Mod(ModId),
-    Pair(ModId, ModId),
+pub enum Browse {
+    Folders,
+    Mods,
 }
+
+/// The Files pane was asked for, from the switch at the top of this one.
+pub struct ShowFiles;
+
+impl EventEmitter<ShowFiles> for ConflictsView {}
 
 pub struct ConflictsView {
     unseen: crate::ui::section::Unseen,
     pub(crate) mode: Mode,
     pub(crate) narrow: Narrow,
+    pub(crate) filters: Filters,
+    pub(crate) browse: Browse,
     list: Option<Rc<ConflictList>>,
     reading: crate::jobs::Lane,
     /// Read again once shown.
     stale: bool,
+    /// By texture and version, once read: whether it is faint.
+    faint: Option<Rc<Vec<Vec<bool>>>>,
+    measuring: crate::jobs::Lane,
+    listed: Rc<[usize]>,
+    counts: Counts,
+    rows: Rc<Vec<Row>>,
+    closed: BTreeSet<String>,
+    /// The place in `listed` looked at.
+    pub(crate) chosen: usize,
+    /// The mod whose pairs the mods list shows under it.
+    opened_mod: Option<ModId>,
+    filter: Entity<TextField>,
+    scroll: Scrolling,
+    mods_scroll: Scrolling,
+    thumbs: crate::ui::thumbs::Shared,
+    setting_aside: bool,
 }
 
 impl ConflictsView {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let theme = cx.global::<Theme>().clone();
+        let filter = cx.new(|cx| TextField::new(theme.body(), cx));
+        cx.subscribe(&filter, |view, field, _: &Edited, cx| {
+            let mut filters = view.filters.clone();
+            filters.text = field.read(cx).text().to_string();
+            view.set_filters(filters, cx);
+        })
+        .detach();
         let mut view = Self {
             unseen: crate::ui::section::Unseen::default(),
             mode: Mode::Mods,
             narrow: Narrow::Everything,
+            filters: Filters::default(),
+            browse: Browse::Folders,
             list: None,
             reading: crate::jobs::Lane::default(),
             stale: true,
+            faint: None,
+            measuring: crate::jobs::Lane::default(),
+            listed: Rc::new([]),
+            counts: Counts::default(),
+            rows: Rc::default(),
+            closed: BTreeSet::new(),
+            chosen: 0,
+            opened_mod: None,
+            filter,
+            scroll: Scrolling::default(),
+            mods_scroll: Scrolling::default(),
+            thumbs: crate::ui::thumbs::Shared::default(),
+            setting_aside: false,
         };
         view.unseen.shown(false);
         crate::ui::hear(cx, READS, Self::heard);
@@ -72,6 +129,7 @@ impl ConflictsView {
             self.stale = true;
         }
         (self.mode, self.narrow) = (mode, narrow);
+        self.relist();
         self.read(cx);
         cx.notify();
     }
@@ -87,45 +145,188 @@ impl ConflictsView {
             cx,
             move |_| app.texture_conflicts(mode),
             |view, list, cx| {
+                let renewed = view
+                    .list
+                    .as_ref()
+                    .is_some_and(|l| Some(l.as_ref()) != list.as_ref());
                 view.list = list.map(Rc::new);
+                if renewed {
+                    crate::ui::thumbs::renew(&view.thumbs, cx);
+                }
+                view.relist();
+                view.measure(cx);
                 cx.notify();
             },
         );
+    }
+
+    /// Reads how opaque every version is, for "Low opacity".
+    fn measure(&mut self, cx: &mut Context<Self>) {
+        let Some(list) = self.list.clone() else {
+            return;
+        };
+        self.faint = None;
+        let app = crate::ui::app(cx);
+        let files: Vec<Vec<Option<String>>> = list
+            .textures
+            .iter()
+            .map(|t| {
+                let files = t.viewable.iter();
+                files
+                    .map(|f| f.as_ref().map(|f| f.to_string_lossy().into_owned()))
+                    .collect()
+            })
+            .collect();
+        self.measuring.run(
+            "texture opacity",
+            cx,
+            move |_| {
+                use rayon::prelude::*;
+                let faint = |file: &Option<String>| {
+                    let read = file.as_ref().and_then(|f| app.opacity_of(f));
+                    read.is_some_and(|o| o.raised.is_some())
+                };
+                let read: Vec<Vec<bool>> = files
+                    .par_iter()
+                    .map(|versions| versions.iter().map(faint).collect())
+                    .collect();
+                read
+            },
+            |view, faint, cx| {
+                view.faint = Some(Rc::new(faint));
+                view.relist();
+                cx.notify();
+            },
+        );
+    }
+
+    fn relist(&mut self) {
+        let Some(list) = self.list.clone() else {
+            (self.listed, self.rows, self.counts) = (Rc::new([]), Rc::default(), Counts::default());
+            return;
+        };
+        let faint = self.faint.clone();
+        let faint = move |t: usize, v: usize| faint.as_ref().map(|f| f[t][v]);
+        let looked_at = self.listed.get(self.chosen).copied();
+        self.listed = list.listed(self.narrow, &self.filters, &faint).into();
+        self.counts = list.counts(self.narrow, &self.filters, &faint);
+        let names: Vec<String> = self
+            .listed
+            .iter()
+            .map(|&e| tree::name_of(&list, e))
+            .collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        self.rows = Rc::new(crate::workspace::textures::rows_of(&names, &self.closed));
+        self.chosen = looked_at
+            .and_then(|e| self.listed.iter().position(|&l| l == e))
+            .unwrap_or(0);
     }
 
     pub fn list(&self) -> Option<&Rc<ConflictList>> {
         self.list.as_ref()
     }
 
-    fn has(list: &ConflictList, entry: usize, id: ModId) -> bool {
-        let members = &list.entries[entry].item.members;
-        members.iter().any(|&t| {
-            let versions = &list.textures[t].texture.versions;
-            versions.iter().any(|v| match v.owner {
-                Owner::Mod(_) => list.owner(v.owner).id == Some(id),
-                Owner::Game => false,
-            })
-        })
+    /// The entries listed, by their place in the list read: both views move through exactly
+    /// these.
+    pub fn listed(&self) -> &[usize] {
+        &self.listed
     }
 
-    /// The entries listed, by their place in the list read.
-    pub fn listed(&self) -> Vec<usize> {
-        let Some(list) = &self.list else {
-            return Vec::new();
+    pub fn set_filters(&mut self, filters: Filters, cx: &mut Context<Self>) {
+        if filters == self.filters {
+            return;
+        }
+        self.filters = filters;
+        self.relist();
+        cx.notify();
+    }
+
+    pub fn narrow_to(&mut self, narrow: Narrow, cx: &mut Context<Self>) {
+        self.narrow = narrow;
+        self.relist();
+        cx.notify();
+    }
+
+    fn set_browse(&mut self, browse: Browse, cx: &mut Context<Self>) {
+        self.browse = browse;
+        cx.notify();
+    }
+
+    fn fold(&mut self, folder: &str, cx: &mut Context<Self>) {
+        if !self.closed.remove(folder) {
+            self.closed.insert(folder.to_string());
+        }
+        self.relist();
+        cx.notify();
+    }
+
+    fn look_at(&mut self, place: usize, cx: &mut Context<Self>) {
+        self.chosen = place;
+        cx.notify();
+    }
+
+    /// Sets aside again the files Steam put back.
+    pub fn set_aside_again(&mut self, cx: &mut Context<Self>) {
+        let Some(list) = self.list.clone() else {
+            return;
         };
-        (0..list.entries.len())
-            .filter(|&e| match self.narrow {
-                Narrow::Everything => true,
-                Narrow::Mod(id) => Self::has(list, e, id),
-                Narrow::Pair(a, b) => Self::has(list, e, a) && Self::has(list, e, b),
-            })
-            .collect()
+        if self.setting_aside || list.brought_back.is_empty() {
+            return;
+        }
+        self.setting_aside = true;
+        let app = crate::ui::app(cx);
+        let files = list.brought_back.clone();
+        crate::jobs::run(
+            "set aside again",
+            cx,
+            move || {
+                let done = app.set_aside_again(&files);
+                app.textures_changed();
+                done
+            },
+            |view: &mut Self, done, cx| {
+                view.setting_aside = false;
+                if let Err(problem) = done {
+                    let said = crate::words::said_of(&problem);
+                    crate::ui::notices::say(said, crate::ui::notices::Tone::Err, cx);
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    fn side_width(theme: &Theme, window: &Window) -> Pixels {
+        crate::ui::divider::SidePane::within(
+            crate::ui::divider::SidePane::first(theme),
+            window.viewport_size().width,
+        )
     }
 }
 
 impl Render for ConflictsView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(String::new())
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let c = &theme.colours;
+        div()
+            .flex()
+            .size_full()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .w(Self::side_width(&theme, window))
+                    .h_full()
+                    .bg(c.panel)
+                    .border_r_1()
+                    .border_color(c.edge)
+                    .child(self.finding(&theme, window, cx))
+                    .child(match self.browse {
+                        Browse::Folders => self.tree(&theme, cx),
+                        Browse::Mods => self.mods_list(&theme, window, cx),
+                    }),
+            )
+            .child(div().flex_1().min_w_0().h_full())
     }
 }
 

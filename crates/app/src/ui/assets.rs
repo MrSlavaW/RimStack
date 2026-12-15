@@ -46,6 +46,7 @@ icons![
     "minus",
     "music",
     "package",
+    "pencil",
     "panel-left-close",
     "panel-left-open",
     "pause",

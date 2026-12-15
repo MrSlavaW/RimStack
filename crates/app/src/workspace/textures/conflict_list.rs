@@ -5,7 +5,7 @@ use crate::App;
 use rayon::prelude::*;
 use rimstack_core::kept::digests::Digests;
 use rimstack_core::kept::reviews::{self, Judged, Reviews};
-use rimstack_core::mods::hidden::Hidden;
+use rimstack_core::mods::hidden::{self, Hidden};
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::versions::{self, Item, Owner, Source, Texture, Wanted};
 use rimstack_core::rimworld::engine::Engine;
@@ -16,7 +16,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 mod act;
+mod listing;
 pub use act::{Planned, Undo};
+pub use listing::{Counts, Faint, Filters, Narrow};
 pub use reviews::State;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +45,9 @@ pub struct Shown {
     /// The earlier version whose file holds the same.
     pub same_as: Vec<Option<usize>>,
     pub digests: Vec<u64>,
+    /// A PNG the window can draw as it is: `None` for one only in a DDS or a pack, which is
+    /// decoded first.
+    pub viewable: Vec<Option<PathBuf>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -152,6 +157,18 @@ fn pixels_of(version: &versions::Version) -> Option<(u32, u32)> {
     }
 }
 
+fn viewable_of(version: &versions::Version) -> Option<PathBuf> {
+    let is_png = |file: &&PathBuf| {
+        let own = hidden::original_of(file).unwrap_or_else(|| file.to_path_buf());
+        own.extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("png"))
+    };
+    match version.source {
+        Source::Dds => None,
+        Source::Png | Source::Pack(_) => version.files.iter().find(is_png).cloned(),
+    }
+}
+
 fn digest_of(digests: &mut Digests, version: &versions::Version) -> u64 {
     let read = match (&version.source, version.picture()) {
         (Source::Pack(packed), _) => digests.of_packed(packed),
@@ -172,6 +189,7 @@ fn shown(texture: Texture, digests: &mut Digests) -> Shown {
         .collect();
     Shown {
         pixels: texture.versions.iter().map(pixels_of).collect(),
+        viewable: texture.versions.iter().map(viewable_of).collect(),
         same_as,
         digests: held,
         texture,

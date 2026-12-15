@@ -682,12 +682,7 @@ impl Render for Textures {
             .px(theme::GAP_LARGE)
             .child(self.pane_switch(cx));
         if self.pane() == super::Pane::Conflicts {
-            return div()
-                .flex()
-                .flex_col()
-                .size_full()
-                .child(switch)
-                .child(div().flex_1().min_h_0().child(self.conflicts.clone()));
+            return div().size_full().child(self.conflicts.clone());
         }
         let rows = self.rows.clone();
         let shown = shown(&rows, self.active_only, self.converts());

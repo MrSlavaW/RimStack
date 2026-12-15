@@ -73,6 +73,10 @@ fn three_mods_sharing_a_texture_are_one_entry_with_three_versions() {
         .collect();
     assert_eq!(names, ["Mod a", "Mod b", "Mod c"]);
     assert_eq!(list.owner(shown.texture.versions[0].owner).key, "ann.a");
+    assert_eq!(
+        shown.viewable[0].as_deref(),
+        Some(file(&tmp, "a", ROCK).as_path())
+    );
     assert_eq!((list.reviewed, list.overrides), (0, 0));
     assert_eq!(list.mods.len(), 3);
     assert_eq!((list.mods[0].shared, list.mods[0].hidden), (1, 0));
@@ -269,4 +273,146 @@ fn the_history_puts_back_exactly_one_choice() {
     app.undo_kept_textures(&history[1].undo).unwrap();
     assert!(file(&tmp, "b", ROCK).is_file());
     assert!(!file(&tmp, "b", wall).exists());
+}
+
+fn listing(app: &App) -> ConflictList {
+    gathered(app)
+}
+
+#[test]
+fn filters_narrow_the_list_and_count_what_each_would_keep() {
+    let (tmp, app) = installed();
+    let big = image_of(8);
+    let small = image_of(4);
+    mods_sharing(
+        &tmp,
+        &app,
+        &[
+            (
+                "a",
+                &[
+                    (ROCK, &big),
+                    ("Textures/Things/wall.png", &small),
+                    ("Textures/Dog_north.png", &small),
+                ],
+            ),
+            (
+                "b",
+                &[
+                    (ROCK, &small),
+                    ("Textures/Things/wall.png", &small),
+                    ("Textures/Dog_north.png", &small),
+                ],
+            ),
+            ("c", &[("Textures/Things/wall.png", &big)]),
+        ],
+    );
+    let list = listing(&app);
+    let keys = |listed: &[usize]| -> Vec<String> {
+        listed
+            .iter()
+            .map(|&e| list.entries[e].item.key.clone())
+            .collect()
+    };
+    let none = |_: usize, _: usize| None;
+    let all = list.listed(Narrow::Everything, &Filters::default(), &none);
+    assert_eq!(keys(&all), ["dog*", "things/rock", "things/wall"]);
+    let sizes = Filters {
+        sizes: true,
+        ..Filters::default()
+    };
+    assert_eq!(
+        keys(&list.listed(Narrow::Everything, &sizes, &none)),
+        ["things/rock", "things/wall"]
+    );
+    let many = Filters {
+        many: true,
+        ..Filters::default()
+    };
+    assert_eq!(
+        keys(&list.listed(Narrow::Everything, &many, &none)),
+        ["things/wall"]
+    );
+    let text = Filters {
+        text: " WALL".into(),
+        ..Filters::default()
+    };
+    assert_eq!(
+        keys(&list.listed(Narrow::Everything, &text, &none)),
+        ["things/wall"]
+    );
+    let counts = list.counts(Narrow::Everything, &Filters::default(), &none);
+    assert_eq!(
+        (counts.sizes, counts.many, counts.changed, counts.faint),
+        (2, 1, 0, None)
+    );
+
+    app.keep_current(
+        &list,
+        list.entries
+            .iter()
+            .position(|e| e.item.key == "dog*")
+            .unwrap(),
+    )
+    .unwrap();
+    let list = gathered(&app);
+    let hide = Filters {
+        hide_reviewed: true,
+        ..Filters::default()
+    };
+    let shown: Vec<String> = list
+        .listed(Narrow::Everything, &hide, &none)
+        .iter()
+        .map(|&e| list.entries[e].item.key.clone())
+        .collect();
+    assert_eq!(shown, ["things/rock", "things/wall"]);
+    let faint_rock = |t: usize, _: usize| Some(list.textures[t].texture.name == "things/rock");
+    let faint = Filters {
+        faint: true,
+        ..Filters::default()
+    };
+    let found = list.listed(Narrow::Everything, &faint, &faint_rock);
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        list.counts(Narrow::Everything, &Filters::default(), &faint_rock)
+            .faint,
+        Some(1)
+    );
+}
+
+fn image_of(side: u32) -> Vec<u8> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(side, side, image::Rgba([side as u8, 0, 0, 255]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    png.into_inner()
+}
+
+#[test]
+fn a_mod_or_a_pair_narrows_the_list() {
+    let (tmp, app) = installed();
+    let wall = "Textures/Things/wall.png";
+    mods_sharing(
+        &tmp,
+        &app,
+        &[
+            ("a", &[(ROCK, b"a"), (wall, b"a")]),
+            ("b", &[(ROCK, b"b")]),
+            ("c", &[(wall, b"c")]),
+        ],
+    );
+    let list = gathered(&app);
+    let id = |key: &str| {
+        list.owners
+            .iter()
+            .find(|o| o.key == key)
+            .unwrap()
+            .id
+            .unwrap()
+    };
+    let none = |_: usize, _: usize| None;
+    let of = |narrow| list.listed(narrow, &Filters::default(), &none).len();
+    assert_eq!(of(Narrow::Mod(id("ann.b"))), 1);
+    assert_eq!(of(Narrow::Pair(id("ann.a"), id("ann.c"))), 1);
+    assert_eq!(of(Narrow::Pair(id("ann.b"), id("ann.c"))), 0);
 }

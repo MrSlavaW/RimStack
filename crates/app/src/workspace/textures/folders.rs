@@ -35,6 +35,11 @@ pub fn every_folder(textures: &[Shared]) -> BTreeSet<String> {
     all.map(str::to_string).collect()
 }
 
+pub fn folders_in(names: &[&str]) -> BTreeSet<String> {
+    let all = names.iter().flat_map(|name| folders_of(name));
+    all.map(str::to_string).collect()
+}
+
 /// A folder's own textures, then those of each folder in it: the order `rows` needs.
 pub(super) fn order(one: &str, other: &str) -> Ordering {
     let parted = |name| str::rsplit_once(name, '/').unwrap_or(("", name));
@@ -44,16 +49,22 @@ pub(super) fn order(one: &str, other: &str) -> Ordering {
 }
 
 pub fn rows(textures: &[Shared], closed: &BTreeSet<String>) -> Vec<Row> {
+    let names: Vec<&str> = textures.iter().map(|t| t.name.as_str()).collect();
+    rows_of(&names, closed)
+}
+
+/// `names` in the order `order` gives; a row's `at` is a place in them.
+pub fn rows_of(names: &[&str], closed: &BTreeSet<String>) -> Vec<Row> {
     let mut counts = HashMap::<&str, usize>::new();
-    for folder in textures.iter().flat_map(|t| folders_of(&t.name)) {
+    for folder in names.iter().flat_map(|name| folders_of(name)) {
         *counts.entry(folder).or_default() += 1;
     }
     let mut rows = Vec::new();
     let mut before = "";
-    for (at, texture) in textures.iter().enumerate() {
+    for (at, name) in names.iter().enumerate() {
         let mut depth = 0;
         let mut hidden = false;
-        for path in folders_of(&texture.name) {
+        for path in folders_of(name) {
             let open = !closed.contains(path);
             if !hidden && !is_in(before, path) {
                 rows.push(Row::Folder {
@@ -70,7 +81,7 @@ pub fn rows(textures: &[Shared], closed: &BTreeSet<String>) -> Vec<Row> {
         if !hidden {
             rows.push(Row::Texture { at, depth });
         }
-        before = &texture.name;
+        before = name;
     }
     rows
 }

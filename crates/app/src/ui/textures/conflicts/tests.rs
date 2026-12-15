@@ -3,7 +3,7 @@ use crate::ui::shell::Shell;
 use crate::ui::textures::{Pane, Textures};
 use crate::ui::theme::Theme;
 use crate::ui::{Options, install};
-use crate::workspace::textures::conflict_list::Mode;
+use crate::workspace::textures::conflict_list::{Filters, Mode};
 use gpui::{AppContext, Entity, HeadlessAppContext, Pixels, Size, WindowHandle, size};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -127,4 +127,148 @@ fn compare_with_from_a_mod_opens_conflicts_narrowed_to_the_pair() {
     assert_eq!(pane, Pane::Conflicts);
     assert_eq!(narrow, Narrow::Pair(ids.0, ids.1));
     assert_eq!(shown, 2, "the rocket and the dog");
+}
+
+fn listed(opened: &mut Opened) -> Vec<String> {
+    opened.cx.update(|cx| {
+        let view = opened.view.read(cx);
+        let list = view.list().unwrap().clone();
+        view.listed()
+            .iter()
+            .map(|&e| list.entries[e].item.key.clone())
+            .collect()
+    })
+}
+
+fn filtered(opened: &mut Opened, change: impl Fn(&mut Filters)) {
+    let view = opened.view.clone();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            let mut filters = view.filters.clone();
+            change(&mut filters);
+            view.set_filters(filters, cx);
+        })
+    });
+}
+
+fn id_of(opened: &mut Opened, folder: &str) -> rimstack_core::mods::library::ModId {
+    let app = opened.cx.update(|cx| crate::ui::app(cx));
+    crate::jobs::waiting_here(|| {
+        let loaded = app.library();
+        let (library, _) = loaded.as_ref().as_ref().unwrap();
+        library.ids().find(|(_, m)| m.folder == folder).unwrap().0
+    })
+}
+
+#[test]
+fn hide_reviewed_drops_reviewed_rows() {
+    let mut opened = opened(1.0, &first_window, false);
+    assert_eq!(
+        listed(&mut opened),
+        ["things/item/rocket", "things/pawn/dog*"]
+    );
+    let app = opened.cx.update(|cx| crate::ui::app(cx));
+    let list = opened
+        .cx
+        .update(|cx| opened.view.read(cx).list().unwrap().clone());
+    crate::jobs::waiting_here(|| app.keep_current(&list, 0)).unwrap();
+    opened.cx.update(|_| app.textures_changed());
+    filtered(&mut opened, |f| f.hide_reviewed = true);
+    read(&mut opened);
+    assert_eq!(listed(&mut opened).len(), 1);
+}
+
+#[test]
+fn different_sizes_keeps_only_entries_whose_sizes_differ() {
+    let mut opened = opened(1.0, &first_window, false);
+    filtered(&mut opened, |f| f.sizes = true);
+    assert_eq!(listed(&mut opened), ["things/item/rocket"]);
+}
+
+#[test]
+fn picking_a_mod_pair_narrows_the_list() {
+    let mut opened = opened(1.0, &first_window, false);
+    let (a, b) = (
+        id_of(&mut opened, "fixture-035"),
+        id_of(&mut opened, "fixture-036"),
+    );
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.narrow_to(Narrow::Pair(a, b), cx)));
+    assert_eq!(listed(&mut opened), ["things/item/rocket"]);
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.narrow_to(Narrow::Everything, cx)));
+    assert_eq!(listed(&mut opened).len(), 2);
+}
+
+#[test]
+fn the_steam_notice_sets_aside_again_and_goes() {
+    let mut opened = opened(1.0, &first_window, false);
+    let app = opened.cx.update(|cx| crate::ui::app(cx));
+    let list = opened
+        .cx
+        .update(|cx| opened.view.read(cx).list().unwrap().clone());
+    let dog = list
+        .entries
+        .iter()
+        .position(|e| e.item.key == "things/pawn/dog*")
+        .unwrap();
+    let owner = list
+        .owners
+        .iter()
+        .find(|o| o.key == "fixture.mod038")
+        .unwrap()
+        .key
+        .clone();
+    crate::jobs::waiting_here(|| app.use_version(&list, dog, &owner)).unwrap();
+    let side = opened
+        ._tmp
+        .path()
+        .join("fx/game/Mods/fixture-035/Textures/Things/Pawn/Dog_north.png");
+    assert!(!side.exists());
+    std::fs::write(&side, b"put back").unwrap();
+    opened.cx.update(|_| app.textures_changed());
+    let view = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        view.read(cx)
+            .list()
+            .is_some_and(|l| !l.brought_back.is_empty())
+    });
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.set_aside_again(cx)));
+    settle(&mut opened.cx, move |cx| {
+        view.read(cx)
+            .list()
+            .is_some_and(|l| l.brought_back.is_empty())
+    });
+    assert!(!side.exists());
+}
+
+fn drawn(text_scale: f32, window: Shape<'_>) -> Vec<crate::ui::widgets::watch::Seen> {
+    let mut opened = opened(text_scale, window, false);
+    crate::ui::widgets::watch::start();
+    let view = opened.view.clone();
+    opened.cx.update(|cx| view.update(cx, |_, cx| cx.notify()));
+    opened
+        .cx
+        .update_window(opened._shell.into(), |_, window, cx| {
+            window.draw(cx).clear(cx)
+        })
+        .unwrap();
+    crate::ui::widgets::watch::take()
+}
+
+#[test]
+fn the_conflicts_fit_at_every_text_size() {
+    crate::ui::layout_checks::check_scene("Conflicts, first window", 12, &first_window, drawn);
+    crate::ui::layout_checks::check_scene(
+        "Conflicts, smallest window",
+        12,
+        &|theme| size(theme.sized(1000.), theme.sized(560.)),
+        drawn,
+    );
 }
