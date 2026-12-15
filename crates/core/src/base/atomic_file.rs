@@ -137,13 +137,18 @@ pub fn read_json(path: &Path) -> Option<serde_json::Value> {
     match serde_json::from_str(&text) {
         Ok(value) => Some(value),
         Err(e) => {
-            let kept = damaged(path);
-            match std::fs::copy(path, &kept) {
-                Ok(_) => crate::problem!("{}: {e}; kept as {}", path.display(), kept.display()),
-                Err(not_kept) => crate::problem!("{}: {e}; not kept: {not_kept}", path.display()),
-            }
+            set_aside(path, e);
             None
         }
+    }
+}
+
+/// `path`, unreadable for `problem`, copied to `<name>.damaged` before it is written over.
+pub fn set_aside(path: &Path, problem: impl std::fmt::Display) {
+    let kept = damaged(path);
+    match std::fs::copy(path, &kept) {
+        Ok(_) => crate::problem!("{}: {problem}; kept as {}", path.display(), kept.display()),
+        Err(not_kept) => crate::problem!("{}: {problem}; not kept: {not_kept}", path.display()),
     }
 }
 
