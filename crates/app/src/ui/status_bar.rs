@@ -40,6 +40,7 @@ impl Shell {
         let c = theme.colours;
         let height = theme.strip() - px(2.);
         let tasks = self.tasks(cx);
+        let pixel = super::around::around(cx).read(cx).pixel.clone();
         let lists = self.lists.clone();
         let tray = (!tasks.is_empty() || self.tray_open || self.tray_fading).then(|| {
             let said = match tasks.len() {
@@ -96,6 +97,7 @@ impl Shell {
                     .flex_none()
                     .items_center()
                     .gap(theme::GAP_LARGE)
+                    .children(pixel.map(|said| label(&theme, theme.small(), c.ink2, said)))
                     .children(tray)
                     .children(release)
                     .child(

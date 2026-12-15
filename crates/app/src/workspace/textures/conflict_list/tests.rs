@@ -416,3 +416,39 @@ fn a_mod_or_a_pair_narrows_the_list() {
     assert_eq!(of(Narrow::Pair(id("ann.a"), id("ann.c"))), 1);
     assert_eq!(of(Narrow::Pair(id("ann.b"), id("ann.c"))), 0);
 }
+
+#[test]
+fn every_version_gets_a_picture_to_draw_and_faint_ones_a_raised_one() {
+    let (tmp, app) = installed();
+    let faint = {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([9, 9, 9, 20]))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        png.into_inner()
+    };
+    let solid = image_of(4);
+    let dds = rimstack_core::mods::textures::encode(&solid).unwrap();
+    mods_sharing(
+        &tmp,
+        &app,
+        &[
+            ("a", &[(ROCK, &solid)]),
+            ("b", &[("Textures/Things/rock.dds", &dds)]),
+            ("c", &[(ROCK, &faint)]),
+        ],
+    );
+    let list = gathered(&app);
+    let drawn = app.drawn(&list.members_of(0));
+    let files = &drawn.files[0];
+    assert_eq!(files[0].as_deref(), Some(file(&tmp, "a", ROCK).as_path()));
+    let unpacked = files[1].as_ref().unwrap();
+    assert!(unpacked.starts_with(app.data_dir().join("cache")));
+    assert_eq!(image::open(unpacked).unwrap().width(), 4);
+    assert_eq!(drawn.peaks[0], [Some(100), Some(100), Some(8)]);
+    assert!(drawn.raised[0][2].is_some() && drawn.raised[0][0].is_none());
+    assert_eq!(
+        drawn.pictures[0][2].as_ref().unwrap().get_pixel(0, 0)[3],
+        20
+    );
+}

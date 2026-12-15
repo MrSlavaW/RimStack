@@ -16,8 +16,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 mod act;
+mod drawn;
 mod listing;
 pub use act::{Planned, Undo};
+pub use drawn::Drawn;
 pub use listing::{Counts, Faint, Filters, Narrow};
 pub use reviews::State;
 

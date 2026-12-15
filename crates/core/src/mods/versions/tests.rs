@@ -289,3 +289,50 @@ fn using_the_last_version_changes_nothing_but_shows_hidden_earlier_ones() {
     assert!(change.hide.is_empty());
     assert_eq!(change.show, [PathBuf::from("/m0/a.png")]);
 }
+
+fn png_of(picture: &image::RgbaImage) -> Vec<u8> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+#[test]
+fn a_loose_dds_is_shown_the_right_way_up() {
+    let picture = image::RgbaImage::from_fn(8, 8, |_, y| match y < 4 {
+        true => image::Rgba([255, 0, 0, 255]),
+        false => image::Rgba([0, 0, 255, 255]),
+    });
+    let (_tmp, root) = folder(&[]);
+    let dds = root.join("Textures/x.dds");
+    fs::create_dir_all(dds.parent().unwrap()).unwrap();
+    fs::write(
+        &dds,
+        crate::mods::textures::encode(&png_of(&picture)).unwrap(),
+    )
+    .unwrap();
+    let version = Version {
+        owner: Owner::Mod(0),
+        files: vec![dds],
+        source: Source::Dds,
+        hidden: false,
+    };
+    let shown = picture_of(&version).unwrap();
+    assert_eq!(shown.dimensions(), (8, 8));
+    assert!(shown.get_pixel(0, 0)[0] > 200, "top is red");
+    assert!(shown.get_pixel(0, 7)[2] > 200, "bottom is blue");
+}
+
+#[test]
+fn a_set_aside_png_is_shown_from_its_new_name() {
+    let picture = image::RgbaImage::from_pixel(2, 3, image::Rgba([1, 2, 3, 255]));
+    let (_tmp, root) = folder(&[]);
+    let file = root.join("x.png.rimstack-hidden");
+    fs::write(&file, png_of(&picture)).unwrap();
+    let version = Version {
+        owner: Owner::Mod(0),
+        files: vec![file],
+        source: Source::Png,
+        hidden: true,
+    };
+    assert_eq!(picture_of(&version).unwrap(), picture);
+}

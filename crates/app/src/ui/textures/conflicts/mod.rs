@@ -1,8 +1,10 @@
 //! The textures the active mods share, every version of one laid out to compare: the left pane
 //! finds, the rest of the window compares.
 
+mod caption;
 mod mods_list;
 mod pane;
+pub mod surface;
 mod tree;
 
 use crate::changes::Changes;
@@ -63,6 +65,9 @@ pub struct ConflictsView {
     mods_scroll: Scrolling,
     thumbs: crate::ui::thumbs::Shared,
     setting_aside: bool,
+    pub(crate) survey: surface::Survey,
+    drawing: crate::jobs::Lane,
+    caption_height: std::cell::Cell<Pixels>,
 }
 
 impl ConflictsView {
@@ -97,6 +102,9 @@ impl ConflictsView {
             mods_scroll: Scrolling::default(),
             thumbs: crate::ui::thumbs::Shared::default(),
             setting_aside: false,
+            survey: surface::Survey::default(),
+            drawing: crate::jobs::Lane::default(),
+            caption_height: std::cell::Cell::new(Pixels::ZERO),
         };
         view.unseen.shown(false);
         crate::ui::hear(cx, READS, Self::heard);
@@ -130,6 +138,7 @@ impl ConflictsView {
         }
         (self.mode, self.narrow) = (mode, narrow);
         self.relist();
+        self.follow(cx);
         self.read(cx);
         cx.notify();
     }
@@ -152,8 +161,12 @@ impl ConflictsView {
                 view.list = list.map(Rc::new);
                 if renewed {
                     crate::ui::thumbs::renew(&view.thumbs, cx);
+                } else if view.list.is_some() {
+                    let app = crate::ui::app(cx);
+                    app.forget_drawn();
                 }
                 view.relist();
+                view.follow(cx);
                 view.measure(cx);
                 cx.notify();
             },
@@ -238,12 +251,14 @@ impl ConflictsView {
         }
         self.filters = filters;
         self.relist();
+        self.follow(cx);
         cx.notify();
     }
 
     pub fn narrow_to(&mut self, narrow: Narrow, cx: &mut Context<Self>) {
         self.narrow = narrow;
         self.relist();
+        self.follow(cx);
         cx.notify();
     }
 
@@ -260,8 +275,9 @@ impl ConflictsView {
         cx.notify();
     }
 
-    fn look_at(&mut self, place: usize, cx: &mut Context<Self>) {
+    pub(crate) fn look_at(&mut self, place: usize, cx: &mut Context<Self>) {
         self.chosen = place;
+        self.follow(cx);
         cx.notify();
     }
 
@@ -326,9 +342,11 @@ impl Render for ConflictsView {
                         Browse::Mods => self.mods_list(&theme, window, cx),
                     }),
             )
-            .child(div().flex_1().min_w_0().h_full())
+            .child(self.surface(&theme, window, cx))
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod surface_tests;
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) mod tests;

@@ -25,8 +25,19 @@ pub(crate) fn first_window(_: &Theme) -> Size<Pixels> {
 /// The made-up install with the conflicts of `made_up::with_conflicts`, on the Textures tab;
 /// up to 1.6 when `old`.
 pub(crate) fn opened(text_scale: f32, window: Shape<'_>, old: bool) -> Opened {
+    opened_with(text_scale, window, old, &|_| {})
+}
+
+/// With `more` written into the install before it is read.
+pub(crate) fn opened_with(
+    text_scale: f32,
+    window: Shape<'_>,
+    old: bool,
+    more: &dyn Fn(&std::path::Path),
+) -> Opened {
     let (tmp, app) = crate::ui::made_up::made_up();
     crate::ui::made_up::with_conflicts(tmp.path());
+    more(tmp.path());
     if old {
         std::fs::write(tmp.path().join("fx/game/Version.txt"), "1.6.4871 rev600").unwrap();
     }

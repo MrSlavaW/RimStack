@@ -9,6 +9,7 @@ mod sets;
 pub use choose::{Change, Refused, to_use};
 pub use sets::{Item, sets};
 
+use crate::base::error::Error;
 use crate::mods::hidden;
 use crate::rimworld::gametextures::{self, Packed};
 use std::collections::BTreeMap;
@@ -50,6 +51,29 @@ impl Version {
             own.extension()
                 .is_some_and(|x| x.eq_ignore_ascii_case(wanted))
         })
+    }
+}
+
+/// A loose DDS is stored upside down, as the game reads it; a pack's entry is not.
+pub fn picture_of(version: &Version) -> Result<image::RgbaImage, Error> {
+    if let Source::Pack(packed) = &version.source {
+        return gametextures::picture(packed);
+    }
+    let file = version
+        .picture()
+        .ok_or_else(|| Error::format("a version with no picture".to_string()))?;
+    let bytes = std::fs::read(file).map_err(|e| Error::file(file, e))?;
+    let failed = |e: String| Error::format(format!("{}: {e}", file.display()));
+    match version.source {
+        Source::Dds => {
+            let read =
+                image_dds::ddsfile::Dds::read(&bytes[..]).map_err(|e| failed(e.to_string()))?;
+            let picture = image_dds::image_from_dds(&read, 0).map_err(|e| failed(e.to_string()))?;
+            Ok(image::imageops::flip_vertical(&picture))
+        }
+        _ => Ok(image::load_from_memory(&bytes)
+            .map_err(|e| failed(e.to_string()))?
+            .to_rgba8()),
     }
 }
 
