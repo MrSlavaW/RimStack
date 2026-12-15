@@ -3,6 +3,12 @@
 //! whether or not the loose file is there: renaming the PNG leaves the packed copy loading
 //! (read in 1.7.5028, `Waylith.Assets.ContentPack`).
 
+mod choose;
+mod sets;
+
+pub use choose::{Change, Refused, to_use};
+pub use sets::{Item, sets};
+
 use crate::mods::hidden;
 use crate::rimworld::gametextures::{self, Packed};
 use std::collections::BTreeMap;

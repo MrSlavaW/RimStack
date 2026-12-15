@@ -139,3 +139,145 @@ fn a_pack_entry_reports_its_pixels() {
     let found = gametextures::packed_in(&root.join("Assets.zip"));
     assert_eq!(gametextures::pixels(&found["x"]), Some((256, 156)));
 }
+
+fn texture_named(name: &str) -> Texture {
+    Texture {
+        name: name.to_string(),
+        versions: Vec::new(),
+        in_use: 0,
+    }
+}
+
+fn keys(items: &[Item]) -> Vec<(&str, usize)> {
+    items
+        .iter()
+        .map(|i| (i.key.as_str(), i.members.len()))
+        .collect()
+}
+
+#[test]
+fn sides_and_masks_of_one_thing_are_one_set() {
+    let names = [
+        "x/cat",
+        "x/cat_m",
+        "x/dog_east",
+        "x/dog_north",
+        "x/dog_south",
+        "x/dog_southm",
+    ];
+    let textures: Vec<Texture> = names.iter().map(|n| texture_named(n)).collect();
+    let found = sets(&textures);
+    assert_eq!(keys(&found), [("x/cat", 1), ("x/cat*", 1), ("x/dog*", 4)]);
+    assert_eq!(found[2].members, [2, 3, 4, 5]);
+}
+
+#[test]
+fn a_lone_texture_named_like_a_set_stays_apart() {
+    let textures = [texture_named("x/dog"), texture_named("x/dog_north")];
+    assert_eq!(keys(&sets(&textures)), [("x/dog", 1), ("x/dog*", 1)]);
+}
+
+fn version(owner: Owner, files: &[&str], source: Source, hidden: bool) -> Version {
+    Version {
+        owner,
+        files: files.iter().map(PathBuf::from).collect(),
+        source,
+        hidden,
+    }
+}
+
+fn of(versions: Vec<Version>) -> Texture {
+    let in_use = versions.iter().rposition(|v| !v.hidden).unwrap_or(0);
+    Texture {
+        name: "a".into(),
+        versions,
+        in_use,
+    }
+}
+
+#[test]
+fn using_a_middle_version_hides_only_later_ones() {
+    let texture = of((0..4)
+        .map(|m| {
+            version(
+                Owner::Mod(m),
+                &[&format!("/m{m}/a.png")],
+                Source::Png,
+                false,
+            )
+        })
+        .collect());
+    let change = to_use(&texture, 1).unwrap();
+    assert_eq!(
+        change.hide,
+        [PathBuf::from("/m2/a.png"), PathBuf::from("/m3/a.png")]
+    );
+    assert!(change.show.is_empty());
+}
+
+#[test]
+fn hiding_a_version_hides_its_dds_and_png() {
+    let texture = of(vec![
+        version(Owner::Mod(0), &["/m0/a.png"], Source::Png, false),
+        version(
+            Owner::Mod(1),
+            &["/m1/a.dds", "/m1/a.png"],
+            Source::Dds,
+            false,
+        ),
+    ]);
+    let change = to_use(&texture, 0).unwrap();
+    assert_eq!(
+        change.hide,
+        [PathBuf::from("/m1/a.dds"), PathBuf::from("/m1/a.png")]
+    );
+}
+
+#[test]
+fn using_a_hidden_version_shows_it_again() {
+    let texture = of(vec![
+        version(
+            Owner::Mod(0),
+            &["/m0/a.png.rimstack-hidden"],
+            Source::Png,
+            true,
+        ),
+        version(Owner::Mod(1), &["/m1/a.png"], Source::Png, false),
+    ]);
+    let change = to_use(&texture, 0).unwrap();
+    assert_eq!(change.show, [PathBuf::from("/m0/a.png")]);
+    assert_eq!(change.hide, [PathBuf::from("/m1/a.png")]);
+}
+
+#[test]
+fn a_packed_version_after_the_chosen_one_is_refused() {
+    let (_t, root) = folder(&[]);
+    pack(&root, &[("Textures/a.png.dds", b"")]);
+    let packed = gametextures::packed_in(&root.join("Assets.zip"))["a"].clone();
+    let texture = of(vec![
+        version(Owner::Mod(0), &["/m0/a.png"], Source::Png, false),
+        version(Owner::Mod(1), &[], Source::Pack(packed.clone()), false),
+    ]);
+    assert_eq!(to_use(&texture, 0), Err(Refused::Packed(Owner::Mod(1))));
+    let game_first = of(vec![
+        version(Owner::Game, &[], Source::Pack(packed), false),
+        version(Owner::Mod(0), &["/m0/a.png"], Source::Png, false),
+    ]);
+    assert_eq!(to_use(&game_first, 1).map(|c| c.hide.len()), Ok(0));
+}
+
+#[test]
+fn using_the_last_version_changes_nothing_but_shows_hidden_earlier_ones() {
+    let texture = of(vec![
+        version(
+            Owner::Mod(0),
+            &["/m0/a.png.rimstack-hidden"],
+            Source::Png,
+            true,
+        ),
+        version(Owner::Mod(1), &["/m1/a.png"], Source::Png, false),
+    ]);
+    let change = to_use(&texture, 1).unwrap();
+    assert!(change.hide.is_empty());
+    assert_eq!(change.show, [PathBuf::from("/m0/a.png")]);
+}
