@@ -19,6 +19,8 @@ use rimstack_core::base::sentence::Sentence;
 use rimstack_core::say;
 use std::rc::Rc;
 
+const FIRST_COLUMN_SHARE: f32 = 0.4;
+
 #[derive(Clone, Copy)]
 pub(super) struct Layout {
     pub wide: bool,
@@ -37,13 +39,13 @@ impl Workshop {
         let wide = width >= theme.sized(1100.);
         let side_shown = wide || self.filters;
         let side_width = if wide {
-            theme.sized(250.)
+            SidePane::narrow(theme)
         } else {
             Pixels::ZERO
         };
         let card_least =
             (acts::widest(theme, window) + theme::GAP_MEDIUM * 2.).max(theme.sized(200.));
-        let first_column = SidePane::first(theme).min(width * 0.4);
+        let first_column = SidePane::first(theme).min(width * FIRST_COLUMN_SHARE);
         let most_column =
             width - theme::GAP_WIDE * 2. - side_width - theme::GAP_LARGE * 2. - theme.sized(369.);
         let docked = first_column <= most_column;

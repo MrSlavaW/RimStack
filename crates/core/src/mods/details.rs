@@ -187,7 +187,7 @@ pub fn slowest(mods: &[Mod], most: usize) -> Vec<Slow> {
     let one = |&(m, micros): &(&Mod, u32)| Slow {
         mod_id: m.installed,
         name: m.name.clone(),
-        took: crate::rimworld::startup::seconds(f64::from(micros) / 1000.0),
+        took: crate::rimworld::startup::said_micros(micros),
         part: f64::from(micros) / f64::from(longest),
     };
     timed.iter().take(most).map(one).collect()

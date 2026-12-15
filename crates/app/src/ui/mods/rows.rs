@@ -378,7 +378,7 @@ pub fn row(
                 .rounded(theme::CORNER)
                 .when_some(ground, |d, ground| d.bg(ground))
                 .when(ground.is_none() && !is_header, |d| {
-                    let hover = with_alpha(c.hover, 0.04);
+                    let hover = theme.hover_wash();
                     d.group_hover("mod-row", move |s| s.bg(hover))
                 }),
         )

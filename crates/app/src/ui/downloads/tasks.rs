@@ -13,6 +13,8 @@ use rimstack_core::mods::library::ModId;
 use rimstack_core::sources::changes::{self, Fetching};
 use rimstack_core::{say, say_n};
 
+const COUNT_DOWN_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl Downloads {
     pub(super) fn task(
         &mut self,
@@ -428,8 +430,7 @@ impl Downloads {
     fn count_down(&self, resume: u64, cx: &mut Context<Self>) {
         cx.spawn(async move |downloads, cx| {
             while now_secs() < resume {
-                let a_while = std::time::Duration::from_secs(5);
-                cx.background_executor().timer(a_while).await;
+                cx.background_executor().timer(COUNT_DOWN_EVERY).await;
                 if downloads.update(cx, |_, cx| cx.notify()).is_err() {
                     return;
                 }

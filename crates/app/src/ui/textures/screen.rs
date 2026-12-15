@@ -24,7 +24,10 @@ pub(super) struct Columns {
 
 impl Textures {
     fn side_width(theme: &Theme, window: &Window) -> Pixels {
-        theme.sized(360.).min(window.viewport_size().width * 0.3)
+        crate::ui::divider::SidePane::within(
+            crate::ui::divider::SidePane::first(theme),
+            window.viewport_size().width,
+        )
     }
 
     fn columns(&self, theme: &Theme, width: Pixels, window: &Window) -> Columns {
@@ -204,7 +207,7 @@ impl Textures {
                     }))),
             )
             .when(self.refuses(), |d| {
-                d.child(div().spaced_text(theme, theme.body(), 1.3).text_color(c.ink2).child(put(&no_conversion())))
+                d.child(div().spaced_text(theme, theme.body(), theme::LEADING).text_color(c.ink2).child(put(&no_conversion())))
             })
             .when(converts, |d| d.child(
                 div()
@@ -372,7 +375,7 @@ impl Textures {
                             d.child(
                                 div()
                                     .text_center()
-                                    .spaced_text(theme, theme.body(), 1.3)
+                                    .spaced_text(theme, theme.body(), theme::LEADING)
                                     .text_color(c.ink2)
                                     .child(words),
                             )
@@ -600,7 +603,7 @@ impl Textures {
             side = side.child(self.spare_found(spare, list, theme, cx));
         }
         let quality = crate::ui::tip::tipped(
-            div().id("dds-quality").spaced_text(theme, theme.body(), 1.3).text_color(c.ink).child(put(&say!("BC7 with transparency, DXT1 without; with mipmaps"))),
+            div().id("dds-quality").spaced_text(theme, theme.body(), theme::LEADING).text_color(c.ink).child(put(&say!("BC7 with transparency, DXT1 without; with mipmaps"))),
             put(&say!("A .dds file is written beside each .png and the game loads it instead: quicker, and less memory. The .png is not changed. Steam may delete the .dds files when it updates a mod; they then show as not converted.")).into(),
         );
         if converts {

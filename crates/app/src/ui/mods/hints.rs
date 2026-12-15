@@ -175,7 +175,7 @@ impl Mods {
                         .child(notch)
                         .child(
                             div()
-                                .spaced_text(theme, theme.body(), 1.25)
+                                .spaced_text(theme, theme.body(), theme::LEADING_TIGHT)
                                 .text_color(c.accent_ink)
                                 .child(said),
                         )

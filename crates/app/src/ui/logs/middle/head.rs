@@ -231,10 +231,10 @@ impl Logs {
         let room = Self::middle_width(theme, window) - theme::GAP_LARGE * 2.;
         let beside =
             room - Choice::width(window, theme, &views) - theme::GAP - switch >= theme.sized(180.);
-        let choice = Choice::new("log-view", views, self.view as usize)
+        let choice = Choice::new("log-view", views, self.view.index())
             .title(put(&say!("View")))
             .on_pick(crate::ui::act(cx, |logs, at: usize, _, cx| {
-                logs.view = [View::Errors, View::Mods, View::Log][at];
+                logs.view = View::at(at);
                 cx.notify();
             }));
         let filter = (self.view != View::Mods).then(|| {

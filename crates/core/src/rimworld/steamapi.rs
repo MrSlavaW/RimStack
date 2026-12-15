@@ -1,11 +1,10 @@
 //! Nothing here sends anything, and the key is never formatted into anything.
 
+use super::paths::APP_ID;
 use super::workshop::{self, Details, number};
 use crate::base::error::Error;
 use crate::said;
 use serde_json::{Value, json};
-
-pub const RIMWORLD_APP: u64 = 294_100;
 
 /// SteamKit's `EContentDescriptorID` for sexual content: 1 some nudity or sexual content, 3 adult
 /// only sexual content, 4 frequent nudity or sexual content. Not yet confirmed against a live answer.
@@ -108,8 +107,8 @@ pub fn query_files(search: &Search) -> Value {
         "query_type": search.query_type,
         "cursor": search.cursor,
         "numperpage": search.per_page,
-        "appid": RIMWORLD_APP,
-        "creator_appid": RIMWORLD_APP,
+        "appid": APP_ID,
+        "creator_appid": APP_ID,
     }));
     if !search.text.is_empty() {
         args["search_text"] = json!(search.text);
@@ -143,8 +142,8 @@ pub fn get_details(ids: &[String]) -> Value {
 pub fn user_files(steam_id: &str, page: usize, per_page: usize, excluded: &[u32]) -> Value {
     let mut args = with_details(json!({
         "steamid": steam_id,
-        "appid": RIMWORLD_APP,
-        "creator_appid": RIMWORLD_APP,
+        "appid": APP_ID,
+        "creator_appid": APP_ID,
         "page": page,
         "numperpage": per_page,
     }));

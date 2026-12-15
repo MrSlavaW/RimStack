@@ -136,7 +136,7 @@ impl RenderOnce for Toggle {
             .flex_none()
             .items_center()
             .gap(theme::GAP)
-            .when(self.dimmed, |d| d.opacity(0.45))
+            .when(self.dimmed, |d| d.opacity(theme::DIMMED))
             .child(track)
             .when(!self.silent, |d| {
                 d.child(watched(

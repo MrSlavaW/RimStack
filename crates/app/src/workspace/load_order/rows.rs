@@ -95,8 +95,8 @@ pub struct RowView {
     /// Empty in the inactive list and without a size from Steam.
     pub size_text: Sentence,
     pub accessible_name: Sentence,
-    /// In seconds; 0 when not measured.
-    pub load_seconds: f64,
+    /// Whether the mod took long enough to load for its time to stand out.
+    pub slow_load: bool,
     pub version_line: Sentence,
 }
 
@@ -144,7 +144,7 @@ impl RowView {
             activated_ago: Sentence::default(),
             size_text: Sentence::default(),
             accessible_name: Sentence::default(),
-            load_seconds: 0.0,
+            slow_load: false,
             version_line: Sentence::default(),
         }
     }
@@ -171,10 +171,12 @@ pub(super) fn trouble_level(own: &[Trouble]) -> Level {
         .unwrap_or_default()
 }
 
+const SLOW_LOAD: std::time::Duration = std::time::Duration::from_millis(100);
+
 pub(super) fn load_time_text(m: &Mod) -> String {
-    let took = m.load_micros.filter(|micros| *micros >= 1000);
-    took.map(|micros| rimstack_core::rimworld::startup::seconds(f64::from(micros) / 1000.0))
-        .unwrap_or_default()
+    use rimstack_core::rimworld::startup::{MICROS_IN_MS, said_micros};
+    let took = m.load_micros.filter(|micros| *micros >= MICROS_IN_MS);
+    took.map(said_micros).unwrap_or_default()
 }
 
 fn ago(at: Option<u64>, now: u64) -> Sentence {
@@ -406,7 +408,9 @@ impl LoadOrder {
             activated_ago: ago(m.activated, now),
             size_text: size_text(m),
             accessible_name,
-            load_seconds: took.map_or(0.0, |micros| f64::from(micros) / 1_000_000.0),
+            slow_load: took.is_some_and(|micros| {
+                std::time::Duration::from_micros(u64::from(micros)) >= SLOW_LOAD
+            }),
             version_line,
         }
     }

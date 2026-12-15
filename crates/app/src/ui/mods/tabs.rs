@@ -63,7 +63,7 @@ fn names(theme: &Theme, title: String, lead: String, named: &[Named]) -> Vec<Any
 fn text(theme: &Theme, colour: gpui::Hsla, said: String) -> AnyElement {
     div()
         .w_full()
-        .spaced_text(theme, theme.body(), 1.3)
+        .spaced_text(theme, theme.body(), theme::LEADING)
         .text_color(colour)
         .child(said)
         .into_any_element()
@@ -143,7 +143,7 @@ impl DetailsView {
                 shown.push(
                     div()
                         .pb(theme::GAP_SMALL)
-                        .spaced_text(theme, theme.body(), 1.3)
+                        .spaced_text(theme, theme.body(), theme::LEADING)
                         .text_color(c.moved)
                         .child(put(&say!(
                             "Click the mod this one loads {} (Esc cancels)",
@@ -383,7 +383,7 @@ impl DetailsView {
         };
         shown.push(
             div()
-                .spaced_text(theme, theme.body(), 1.3)
+                .spaced_text(theme, theme.body(), theme::LEADING)
                 .text_color(c.ink)
                 .child(breakable(&folders))
                 .into_any_element(),
@@ -392,7 +392,7 @@ impl DetailsView {
         shown.push(
             div()
                 .pt(theme::GAP_SMALL)
-                .spaced_text(theme, theme.small(), 1.3)
+                .spaced_text(theme, theme.small(), theme::LEADING)
                 .text_color(c.ink2)
                 .child(put(&say!("For RimWorld {} and the active mods", version)))
                 .into_any_element(),

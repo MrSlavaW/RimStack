@@ -1,7 +1,7 @@
 use super::Logs;
 use crate::ui::button::{Btn, Chip};
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{TextSized, chip_width, label, measure, with_alpha};
+use crate::ui::widgets::{TextSized, chip_width, label, measure};
 use crate::words::put;
 use crate::workspace::logs::{LaunchShown, launches, moment};
 use gpui::{
@@ -23,7 +23,10 @@ struct Entry {
 
 impl Logs {
     pub(super) fn pane_width(theme: &Theme, window: &Window) -> Pixels {
-        theme.sized(250.).min(window.viewport_size().width * 0.27)
+        crate::ui::divider::SidePane::within(
+            crate::ui::divider::SidePane::narrow(theme),
+            window.viewport_size().width,
+        )
     }
 
     fn entry(
@@ -37,7 +40,7 @@ impl Logs {
     ) -> AnyElement {
         let c = &theme.colours;
         let dot_x = theme::GAP_WIDE + theme::GAP_LINE;
-        let dot = px(9.);
+        let dot = theme.dot_large();
         let left = dot_x + dot + theme::GAP_MEDIUM;
         let room = width - left - theme::GAP_CARD;
         let chip =
@@ -67,8 +70,7 @@ impl Logs {
         } else {
             c.ink2
         };
-        let (hover, current, choosable) =
-            (with_alpha(c.hover, 0.04), entry.current, entry.choosable);
+        let (hover, current, choosable) = (theme.hover_wash(), entry.current, entry.choosable);
         div()
             .id(entry.id)
             .role(Role::ListItem)

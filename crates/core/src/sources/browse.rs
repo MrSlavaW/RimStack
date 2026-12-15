@@ -14,11 +14,13 @@ use crate::rimworld::workshopindex::{Entry, Index, REAL_VERSION};
 use crate::rimworld::workshopsearch::{Counts, Filters, Order, Page, Query};
 use std::sync::Arc;
 
+pub const MOST_TRENDING_DAYS: u8 = 7;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Sort {
     #[default]
     Relevance,
-    /// Steam keeps a window of 1 to 7 days.
+    /// Steam keeps a window of 1 to `MOST_TRENDING_DAYS` days.
     Trending {
         days: u8,
     },

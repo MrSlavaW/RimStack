@@ -250,7 +250,7 @@ impl DetailsView {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .spaced_text(theme, theme.body(), 1.3)
+                        .spaced_text(theme, theme.body(), theme::LEADING)
                         .text_color(c.ink)
                         .child(said),
                 )
@@ -320,7 +320,7 @@ impl DetailsView {
         let copies = details.copies.as_ref()?;
         let mut body = vec![
             div()
-                .spaced_text(theme, theme.body(), 1.3)
+                .spaced_text(theme, theme.body(), theme::LEADING)
                 .text_color(c.ink)
                 .child(put(copies))
                 .into_any_element(),

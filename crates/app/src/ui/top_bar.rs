@@ -24,16 +24,16 @@ pub fn sections() -> [String; 8] {
     ]
 }
 
-fn about_section(at: usize) -> String {
-    put(&match at {
-        0 => say!("The load order and every installed mod"),
-        1 => say!("Workshop updates, looked-up mods and Git checkouts"),
-        2 => say!("DDS textures, and the files the game would refuse"),
-        3 => say!("Browse the Workshop's mods and subscribe in Steam"),
-        4 => say!("Saves and how their mods differ from the load order"),
-        5 => say!("The game's log: errors and the mods they point at"),
-        6 => say!("Words and patterns in the files of the mods"),
-        _ => say!("Folders, appearance, sorting and upkeep"),
+fn about_section(section: Section) -> String {
+    put(&match section {
+        Section::Mods => say!("The load order and every installed mod"),
+        Section::Downloads => say!("Workshop updates, looked-up mods and Git checkouts"),
+        Section::Textures => say!("DDS textures, and the files the game would refuse"),
+        Section::Workshop => say!("Browse the Workshop's mods and subscribe in Steam"),
+        Section::Saves => say!("Saves and how their mods differ from the load order"),
+        Section::Logs => say!("The game's log: errors and the mods they point at"),
+        Section::Find => say!("Words and patterns in the files of the mods"),
+        Section::Settings => say!("Folders, appearance, sorting and upkeep"),
     })
 }
 
@@ -226,8 +226,12 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
         let ink = if on { c.ink } else { c.ink2 };
         let tip = format!(
             "{}\n{}",
-            put(&say!("{} · Ctrl + {}", names[at].clone(), at + 1)),
-            about_section(at)
+            put(&say!(
+                "{} · Ctrl + {}",
+                names[at].clone(),
+                Section::at(at).key_number()
+            )),
+            about_section(Section::at(at))
         );
         let (held, kept) = (placed.clone(), placed.clone());
         let tab = div()
@@ -438,8 +442,8 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
                                     .absolute()
                                     .top(px(-3.))
                                     .right(px(-3.))
-                                    .size(px(8.))
-                                    .rounded(px(4.))
+                                    .size(theme.dot())
+                                    .rounded_full()
                                     .bg(c.warn);
                                 d.child(super::tip::tipped(
                                     dot,

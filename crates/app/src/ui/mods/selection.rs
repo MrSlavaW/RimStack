@@ -203,7 +203,7 @@ impl DetailsView {
                 Level::None => None,
             };
             let room = width
-                - px(7.)
+                - theme.dot()
                 - theme::GAP * 3.
                 - if mark.is_some() {
                     theme.sized(12.)
@@ -220,7 +220,13 @@ impl DetailsView {
                 .items_center()
                 .gap(theme::GAP)
                 .h(theme.sized(24.))
-                .child(div().flex_none().size(px(7.)).rounded(px(3.5)).bg(colour))
+                .child(
+                    div()
+                        .flex_none()
+                        .size(theme.dot())
+                        .rounded_full()
+                        .bg(colour),
+                )
                 .child(
                     div()
                         .flex_1()

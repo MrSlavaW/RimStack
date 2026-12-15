@@ -145,7 +145,6 @@ impl LoadOrder {
             most.unwrap_or_default()
         };
         let first_author = |m: &Mod| m.author.split(", ").next().unwrap_or_default().to_string();
-        let seconds = |micros: u32| startup::seconds(f64::from(micros) / 1000.0);
         BTreeMap::from([
             (
                 "name",
@@ -161,7 +160,7 @@ impl LoadOrder {
                 widest(
                     mods.iter()
                         .filter_map(|m| m.load_micros)
-                        .map(seconds)
+                        .map(startup::said_micros)
                         .collect(),
                 ),
             ),

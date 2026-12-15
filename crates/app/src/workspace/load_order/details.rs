@@ -280,7 +280,7 @@ impl LoadOrder {
             megabytes: sizes
                 .get(&m.folder)
                 .filter(|_| workshop)
-                .map(|bytes| *bytes as f64 / 1_048_576.0),
+                .map(|bytes| rimstack_core::base::sizes::megabytes(*bytes)),
             requires: details::required(library.requirements(m)),
             load_folders: self.load_folders(library, m),
             code: Sentence::joined("\n", describe::code(&m.code.facts)),

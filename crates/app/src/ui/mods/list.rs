@@ -629,7 +629,7 @@ impl ModList {
                         .absolute()
                         .left(px(-3.))
                         .top(px(-3.))
-                        .size(px(9.))
+                        .size(theme.dot_large())
                         .rounded_full()
                         .bg(c.focus),
                 )

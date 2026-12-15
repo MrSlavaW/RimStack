@@ -111,7 +111,7 @@ impl Downloads {
                         .flex_1()
                         .min_w_0()
                         .line_clamp(12)
-                        .spaced_text(theme, theme.small(), 1.25)
+                        .spaced_text(theme, theme.small(), theme::LEADING_TIGHT)
                         .text_color(colour)
                         .child(text),
                 )

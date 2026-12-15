@@ -14,9 +14,6 @@ use std::path::{Path, PathBuf};
 
 const SHOWN_LINES: usize = 30_000;
 
-/// Starts later than this after a recorded launch are not that launch.
-const LAUNCH_SLACK_SECS: u64 = 120;
-
 const LONGEST_KIND: usize = 90;
 
 #[derive(Serialize)]
@@ -418,7 +415,7 @@ impl App {
             culprits,
             launches: shown,
             since_clean,
-            outside: on_last && written > last_launch + LAUNCH_SLACK_SECS,
+            outside: on_last && written > last_launch + rimstack_core::kept::launches::SAME_START,
         };
         Ok((report, changed))
     }

@@ -97,6 +97,9 @@ pub fn is_id(text: &str) -> bool {
     text.bytes().all(|b| b.is_ascii_digit()) && text.parse::<u64>().is_ok_and(|n| n != 0)
 }
 
+/// As long as Workshop ids have been, with room to grow.
+const ID_DIGITS: std::ops::RangeInclusive<usize> = 6..=12;
+
 pub fn ids_in(text: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     for piece in text.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
@@ -106,7 +109,7 @@ pub fn ids_in(text: &str) -> Vec<String> {
             None if piece.chars().all(|c| c.is_ascii_digit()) => piece.to_string(),
             None => String::new(),
         };
-        if (6..=12).contains(&id.len()) && is_id(&id) && !found.contains(&id) {
+        if ID_DIGITS.contains(&id.len()) && is_id(&id) && !found.contains(&id) {
             found.push(id);
         }
     }
@@ -167,7 +170,7 @@ impl Details {
     pub fn refusal(&self) -> Option<Sentence> {
         if self.collection {
             Some(say!("A collection: add its mods instead"))
-        } else if self.app_id.to_string() != APP_ID {
+        } else if self.app_id != APP_ID {
             Some(say!("Not an item of RimWorld"))
         } else {
             None
@@ -301,7 +304,7 @@ pub fn fetch_batch(agent: &ureq::Agent, batch: &[String]) -> Result<Vec<Details>
         .send_form(pairs)
         .map_err(crate::base::web::steam_failed)?;
     // Descriptions come along, so this is above the default limit.
-    let text = crate::base::web::read_text(&mut response, 64 * 1024 * 1024)
+    let text = crate::base::web::read_text(&mut response, crate::base::web::MOST_STEAM_ANSWER)
         .map_err(crate::base::web::steam_failed)?;
     parse_details(&text)
 }
@@ -347,7 +350,7 @@ pub fn expand_collections(ids: &[String]) -> Result<Vec<String>, Error> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let agent = crate::base::web::agent(60);
+    let agent = crate::base::web::agent(crate::base::web::FILE);
     let mut form = vec![("collectioncount".to_string(), ids.len().to_string())];
     for (i, id) in ids.iter().enumerate() {
         form.push((format!("publishedfileids[{i}]"), id.clone()));

@@ -7,7 +7,7 @@ use super::widgets::{TextSized, label};
 use crate::words::put;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use rimstack_core::{say, say_n};
 
@@ -99,7 +99,7 @@ impl Shell {
                         .flex_none()
                         .items_center()
                         .h(theme.line(theme.body()))
-                        .child(div().size(px(7.)).rounded(px(3.5)).bg(c.warn)),
+                        .child(div().size(theme.dot()).rounded_full().bg(c.warn)),
                 )
                 .child(
                     div()

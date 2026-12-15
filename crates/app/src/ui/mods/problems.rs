@@ -57,7 +57,7 @@ impl DetailsView {
             if group.shared {
                 body.push(
                     div()
-                        .spaced_text(theme, theme.body(), 1.25)
+                        .spaced_text(theme, theme.body(), theme::LEADING_TIGHT)
                         .text_color(c.ink2)
                         .child(put(&say!(
                             "None of these lists RimWorld {} among its game versions. Many such mods still work.",
@@ -77,7 +77,7 @@ impl DetailsView {
                         .h(theme.control())
                         .px(theme::GAP_SMALL)
                         .rounded(theme::CORNER)
-                        .hover(|d| d.bg(crate::ui::widgets::with_alpha(c.hover, 0.05)))
+                        .hover(|d| d.bg(theme.hover_wash()))
                         .cursor_pointer()
                         .on_click(move |_, window, cx| shown(crate::ui::problem::Act::Show, window, cx))
                         .child(

@@ -15,6 +15,9 @@ use gpui::{
 use rimstack_core::{say, say_n};
 use std::rc::Rc;
 
+/// The most of a row the mod an error points at takes.
+const MOD_SHARE: f32 = 0.36;
+
 impl Logs {
     fn error_tops(&self, theme: &Theme, narrow: bool) -> Rc<[Pixels]> {
         let Some(report) = &self.report else {
@@ -88,7 +91,7 @@ impl Logs {
                             d.child(
                                 div()
                                     .text_center()
-                                    .spaced_text(theme, theme.body(), 1.3)
+                                    .spaced_text(theme, theme.body(), theme::LEADING)
                                     .text_color(c.ink2)
                                     .child(words),
                             )
@@ -171,13 +174,13 @@ fn error_row(
 ) -> AnyElement {
     let c = &theme.colours;
     let error = shown.error;
-    let hover = with_alpha(c.hover, 0.05);
+    let hover = theme.hover_wash();
     let run = error.run;
     let mod_id = error.mod_id;
     let (pick, more_me) = (me.clone(), me);
     let times = format!("×{}", count(error.count));
     let beneath = error.first.clone().filter(|_| narrow);
-    let mod_room = theme.sized(300.).min(width * 0.36);
+    let mod_room = theme.sized(300.).min(width * MOD_SHARE);
     div()
         .id(("error", at))
         .role(Role::ListItem)

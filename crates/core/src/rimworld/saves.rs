@@ -29,7 +29,7 @@ pub struct SaveFile {
 }
 
 /// Reading stops at `</meta>`, or here: a save is tens of megabytes.
-const HEADER_LIMIT: usize = 4 * 1024 * 1024;
+const HEADER_LIMIT: usize = 4 << 20;
 
 /// The file as the game wrote it, or as a mod compressed it: zstd or gzip, told
 /// by their first bytes.
@@ -283,7 +283,7 @@ impl Row {
             preview: preview.map(|picture| picture.to_string_lossy().into_owned()),
             path: save.path.to_string_lossy().into_owned(),
             modified: save.modified,
-            megabytes: save.bytes as f64 / 1_048_576.0,
+            megabytes: crate::base::sizes::megabytes(save.bytes),
             verdict: compared
                 .as_ref()
                 .map_or(Verdict::Unreadable, Compared::verdict),

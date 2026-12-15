@@ -110,7 +110,10 @@ fn ranking(sort: Sort, words: bool) -> (u32, Option<u8>) {
     match sort {
         Sort::Relevance if words => (query_type::TEXT, None),
         Sort::Relevance => (query_type::BY_VOTE, None),
-        Sort::Trending { days } => (query_type::TREND, Some(days.clamp(1, 7))),
+        Sort::Trending { days } => (
+            query_type::TREND,
+            Some(days.clamp(1, super::MOST_TRENDING_DAYS)),
+        ),
         Sort::MostSubscribed => (query_type::MOST_SUBSCRIBED, None),
         Sort::MostRecent => (query_type::NEWEST, None),
         Sort::LastUpdated => (query_type::LAST_UPDATED, None),
@@ -364,7 +367,9 @@ impl Browse for Steam {
         vec![
             Sort::Relevance,
             Sort::Trending { days: 1 },
-            Sort::Trending { days: 7 },
+            Sort::Trending {
+                days: super::MOST_TRENDING_DAYS,
+            },
             Sort::MostSubscribed,
             Sort::MostRecent,
             Sort::LastUpdated,

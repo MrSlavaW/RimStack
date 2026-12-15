@@ -124,11 +124,15 @@ fn held_in(library: &Library) -> HashMap<String, Option<shown::Held>> {
     held
 }
 
+const PAGE: usize = 30;
+/// Small enough that the made-up Workshop's few mods fill several pages.
+const FIXTURE_PAGE: usize = 3;
+
 impl App {
     pub fn browse_page(&self) -> usize {
         match self.fixture {
-            true => 3,
-            false => 30,
+            true => FIXTURE_PAGE,
+            false => PAGE,
         }
     }
 

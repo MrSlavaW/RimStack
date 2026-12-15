@@ -13,7 +13,10 @@ use rimstack_core::{say, say_n};
 
 impl Logs {
     pub(super) fn side_width(theme: &Theme, window: &Window) -> Pixels {
-        theme.sized(360.).min(window.viewport_size().width * 0.32)
+        crate::ui::divider::SidePane::within(
+            crate::ui::divider::SidePane::first(theme),
+            window.viewport_size().width,
+        )
     }
 
     fn group(theme: &Theme, title: String) -> AnyElement {

@@ -15,6 +15,9 @@ use gpui::{
 use rimstack_core::rimworld::saves::Verdict;
 use rimstack_core::{say, say_n};
 
+/// As many as "Show five" says.
+const FIRST: usize = 5;
+
 impl Saves {
     pub(super) fn side(
         &self,
@@ -72,7 +75,7 @@ impl Saves {
                 if open {
                     put(&say!("Show five"))
                 } else {
-                    put(&say!("{} more", n - 5))
+                    put(&say!("{} more", n - FIRST))
                 }
             };
             div()
@@ -209,7 +212,7 @@ impl Saves {
                         .when(same, |d| {
                             d.child(
                                 div()
-                                    .spaced_text(theme, theme.body(), 1.3)
+                                    .spaced_text(theme, theme.body(), theme::LEADING)
                                     .text_color(c.ink)
                                     .child(put(&say!("Same mods, same order as the load order"))),
                             )
@@ -219,7 +222,7 @@ impl Saves {
                     let version = compared.map(|c| c.game_version.clone()).unwrap_or_default();
                     d.child(group(put(&say!("Other game version")))).child(
                         div()
-                            .spaced_text(theme, theme.body(), 1.3)
+                            .spaced_text(theme, theme.body(), theme::LEADING)
                             .text_color(c.warn)
                             .child(put(&say!(
                                 "Saved with RimWorld {}, not the installed version",
@@ -231,7 +234,7 @@ impl Saves {
                     let shown = if self.all_missing {
                         missing.len()
                     } else {
-                        missing.len().min(5)
+                        missing.len().min(FIRST)
                     };
                     d.child(
                         div()
@@ -281,7 +284,7 @@ impl Saves {
                                 },
                             ))
                     }))
-                    .when(missing.len() > 5, |d| {
+                    .when(missing.len() > FIRST, |d| {
                         d.child(
                             div().flex().child(
                                 Btn::new("all-missing", more(missing.len(), self.all_missing))
@@ -297,7 +300,7 @@ impl Saves {
                     let shown = if self.all_added {
                         added.len()
                     } else {
-                        added.len().min(5)
+                        added.len().min(FIRST)
                     };
                     d.child(
                         div()
@@ -329,7 +332,7 @@ impl Saves {
                                     .child(name.clone()),
                             )
                     }))
-                    .when(added.len() > 5, |d| {
+                    .when(added.len() > FIRST, |d| {
                         d.child(div().flex().child(
                             Btn::new("all-added", more(added.len(), self.all_added)).on_click(
                                 cx.listener(|saves, _, _, cx| {
@@ -344,7 +347,7 @@ impl Saves {
                     d.child(
                         div()
                             .pt(theme::GAP_TINY)
-                            .spaced_text(theme, theme.body(), 1.3)
+                            .spaced_text(theme, theme.body(), theme::LEADING)
                             .text_color(c.ink)
                             .child(put(&say!("Shared mods are in a different order now"))),
                     )

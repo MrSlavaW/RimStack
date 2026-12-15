@@ -128,7 +128,7 @@ pub fn text_of_edit_page(page: &str) -> Option<String> {
 
 /// Blocks on the network.
 pub fn publish(page: &str) -> Result<Published, Error> {
-    let agent = crate::base::web::agent(30);
+    let agent = crate::base::web::agent(crate::base::web::ANSWER);
     let home = agent
         .get(SITE)
         .call()
@@ -161,7 +161,7 @@ pub fn publish(page: &str) -> Result<Published, Error> {
 
 /// The text of the page named `id`. Blocks on the network.
 pub fn fetch(id: &str) -> Result<String, Error> {
-    let mut answer = match crate::base::web::agent(30)
+    let mut answer = match crate::base::web::agent(crate::base::web::ANSWER)
         .get(format!("{SITE}/{id}/edit"))
         .call()
     {

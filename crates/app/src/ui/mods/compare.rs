@@ -14,7 +14,7 @@ use crate::ui::notices;
 use crate::ui::rows::{Scrolling, bar, rows};
 use crate::ui::text_field::{Edited, TextField};
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{TextSized, icon, label, with_alpha};
+use crate::ui::widgets::{TextSized, icon, label};
 use crate::words::{count, put};
 use crate::workspace::textures::{Comparison, Difference, Opacity, Row, Shared};
 use gpui::{
@@ -52,10 +52,7 @@ fn pixels(file: &str) -> Option<(u32, u32)> {
 }
 
 fn kilobytes(n: u64) -> String {
-    match n >= 1024 * 1024 {
-        true => put(&say!("{} MB", format!("{:.1}", n as f64 / 1_048_576.))),
-        false => put(&say!("{} KB", (n as f64 / 1024.).round().max(1.) as u64)),
-    }
+    put(&rimstack_core::base::sizes::of_bytes(n))
 }
 
 fn ordinal(n: usize) -> String {

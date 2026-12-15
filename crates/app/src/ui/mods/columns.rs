@@ -175,17 +175,14 @@ pub(super) fn column_name(key: &str) -> Sentence {
     }
 }
 
+/// How wide the headings menu is, in letters of its note.
+const NOTE_LETTERS: usize = 40;
+
 fn ago_widest(window: &Window, theme: &Theme) -> Pixels {
-    [
-        put(&say_n!(59, "{} minute ago", "{} minutes ago")),
-        put(&say_n!(47, "{} hour ago", "{} hours ago")),
-        put(&say_n!(59, "{} day ago", "{} days ago")),
-        put(&say_n!(11, "{} month ago", "{} months ago")),
-        put(&say_n!(99, "{} year ago", "{} years ago")),
-    ]
-    .iter()
-    .map(|text| measure(window, theme, text, theme.body(), FontWeight::NORMAL))
-    .fold(px(0.), Pixels::max)
+    rimstack_core::base::elapsed::longest()
+        .iter()
+        .map(|said| measure(window, theme, &put(said), theme.body(), FontWeight::NORMAL))
+        .fold(px(0.), Pixels::max)
 }
 
 /// What the name gives way to before the list scrolls sideways; `sized` by an edge, it may be
@@ -217,7 +214,7 @@ pub(super) fn columns(
         "size" => heading(key).max(measure(
             window,
             theme,
-            &put(&say!("{} MB", 999)),
+            &put(&rimstack_core::base::sizes::longest()),
             theme.small(),
             FontWeight::NORMAL,
         )),
@@ -548,7 +545,7 @@ impl Mods {
             ))
             .into(),
         ));
-        menu::open_buttons_under_end(below, Some(40), entries, window, cx);
+        menu::open_buttons_under_end(below, Some(NOTE_LETTERS), entries, window, cx);
     }
 
     pub(super) fn columns_menu(

@@ -5,7 +5,7 @@ use crate::ui::widgets::{TextSized, notice};
 use crate::words::put;
 use gpui::{
     AnyElement, Context, FontWeight, HighlightStyle, IntoElement, ParentElement, Styled,
-    StyledText, div, prelude::FluentBuilder, px,
+    StyledText, div, prelude::FluentBuilder,
 };
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::say;
@@ -79,7 +79,13 @@ impl Mods {
                             .h(theme.sized(34.))
                             .pl(theme::GAP_LARGE)
                             .pr(theme::GAP_TINY)
-                            .child(div().flex_none().size(px(7.)).rounded(px(3.5)).bg(c.warn))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .size(theme.dot())
+                                    .rounded_full()
+                                    .bg(c.warn),
+                            )
                             .child(
                                 div()
                                     .flex_1()
@@ -204,7 +210,7 @@ impl Mods {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .spaced_text(theme, theme.body(), 1.25)
+                                    .spaced_text(theme, theme.body(), theme::LEADING_TIGHT)
                                     .text_color(c.ink)
                                     .child(StyledText::new(text).with_highlights(marks)),
                             )

@@ -170,7 +170,7 @@ pub fn fetch_steam_notes(workshop_id: &str) -> Result<Vec<Note>, NotesProblem> {
     let url = format!("https://steamcommunity.com/sharedfiles/filedetails/changelog/{workshop_id}");
     let failed = |e: ureq::Error| NotesProblem::Failed(format!("steamcommunity.com: {e}"));
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(30)))
+        .timeout_global(Some(crate::base::web::ANSWER))
         .http_status_as_error(false)
         // Steam's site answers 429 to whatever calls itself "ureq/…" (seen 2026-12-13).
         .user_agent(ureq::config::AutoHeaderValue::None)

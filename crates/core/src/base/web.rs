@@ -1,16 +1,23 @@
 use std::time::Duration;
 
+/// A page, or a file of a few hundred kilobytes.
+pub(crate) const ANSWER: Duration = Duration::from_secs(30);
+/// A file of some megabytes, or Steam asked about many mods at once.
+pub(crate) const FILE: Duration = Duration::from_secs(2 * 60);
+pub(crate) const LARGE_FILE: Duration = Duration::from_secs(5 * 60);
+pub(crate) const MOST_STEAM_ANSWER: u64 = 64 << 20;
+
 /// The limit covers the whole request, from connecting to the last byte read.
-pub(crate) fn agent(limit_secs: u64) -> ureq::Agent {
+pub(crate) fn agent(limit: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(limit_secs)))
+        .timeout_global(Some(limit))
         .build()
         .into()
 }
 
 pub(crate) fn steam_agent() -> ureq::Agent {
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
-    AGENT.get_or_init(|| agent(120)).clone()
+    AGENT.get_or_init(|| agent(FILE)).clone()
 }
 
 pub(crate) fn read_text(

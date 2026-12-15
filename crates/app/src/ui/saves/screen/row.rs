@@ -96,7 +96,7 @@ pub(super) fn save_row(
     let row = save.row;
     let quiet = if current { c.on_selected_dim } else { c.ink2 };
     let end = theme::GAP_PAGE + theme::GAP_SMALL;
-    let hover = with_alpha(c.hover, 0.05);
+    let hover = theme.hover_wash();
     let picture = row
         .preview
         .as_deref()

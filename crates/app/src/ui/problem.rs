@@ -61,7 +61,7 @@ pub fn problem(
     let words = div()
         .id(("problem-words", at))
         .when(shows, |d| d.cursor_pointer().on_click(press(Act::Show)))
-        .spaced_text(theme, theme.body(), 1.25)
+        .spaced_text(theme, theme.body(), theme::LEADING_TIGHT)
         .text_color(c.ink)
         .child(StyledText::new(text).with_highlights([(0..said.name.len(), bold)]));
     let actions = div()

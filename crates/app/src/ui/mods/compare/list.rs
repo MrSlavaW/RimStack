@@ -47,9 +47,7 @@ impl CompareView {
                                         .right(theme::GAP_SMALL)
                                         .rounded(theme::CORNER)
                                         .when(current, |d| d.bg(c.chosen))
-                                        .when(!current, |d| {
-                                            d.hover(|d| d.bg(with_alpha(c.hover, 0.04)))
-                                        }),
+                                        .when(!current, |d| d.hover(|d| d.bg(theme.hover_wash()))),
                                 )
                                 .child(
                                     div()
@@ -240,7 +238,7 @@ fn folder_row(
                 .right(theme::GAP_SMALL)
                 .rounded(theme::CORNER)
                 .when(current, |d| d.bg(c.chosen))
-                .when(!current, |d| d.hover(|d| d.bg(with_alpha(c.hover, 0.04)))),
+                .when(!current, |d| d.hover(|d| d.bg(theme.hover_wash()))),
         )
         .child(
             div()

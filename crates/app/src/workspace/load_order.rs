@@ -86,8 +86,7 @@ fn arranged(app: &App, library: &Library) -> rimstack_core::mods::library::Arran
     let mut now = library.arrange(app.session().current());
     let measured = app.startup();
     for m in now.active.iter_mut() {
-        let took = measured.of(&rimstack_core::rimworld::id::split_steam(&m.id).0);
-        m.load_micros = took.map(|ms| (ms * 1000.0) as u32);
+        m.load_micros = measured.micros_of(&rimstack_core::rimworld::id::split_steam(&m.id).0);
     }
     let notes = app.notes().reading();
     let tag_headings = app.settings().switch(Switch::TagHeadings);
@@ -462,7 +461,7 @@ impl LoadOrder {
         for key in library.installed.iter().filter_map(|m| m.key()) {
             *copies.entry(key).or_default() += 1;
         }
-        let week_ago = super::now_secs().saturating_sub(7 * 24 * 3600);
+        let week_ago = super::now_secs().saturating_sub(rimstack_core::base::elapsed::WEEK);
         let newest_save = app.newest_save();
         let in_save = newest_save
             .as_ref()

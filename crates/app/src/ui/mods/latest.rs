@@ -154,7 +154,7 @@ impl DetailsView {
                 div()
                     .w_full()
                     .line_clamp(14)
-                    .spaced_text(theme, theme.body(), 1.25)
+                    .spaced_text(theme, theme.body(), theme::LEADING_TIGHT)
                     .text_color(if note.time > 0 { c.ink } else { c.err })
                     .child(text),
             );
@@ -206,7 +206,7 @@ fn commit_row(
                     div()
                         .w_full()
                         .line_clamp(3)
-                        .spaced_text(theme, theme.body(), 1.25)
+                        .spaced_text(theme, theme.body(), theme::LEADING_TIGHT)
                         .text_color(c.ink)
                         .child(commit.text.clone()),
                 ),

@@ -121,8 +121,16 @@ fn errors_stamped(text: &str) -> Vec<ErrorGroup> {
     groups
 }
 
+/// A 1.7 log stamps its entries from the first lines on.
+const STAMPED_WITHIN: usize = 40;
+const VERSION_WITHIN: usize = 400;
+/// A shorter name is found inside too many words.
+const LEAST_NAME: usize = 5;
+
 fn is_stamped(text: &str) -> bool {
-    text.lines().take(40).any(|line| stamped(line).is_some())
+    text.lines()
+        .take(STAMPED_WITHIN)
+        .any(|line| stamped(line).is_some())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,7 +251,7 @@ pub fn mods_in<T: Copy + PartialEq>(group: &ErrorGroup, assemblies: &HashMap<Str
 /// The game's version as it writes it near the top of its log:
 /// `RimWorld 1.6.4871 rev600`.
 pub fn game_version(text: &str) -> Option<String> {
-    let lines = text.lines().take(400);
+    let lines = text.lines().take(VERSION_WITHIN);
     // A 1.7 log has the time, the level and "[Verse]" before it.
     let said = |line| {
         stamped(line)
@@ -268,7 +276,7 @@ pub fn begins_with<'a>(head: &str, names: impl Iterator<Item = &'a str>) -> Opti
         .max_by_key(|name| name.len())
 }
 
-/// Names under five letters are ignored.
+/// Names shorter than `LEAST_NAME` are ignored.
 pub fn mentioned<T: Copy>(line: &str, names: &[(String, T)]) -> Option<T> {
     let line = line.to_lowercase();
     let whole = |name: &str| {
@@ -280,7 +288,7 @@ pub fn mentioned<T: Copy>(line: &str, names: &[(String, T)]) -> Option<T> {
     };
     names
         .iter()
-        .filter(|(name, _)| name.chars().count() >= 5 && whole(&name.to_lowercase()))
+        .filter(|(name, _)| name.chars().count() >= LEAST_NAME && whole(&name.to_lowercase()))
         .max_by_key(|(name, _)| name.len())
         .map(|(_, owner)| *owner)
 }

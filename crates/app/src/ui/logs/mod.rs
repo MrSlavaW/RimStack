@@ -19,6 +19,18 @@ pub enum View {
     Log,
 }
 
+impl View {
+    const ALL: [Self; 3] = [Self::Errors, Self::Mods, Self::Log];
+
+    pub fn at(at: usize) -> Self {
+        Self::ALL[at.min(Self::ALL.len() - 1)]
+    }
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
 const READS: Changes = Changes::LOAD_ORDER
     .or(Changes::LIBRARY)
     .or(Changes::LOGS)
@@ -98,7 +110,7 @@ impl Logs {
             previous: false,
             kept: None,
             recorded: None,
-            view: [View::Errors, View::Mods, View::Log][view.min(2)],
+            view: View::at(view),
             selected: 0,
             culprit: 0,
             marked: 0,
@@ -135,8 +147,8 @@ impl Logs {
         logs
     }
 
-    pub fn show_view(&mut self, view: usize, cx: &mut Context<Self>) {
-        self.view = [View::Errors, View::Mods, View::Log][view.min(2)];
+    pub fn show_view(&mut self, view: View, cx: &mut Context<Self>) {
+        self.view = view;
         cx.notify();
     }
 

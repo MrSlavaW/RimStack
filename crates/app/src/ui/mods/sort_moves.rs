@@ -41,7 +41,9 @@ impl DetailsView {
                 let (mod_id, up) = (one.mod_id, one.to < one.from);
                 let why = put(&one.why);
                 let row = div()
-                    .id(("sort-move", at * 10_000 + nth))
+                    .id(gpui::ElementId::Name(
+                        format!("sort-move-{at}-{nth}").into(),
+                    ))
                     .role(gpui::Role::Button)
                     .aria_label(format!("{}, {}", one.name, why))
                     .flex()

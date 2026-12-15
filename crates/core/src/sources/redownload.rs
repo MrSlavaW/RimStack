@@ -39,7 +39,7 @@ pub fn install(data_dir: &Path) -> Result<PathBuf> {
     let dir = data_dir.join("steamcmd");
     std::fs::create_dir_all(&dir)
         .map_err(|e| Error::caused(Kind::File, said!("its folder could not be made"), e))?;
-    let agent = crate::base::web::agent(120);
+    let agent = crate::base::web::agent(crate::base::web::FILE);
     let url = format!("https://steamcdn-a.akamaihd.net/client/installer/{archive}");
     let mut response = agent
         .get(&url)
@@ -222,8 +222,9 @@ pub fn fetch_all(steamcmd: &Path, ids: &[String], scratch: &Path) -> Fetched {
         .arg("+force_install_dir")
         .arg(&attempt)
         .args(["+login", "anonymous"]);
+    let game = GAME.to_string();
     for id in &asked {
-        command.args(["+workshop_download_item", GAME, id, "validate"]);
+        command.args(["+workshop_download_item", &game, id, "validate"]);
     }
     let ran = crate::base::program::run(command.arg("+quit"), crate::base::program::DOWNLOAD)
         .map(|out| match out.stdout.is_empty() {
@@ -231,7 +232,9 @@ pub fn fetch_all(steamcmd: &Path, ids: &[String], scratch: &Path) -> Fetched {
             false => plain(&out.stdout),
         })
         .map_err(|e| Error::program(said!("SteamCMD could not be run: {}", e)));
-    let content = attempt.join("steamapps/workshop/content").join(GAME);
+    let content = attempt
+        .join("steamapps/workshop/content")
+        .join(GAME.to_string());
     // SteamCMD exits with 0 when an item fails, and may run messages together on one line:
     // look for an item's outcome in the whole output.
     let outcome = |id: &String| {

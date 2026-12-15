@@ -6,7 +6,7 @@ use super::{Logs, View};
 
 use crate::ui::rows::{bar, rows};
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{TextSized, label, with_alpha};
+use crate::ui::widgets::{TextSized, label};
 use crate::words::put;
 use crate::workspace::logs::head;
 use gpui::{
@@ -62,7 +62,7 @@ impl Logs {
                             put(&say_n!(culprit.kinds, "{} error", "{} errors")),
                             put(&say_n!(culprit.times, "logged {} time", "logged {} times"))
                         );
-                        let (me, hover) = (me.clone(), with_alpha(c.hover, 0.04));
+                        let (me, hover) = (me.clone(), theme.hover_wash());
                         Some(
                             div()
                                 .id(("culprit", at))

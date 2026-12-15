@@ -3,7 +3,7 @@ use super::super::chosen::DetailsView;
 use crate::ui::button::Btn;
 use crate::ui::card::group_title;
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{TextSized, btn_width, elide_middle, label, with_alpha};
+use crate::ui::widgets::{TextSized, btn_width, elide_middle, label};
 use crate::words::{count, put};
 use crate::workspace::textures::Comparison;
 use gpui::{
@@ -94,7 +94,7 @@ impl DetailsView {
                 .id(("compare-mod", at))
                 .rounded(theme::CORNER)
                 .cursor_pointer()
-                .hover(|d| d.bg(with_alpha(c.hover, 0.04)))
+                .hover(|d| d.bg(theme.hover_wash()))
                 .on_click(self.on_mods(move |mods, cx| mods.compared_named(&filter, cx)))
         });
         div()

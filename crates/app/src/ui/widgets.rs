@@ -323,7 +323,7 @@ pub fn empty_state(
                 div()
                     .w_full()
                     .text_center()
-                    .spaced_text(theme, theme.body(), 1.3)
+                    .spaced_text(theme, theme.body(), theme::LEADING)
                     .text_color(c.ink2)
                     .child(hint),
             )

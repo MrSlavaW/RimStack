@@ -5,7 +5,7 @@ use crate::ui::focus;
 use crate::ui::rows::{bar, rows};
 use crate::ui::text_field::Escape;
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{TextSized, caps, icon, label, watched, with_alpha};
+use crate::ui::widgets::{TextSized, caps, icon, label, watched};
 use crate::words::put;
 use crate::workspace::find::Choice;
 use gpui::{
@@ -102,10 +102,10 @@ impl RenderOnce for Pick {
             .h(theme.control())
             .px(theme::GAP_SMALL)
             .rounded(theme::CORNER)
-            .when(!self.enabled, |d| d.opacity(0.4))
+            .when(!self.enabled, |d| d.opacity(theme::DIMMED))
             .when(self.enabled, |d| {
                 d.cursor_pointer()
-                    .hover(|d| d.bg(with_alpha(c.hover, 0.06)))
+                    .hover(|d| d.bg(theme.hover_wash()))
                     .on_click(move |_, window, cx| picked(window, cx))
             })
             .child(

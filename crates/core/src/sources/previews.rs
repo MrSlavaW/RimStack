@@ -82,7 +82,7 @@ fn get(url: &str, folder: &Path, largest: u64) -> Result<PathBuf, Error> {
     let failed = crate::base::web::steam_failed;
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     let mut response = AGENT
-        .get_or_init(|| crate::base::web::agent(20))
+        .get_or_init(|| crate::base::web::agent(crate::base::web::ANSWER))
         .get(url)
         .call()
         .map_err(crate::base::web::failed)?;

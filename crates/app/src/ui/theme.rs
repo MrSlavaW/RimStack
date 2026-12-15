@@ -525,6 +525,11 @@ pub const GAP_LARGE: Pixels = px(12.);
 pub const GAP_WIDE: Pixels = px(16.);
 pub const GAP_CARD: Pixels = px(14.);
 pub const GAP_PAGE: Pixels = px(20.);
+/// The opacity of what cannot be used now.
+pub const DIMMED: f32 = 0.4;
+/// Line heights over the font's own: `LEADING` for paragraphs, `LEADING_TIGHT` for a line or two.
+pub const LEADING: f32 = 1.3;
+pub const LEADING_TIGHT: f32 = 1.25;
 
 impl Theme {
     pub fn new(appearance: Appearance, family: impl Into<gpui::SharedString>) -> Self {
@@ -645,6 +650,18 @@ impl Theme {
     }
     pub fn icon(&self) -> Pixels {
         self.sized(14.)
+    }
+    pub fn dot(&self) -> Pixels {
+        self.sized(7.)
+    }
+    pub fn dot_large(&self) -> Pixels {
+        self.sized(9.)
+    }
+    pub fn hover_wash(&self) -> Hsla {
+        Hsla {
+            a: self.colours.hover.a * 0.05,
+            ..self.colours.hover
+        }
     }
 
     /// The ascent and the descent at `size`, each rounded.

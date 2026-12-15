@@ -362,7 +362,7 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
             let right = matches!(*key, "load" | "size");
             let colour = match (*key, chosen) {
                 ("load", true) => c.on_selected,
-                ("load", false) if row.load_seconds >= 0.1 => c.ink2,
+                ("load", false) if row.slow_load => c.ink2,
                 ("load", false) => c.ink3,
                 _ => quiet,
             };

@@ -16,6 +16,7 @@ const LONG: Duration = Duration::from_secs(8);
 /// At most this many at once; an offer replaces the one before.
 const SHOWN: usize = 4;
 const KEPT: usize = 40;
+const TICK: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tone {
@@ -149,9 +150,7 @@ impl Notices {
         self.ticking = true;
         cx.spawn(async move |notices, cx| {
             loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(250))
-                    .await;
+                cx.background_executor().timer(TICK).await;
                 let going = notices.update(cx, |notices, cx| {
                     let now = cx.background_executor().now();
                     let before = notices.shown.len();

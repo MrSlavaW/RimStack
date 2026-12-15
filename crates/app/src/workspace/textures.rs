@@ -110,13 +110,16 @@ pub fn shown(rows: &[textures::Row], active_only: bool, converts: bool) -> Textu
     }
 }
 
+/// DDS files up to this many times their PNG's size are not worth a word.
+const DDS_GROWTH_SAID: f64 = 1.2;
+
 fn sizes_said(png_mb: f64, dds_mb: f64, converts: bool) -> Option<Sentence> {
     if png_mb <= 0.0 {
         return None;
     }
     let (png, dds) = sizes::together(png_mb, dds_mb);
     let sizes = say!("{} PNG  →  {} DDS", png.inside(), dds.inside());
-    if !converts || dds_mb <= png_mb * 1.2 {
+    if !converts || dds_mb <= png_mb * DDS_GROWTH_SAID {
         return Some(sizes);
     }
     let bigger = say!(

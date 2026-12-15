@@ -25,7 +25,10 @@ pub(crate) fn made_up() -> (tempfile::TempDir, crate::App) {
     let given = Overrides {
         game: Some(fx.join("game")),
         config: Some(fx.join("config")),
-        workshop: Some(fx.join("steam/workshop/content/294100")),
+        workshop: Some(fx.join(format!(
+            "steam/workshop/content/{}",
+            rimstack_core::rimworld::paths::APP_ID
+        ))),
     };
     let app = App::new(
         root.join("home"),
