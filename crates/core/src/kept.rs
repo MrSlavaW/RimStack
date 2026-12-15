@@ -11,6 +11,7 @@ pub mod new_mods;
 pub mod notes;
 pub mod owntheme;
 pub mod prefs;
+pub mod reviews;
 pub mod searches;
 pub mod settings;
 pub mod updates;
