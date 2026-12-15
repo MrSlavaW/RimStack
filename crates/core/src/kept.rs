@@ -1,6 +1,7 @@
 pub mod activated;
 pub mod copies;
 pub mod desktop;
+pub mod digests;
 pub mod download_list;
 pub mod journal;
 pub mod launches;
