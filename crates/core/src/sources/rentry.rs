@@ -1,4 +1,5 @@
 use crate::base::error::Error;
+use crate::base::markup::unescaped;
 use crate::mods::share::{self, Entry};
 use crate::said;
 
@@ -116,28 +117,13 @@ pub fn published_from(json: &str) -> Result<Published, Error> {
     Err(Error::network(said!("Rentry.co refused it: {}", why)))
 }
 
-fn unescaped(text: &str) -> String {
-    let entities = [
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&quot;", "\""),
-        ("&#039;", "'"),
-        ("&#x27;", "'"),
-        ("&#39;", "'"),
-        ("&amp;", "&"),
-    ];
-    entities
-        .iter()
-        .fold(text.to_string(), |text, (from, to)| text.replace(from, to))
-}
-
 /// Format: the edit page holds the text in its one `<textarea>`.
 pub fn text_of_edit_page(page: &str) -> Option<String> {
     let at = page.find("<textarea")?;
     let after = &page[at..];
     let body = &after[after.find('>')? + 1..];
     let text = &body[..body.find("</textarea>")?];
-    Some(unescaped(text.strip_prefix('\n').unwrap_or(text)))
+    Some(unescaped(text.strip_prefix('\n').unwrap_or(text)).into_owned())
 }
 
 /// Blocks on the network.

@@ -128,17 +128,7 @@ fn plain(html: &str) -> String {
             _ => {}
         }
     }
-    let entities = [
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&quot;", "\""),
-        ("&#039;", "'"),
-        ("&amp;", "&"),
-    ];
-    let text = entities
-        .iter()
-        .fold(text, |text, (from, to)| text.replace(from, to));
-    text.trim().to_string()
+    crate::base::markup::unescaped(&text).trim().to_string()
 }
 
 /// Changes are counted from the newer of the last launch from here and the game's log,
