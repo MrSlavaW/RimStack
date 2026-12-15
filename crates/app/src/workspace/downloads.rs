@@ -474,6 +474,7 @@ mod tests {
         // is ("game/Mods/roads" keeps its slashes inside one component).
         let roads = tmp.path().join("game").join("Mods").join("roads");
         std::fs::create_dir(roads.join(".git")).unwrap();
+        std::fs::write(roads.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         app.rescan();
         let loaded = app.library();
         let (library, _) = loaded.as_ref().as_ref().unwrap();

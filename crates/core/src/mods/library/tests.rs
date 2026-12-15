@@ -568,3 +568,34 @@ fn an_id_from_an_earlier_reading_finds_nothing_in_the_next() {
     assert_ne!(art, again);
     assert_eq!(after.get(again).unwrap().display_name(), "Art");
 }
+
+#[test]
+fn only_a_git_folder_with_a_head_or_a_pointer_to_one_is_a_checkout() {
+    let tmp = tempfile::tempdir().unwrap();
+    let made = |name: &str| {
+        let root = tmp.path().join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    };
+    let objects_only = made("objects-only");
+    std::fs::create_dir_all(objects_only.join(".git/objects")).unwrap();
+    let clone = made("clone");
+    std::fs::create_dir_all(clone.join(".git")).unwrap();
+    std::fs::write(clone.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let pointed = made("pointed");
+    std::fs::create_dir_all(pointed.join("repository")).unwrap();
+    std::fs::write(pointed.join("repository/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(pointed.join(".git"), "gitdir: repository\n").unwrap();
+    let elsewhere = made("elsewhere");
+    std::fs::write(elsewhere.join(".git"), "gitdir: ../../.git/modules/Mod\n").unwrap();
+    let none = made("none");
+    for (root, checkout) in [
+        (&objects_only, false),
+        (&clone, true),
+        (&pointed, true),
+        (&elsewhere, false),
+        (&none, false),
+    ] {
+        assert_eq!(super::is_checkout(root), checkout, "{}", root.display());
+    }
+}

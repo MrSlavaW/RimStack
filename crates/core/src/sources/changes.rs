@@ -197,7 +197,9 @@ pub fn git_notes(checkout: &Path, since: u64) -> Vec<Note> {
             .map(|(time, text)| Note { time, text })
             .collect(),
         Err(problem) => {
-            crate::problem!("{}: {problem}", checkout.display());
+            if problem.kind() != crate::base::error::Kind::Refused {
+                crate::problem!("{}: {problem}", checkout.display());
+            }
             Vec::new()
         }
     }

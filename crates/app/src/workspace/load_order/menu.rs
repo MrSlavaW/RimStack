@@ -745,6 +745,7 @@ mod tests {
         let (tmp, app) = installed();
         let root = tmp.path().join("game/Mods/roads");
         std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         std::fs::write(
             root.join(".git/config"),
             "[remote \"origin\"]\n\turl = https://github.com/ann/roads.git\n",

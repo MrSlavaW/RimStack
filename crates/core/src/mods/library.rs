@@ -117,6 +117,20 @@ fn content_folders(mod_root: &Path) -> Vec<(String, PathBuf)> {
     found
 }
 
+/// A `.git` folder holding a `HEAD`, or a pointer file naming one: Workshop mods often ship
+/// only `.git/objects`, or a pointer to a folder on their author's machine.
+fn is_checkout(mod_root: &Path) -> bool {
+    let dot_git = mod_root.join(".git");
+    let repository = match std::fs::read_to_string(&dot_git) {
+        Ok(pointer) => match pointer.trim().strip_prefix("gitdir:") {
+            Some(dir) => mod_root.join(dir.trim()),
+            None => return false,
+        },
+        Err(_) => dot_git,
+    };
+    repository.join("HEAD").is_file()
+}
+
 fn kinds(mod_root: &Path) -> Kinds {
     let mut found = Kinds::default();
     for (name, dir) in content_folders(mod_root) {
@@ -154,7 +168,7 @@ fn read_mod(path: PathBuf, source: Source) -> Installed {
         kinds: kinds(&path),
         code: Code::default(),
         preview: about::preview(&path),
-        git: path.join(".git").exists(),
+        git: is_checkout(&path),
         created: created(&path),
         leftover,
         about,
