@@ -73,4 +73,17 @@ mod tests {
         touch_dir(&tmp.path().join("a/b"), 200);
         assert_ne!(first, FolderStamp::of(tmp.path(), skip));
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_change_inside_a_linked_folder_changes_the_stamp() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, elsewhere) = (tmp.path().join("mod"), tmp.path().join("shared/Defs"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(elsewhere.join("Inner")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, root.join("Defs")).unwrap();
+        let first = FolderStamp::of(&root, |_| false);
+        touch_dir(&elsewhere.join("Inner"), 300);
+        assert_ne!(first, FolderStamp::of(&root, |_| false));
+    }
 }
