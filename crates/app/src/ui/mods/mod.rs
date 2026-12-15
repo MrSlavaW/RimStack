@@ -498,8 +498,11 @@ impl Mods {
                 mods.read_files(cx);
                 mods.restore_left_off(cx);
                 cx.emit(Progress::ListRead);
+                static FIRST_SHOWN: std::sync::Once = std::sync::Once::new();
                 if let Some(started) = crate::STARTED.get() {
-                    rimstack_core::note!("mods_shown_ms={}", started.elapsed().as_millis());
+                    FIRST_SHOWN.call_once(|| {
+                        rimstack_core::note!("mods_shown_ms={}", started.elapsed().as_millis());
+                    });
                 }
             },
         );
