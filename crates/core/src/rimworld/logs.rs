@@ -276,21 +276,41 @@ pub fn begins_with<'a>(head: &str, names: impl Iterator<Item = &'a str>) -> Opti
         .max_by_key(|name| name.len())
 }
 
-/// Names shorter than `LEAST_NAME` are ignored.
-pub fn mentioned<T: Copy>(line: &str, names: &[(String, T)]) -> Option<T> {
-    let line = line.to_lowercase();
-    let whole = |name: &str| {
-        line.match_indices(name).any(|(at, _)| {
-            let before = line[..at].chars().next_back();
-            let after = line[at + name.len()..].chars().next();
-            !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
-        })
-    };
-    names
-        .iter()
-        .filter(|(name, _)| name.chars().count() >= LEAST_NAME && whole(&name.to_lowercase()))
-        .max_by_key(|(name, _)| name.len())
-        .map(|(_, owner)| *owner)
+/// Names to look for in a log's lines, lower-cased once; names shorter than `LEAST_NAME` are
+/// left out.
+pub struct Mentions<T> {
+    names: Vec<(String, T)>,
+}
+
+impl<T: Copy> Mentions<T> {
+    pub fn of(names: &[(String, T)]) -> Self {
+        let long = names
+            .iter()
+            .filter(|(name, _)| name.chars().count() >= LEAST_NAME);
+        Self {
+            names: long
+                .map(|(name, owner)| (name.to_lowercase(), *owner))
+                .collect(),
+        }
+    }
+
+    /// The longest name `line` holds as a whole word.
+    pub fn in_line(&self, line: &str) -> Option<T> {
+        let line = line.to_lowercase();
+        let whole = |name: &str| {
+            line.match_indices(name).any(|(at, _)| {
+                let before = line[..at].chars().next_back();
+                let after = line[at + name.len()..].chars().next();
+                !before.is_some_and(char::is_alphanumeric)
+                    && !after.is_some_and(char::is_alphanumeric)
+            })
+        };
+        self.names
+            .iter()
+            .filter(|(name, _)| whole(name))
+            .max_by_key(|(name, _)| name.len())
+            .map(|(_, owner)| *owner)
+    }
 }
 
 /// Newest first. Up to 1.6 the logs are in the settings folder, from 1.7 in `Logs`.
@@ -621,7 +641,8 @@ Loaded 5 things
             ("Core".to_string(), 3),
             ("HAR".to_string(), 4),
         ];
-        let by = |line: &str| mentioned(line, &names);
+        let names = Mentions::of(&names);
+        let by = |line: &str| names.in_line(line);
         let line =
             "Mod Dynamic Animation Offsets dependency (c0ffee.rimworld.animations) needs a url";
         assert_eq!(by(line), Some(2));

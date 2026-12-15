@@ -361,6 +361,7 @@ impl App {
             .filter(|(_, m)| m.source != Source::Official)
             .filter_map(|(i, m)| Some((m.about.as_ref().ok()?.package_id.clone(), i)))
             .collect();
+        let ids = logs::Mentions::of(&ids);
         let named = active
             .iter()
             .filter_map(|m| Some((m.name.clone(), m.installed?)));
