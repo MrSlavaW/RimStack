@@ -197,6 +197,11 @@ fn preferring_a_mod_lists_every_change_before_renaming() {
     );
     let undo = app.prefer(&list, &planned).unwrap();
     assert!(!file(&tmp, "b", ROCK).exists() && !file(&tmp, "b", wall).exists());
+    app.settle_writes();
+    assert_eq!(
+        app.history()[0].said.to_string(),
+        "2 textures set to Mod a's version"
+    );
     assert_eq!(gathered(&app).overrides, 2);
     app.undo_textures(&undo).unwrap();
     assert!(file(&tmp, "b", ROCK).is_file() && file(&tmp, "b", wall).is_file());

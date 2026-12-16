@@ -92,6 +92,8 @@ pub struct ConflictsView {
     full_zoom: Option<f32>,
     full_room: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
     full_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
+    /// Asked for a picture: full screen once the versions are drawn.
+    full_once_drawn: bool,
     /// F held: the version in use shown in place of the focused one.
     blink: bool,
     /// The mod whose version is focused, kept across textures where it has one.
@@ -152,6 +154,7 @@ impl ConflictsView {
             full_zoom: None,
             full_room: std::rc::Rc::default(),
             full_bounds: std::rc::Rc::default(),
+            full_once_drawn: false,
             blink: false,
             focus_owner: None,
             claim_keys: false,
@@ -442,6 +445,8 @@ impl Render for ConflictsView {
 mod actions_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod keys_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod scenes_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod surface_tests;
 #[cfg(all(test, target_os = "linux"))]

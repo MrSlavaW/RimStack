@@ -154,8 +154,8 @@ impl App {
                 .map_or("", |o| o.name.as_str());
             let said = say_n!(
                 planned.len(),
-                "Preferred {} for {} texture",
-                "Preferred {} for {} textures",
+                "{} texture set to {}'s version",
+                "{} textures set to {}'s version",
                 name
             );
             self.note(said, self.revert_of(&undo));

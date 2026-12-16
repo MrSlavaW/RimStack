@@ -478,31 +478,31 @@ impl ConflictsView {
         } else if f.sizes {
             say_n!(
                 n,
-                "The {} texture with different sizes is reviewed.",
+                "{} texture with different sizes is reviewed.",
                 "All {} textures with different sizes are reviewed."
             )
         } else if f.faint {
             say_n!(
                 n,
-                "The {} texture with low opacity is reviewed.",
+                "{} texture with low opacity is reviewed.",
                 "All {} textures with low opacity are reviewed."
             )
         } else if f.many {
             say_n!(
                 n,
-                "The {} texture with 3+ versions is reviewed.",
+                "{} texture with 3+ versions is reviewed.",
                 "All {} textures with 3+ versions are reviewed."
             )
         } else if f.changed {
             say_n!(
                 n,
-                "The {} texture changed since reviewed is reviewed.",
+                "{} texture changed since reviewed is reviewed.",
                 "All {} textures changed since reviewed are reviewed."
             )
         } else {
             say_n!(
                 n,
-                "The {} texture is reviewed.",
+                "{} texture is reviewed.",
                 "All {} textures are reviewed."
             )
         };

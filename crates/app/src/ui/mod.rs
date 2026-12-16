@@ -75,6 +75,8 @@ pub struct Options {
     pub text_scale: Option<f32>,
     pub several: bool,
     pub comparing: bool,
+    /// The texture conflicts' first texture full screen, as `--full` asks.
+    pub full: bool,
     pub drawer: bool,
     pub sorting: bool,
     pub hints: Option<u8>,
@@ -116,6 +118,7 @@ impl Options {
                 "--text-scale" => options.text_scale = value.parse().ok(),
                 "--several" => options.several = true,
                 "--comparing" => options.comparing = true,
+                "--full" => (options.comparing, options.full) = (true, true),
                 "--drawer" => options.drawer = true,
                 "--sorting" => options.sorting = true,
                 "--hints" => options.hints = value.parse().ok(),

@@ -90,6 +90,13 @@ impl ConflictsView {
         cx.notify();
     }
 
+    pub fn full_screen_once_drawn(&mut self, cx: &mut Context<Self>) {
+        match self.survey.drawn.is_some() {
+            true => self.set_full(true, cx),
+            false => self.full_once_drawn = true,
+        }
+    }
+
     pub fn full_screen(&self) -> bool {
         self.full
     }

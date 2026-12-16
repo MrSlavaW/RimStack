@@ -162,7 +162,7 @@ fn filtered(opened: &mut Opened, change: impl Fn(&mut Filters)) {
     });
 }
 
-fn id_of(opened: &mut Opened, folder: &str) -> rimstack_core::mods::library::ModId {
+pub(super) fn id_of(opened: &mut Opened, folder: &str) -> rimstack_core::mods::library::ModId {
     let app = opened.cx.update(|cx| crate::ui::app(cx));
     crate::jobs::waiting_here(|| {
         let loaded = app.library();

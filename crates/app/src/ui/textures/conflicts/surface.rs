@@ -120,6 +120,7 @@ impl ConflictsView {
             move |_| app.drawn(&members),
             |view, drawn, cx| {
                 view.survey.drawn = Some(Rc::new(drawn));
+                view.full |= std::mem::take(&mut view.full_once_drawn);
                 view.read_difference(cx);
                 cx.notify();
             },
