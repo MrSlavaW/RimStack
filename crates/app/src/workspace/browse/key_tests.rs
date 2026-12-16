@@ -103,7 +103,7 @@ fn forgetting_the_key_returns_to_the_cache() {
 #[test]
 fn a_store_that_does_not_work_makes_key_mode_unavailable_with_a_reason() {
     let (_tmp, app, _) = keyed();
-    let why = say!("No credential store is available to keep the key in");
+    let why = say!("No credential store available to save the key");
     app.keep_setting("steamKeyKept", "on").unwrap();
     let app = app.with_vault(Arc::new(Memory::broken(why.clone())));
     let state = app.key_state();
@@ -128,7 +128,7 @@ impl Vault for Flaky {
             .asked
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         {
-            0 => Err(say!("No credential store is available to keep the key in")),
+            0 => Err(say!("No credential store available to save the key")),
             _ => Ok(Some(SECRET.to_string())),
         }
     }

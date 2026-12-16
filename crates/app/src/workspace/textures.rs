@@ -116,7 +116,7 @@ fn sizes_said(png_mb: f64, dds_mb: f64, converts: bool) -> Option<Sentence> {
         return None;
     }
     let (png, dds) = sizes::together(png_mb, dds_mb);
-    let sizes = say!("{} PNG  →  {} DDS", png.inside(), dds.inside());
+    let sizes = say!("{} PNG to {} DDS", png.inside(), dds.inside());
     if !converts || dds_mb <= png_mb * DDS_GROWTH_SAID {
         return Some(sizes);
     }
@@ -135,7 +135,7 @@ pub struct TextureRows {
 
 pub fn no_conversion() -> Sentence {
     say!(
-        "From 1.7 the game compresses each texture once and keeps it, so a DDS no longer loads faster: RimStack converts nothing. The DDS files only take room."
+        "RimWorld 1.7 and later cache compressed textures. DDS files no longer help, so conversion is off."
     )
 }
 
@@ -294,7 +294,7 @@ impl App {
                 rimstack_core::problem!("{problem}");
                 self.textures_changed();
                 return said!(
-                    "The list of the DDS files RimStack made could not be saved: {}",
+                    "Failed to save the list of DDS files created by RimStack ({})",
                     problem.within()
                 );
             }
@@ -308,8 +308,8 @@ impl App {
             0 => Sentence::default(),
             n => say_n!(
                 n,
-                "{} texture could not be converted; it keeps using its PNG.",
-                "{} textures could not be converted; they keep using their PNG."
+                "Failed to convert {} texture. RimWorld will use the PNG.",
+                "Failed to convert {} textures. RimWorld will use the PNGs."
             ),
         }
     }
@@ -399,7 +399,7 @@ impl App {
         };
         if !installed {
             return Err(Error::refused(said!(
-                "{} is not an installed mod's folder",
+                "{} is not a folder for an installed mod",
                 folder.display()
             )));
         }
@@ -465,13 +465,13 @@ mod tests {
     fn both_sizes_share_a_unit_and_the_growth_is_said_when_large() {
         let said = |png, dds| super::sizes_said(png, dds, true).map(|s| s.to_string());
         assert_eq!(said(0.0, 0.0), None);
-        assert_eq!(said(0.001, 0.0004).unwrap(), "1.0 KB PNG  →  0.41 KB DDS");
+        assert_eq!(said(0.001, 0.0004).unwrap(), "1.0 KB PNG to 0.41 KB DDS");
         assert_eq!(
             said(10.0, 20.0).unwrap(),
-            "10 MB PNG  →  20 MB DDS, 2.0× the size on disk, loads faster"
+            "10 MB PNG to 20 MB DDS, 2.0× the size on disk, loads faster"
         );
         let from_1_7 = super::sizes_said(10.0, 20.0, false).unwrap().to_string();
-        assert_eq!(from_1_7, "10 MB PNG  →  20 MB DDS");
+        assert_eq!(from_1_7, "10 MB PNG to 20 MB DDS");
     }
 
     use super::*;

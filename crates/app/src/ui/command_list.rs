@@ -94,7 +94,7 @@ impl Shell {
             (say!("RimWorld folder"), Part::Game),
             (say!("Config and saves folder"), Part::Game),
             (say!("Workshop mods folder"), Part::Game),
-            (say!("Play starts the game"), Part::Game),
+            (say!("Launch method"), Part::Game),
             (say!("Launch arguments"), Part::Game),
             (say!("Git for Workshop mods"), Part::Game),
             (say!("Theme"), Part::Appearance),
@@ -110,13 +110,13 @@ impl Shell {
             (say!("Community databases"), Part::Sorting),
             (say!("Game version mismatch"), Part::Sorting),
             (say!("Patch and def hints"), Part::Sorting),
-            (say!("Mods marked as working"), Part::Sorting),
+            (say!("Compatible mods"), Part::Sorting),
             (say!("Steam Web API key"), Part::Key),
-            (say!("Show mods Steam marks as mature"), Part::Key),
+            (say!("Show mature mods"), Part::Key),
             (say!("Verify game files with Steam"), Part::RimStack),
-            (say!("Set mod settings aside"), Part::RimStack),
-            (say!("List from before RimStack"), Part::RimStack),
-            (say!("RimStack's data folder"), Part::RimStack),
+            (say!("Set aside mod settings"), Part::RimStack),
+            (say!("Original load order"), Part::RimStack),
+            (say!("RimStack data folder"), Part::RimStack),
             (say!("Version and licence"), Part::RimStack),
         ];
         for (name, part) in settings {
@@ -157,7 +157,7 @@ impl Shell {
         );
         push(
             !demo,
-            say!("Show the first-run hints again"),
+            say!("Show setup tips again"),
             &help,
             none.clone(),
             Rc::new(|shell, _, cx| {
@@ -207,7 +207,7 @@ impl Shell {
         );
         push(
             !demo,
-            say!("What RimStack changed"),
+            say!("Change history"),
             &help,
             none.clone(),
             Rc::new(|shell, window, cx| shell.open_popup(Which::History, window, cx)),
@@ -300,7 +300,7 @@ impl Shell {
         let backup = folders.as_ref().is_some_and(|f| f.backup.is_some());
         push(
             backup,
-            say!("Use the list from before RimStack"),
+            say!("Restore original mod list"),
             &order,
             none.clone(),
             Rc::new(|shell, _, cx| {
@@ -334,7 +334,7 @@ impl Shell {
             let path = about.path.clone();
             push(
                 !path.is_empty(),
-                say!("Open folder of {}", name.clone()),
+                say!("Open folder for {}", name.clone()),
                 &chosen,
                 none.clone(),
                 Rc::new(move |_, _, cx| cx.open_with_system(std::path::Path::new(&path))),
@@ -342,7 +342,7 @@ impl Shell {
             let folder = about.folder.clone();
             push(
                 about.workshop,
-                say!("Workshop page of {}", name.clone()),
+                say!("Workshop page for {}", name.clone()),
                 &chosen,
                 none.clone(),
                 Rc::new(move |_, _, cx| super::open_page(&super::workshop_page(&folder), cx)),
@@ -350,7 +350,7 @@ impl Shell {
             let package = about.package_id.clone();
             push(
                 !package.is_empty(),
-                say!("Copy package id of {}", name),
+                say!("Copy package ID for {}", name),
                 &chosen,
                 none.clone(),
                 Rc::new(move |_, _, cx| {
@@ -372,14 +372,14 @@ impl Shell {
         );
         push(
             !demo,
-            say!("Use the list on the clipboard"),
+            say!("Paste mod list"),
             &order,
             none.clone(),
             Rc::new(|shell, _, cx| shell.lists.update(cx, |lists, cx| lists.use_copied(cx))),
         );
         push(
             true,
-            say!("Copy the load order as text"),
+            say!("Copy load order as text"),
             &order,
             none.clone(),
             Rc::new(|_, _, cx| {
@@ -447,7 +447,7 @@ impl Shell {
         );
         push(
             !demo,
-            say!("Read the mod folders again"),
+            say!("Rescan mod folders"),
             &say!("Mods"),
             none.clone(),
             Rc::new(|_, _, cx| {
@@ -479,7 +479,7 @@ impl Shell {
         );
         push(
             !demo,
-            say!("Read the saves again"),
+            say!("Refresh saves"),
             &say!("Saves"),
             none.clone(),
             Rc::new(|shell, _, cx| {
@@ -491,7 +491,7 @@ impl Shell {
         );
         push(
             !demo,
-            say!("Read the log again"),
+            say!("Reload log"),
             &say!("Logs"),
             none.clone(),
             Rc::new(|shell, _, cx| {
@@ -578,7 +578,7 @@ impl Shell {
         );
         push(
             true,
-            say!("Search mods' files"),
+            say!("Search mod files"),
             &go_to,
             say!("Ctrl + Shift + F"),
             Rc::new(|shell, window, cx| {

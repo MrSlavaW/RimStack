@@ -664,7 +664,7 @@ fn several_mods_filed_at_once_go_to_the_category_chosen_unless_a_rule_holds_one(
         .file_under(&app, &ids[..2], textures)
         .unwrap()
         .to_string();
-    assert!(said.starts_with("Sits among Content because"), "{said}");
+    assert!(said.starts_with("Placed in Content because"), "{said}");
 }
 
 #[test]

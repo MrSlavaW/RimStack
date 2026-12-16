@@ -108,7 +108,7 @@ impl Hidden {
         let taken = |file: &&PathBuf| !self.files.contains_key(*file) && hidden_name(file).exists();
         if let Some(taken) = to_hide.iter().find(taken) {
             return Err(Error::refused(said!(
-                "A hidden copy of {} is already there; move or delete it first",
+                "A hidden copy of {} already exists. Move or delete it first.",
                 taken.display()
             )));
         }

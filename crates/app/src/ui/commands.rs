@@ -257,7 +257,7 @@ impl Render for Commands {
                     id: "commands-field",
                     text: &self.field,
                     icon: "",
-                    placeholder: put(&say!("A mod, a command or a setting")),
+                    placeholder: put(&say!("Search mods, commands or settings")),
                     found: None,
                     keys: None,
                 }

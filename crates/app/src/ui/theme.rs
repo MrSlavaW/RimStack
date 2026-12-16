@@ -210,56 +210,50 @@ pub const SWATCHES: [(&str, &str, &str); 13] = [
 pub const TERMS: [(&str, &str); 13] = [
     (
         "Load order",
-        "The order in which the game loads the active mods. A mod that changes another has to load after it.",
+        "RimWorld loads active mods in this order. A mod that changes another must load after it.",
     ),
     (
-        "Own rules",
-        "Rules you added: this mod loads after, or before, that one. Sort follows them before anything else.",
+        "Custom rules",
+        "Your rules tell RimStack which mods to load first. They take priority when sorting.",
     ),
     (
         "Community rules",
-        "Load-order rules written by players (RimSort's Community Rules Database), for mods whose own files do not say enough.",
+        "Community rules from RimSort fill gaps in mod load rules.",
     ),
     (
         "Detected from files",
-        "What a mod's files point at in another mod. A hint for Sort, not something the game requires.",
+        "References to other mods suggest a load order. RimWorld does not require it.",
     ),
     (
         "Texture conflicts",
-        "Two active mods provide a picture under the same name. The game uses the one from the mod that loads later.",
+        "Two mods use the same texture name. The game uses the one that loads later.",
     ),
     (
         "Patched methods",
-        "The game's methods that this mod's code changes with the Harmony library. Two mods that patch the same method may conflict.",
+        "Game methods this mod patches with Harmony. Mods that patch the same method may conflict.",
     ),
     (
         "Group",
-        "A mod's first tag. Inside a category, mods with the same first tag are kept side by side under its name.",
+        "Within each category, RimStack groups mods by their first tag.",
     ),
     (
         "Textures set aside",
-        "Files RimStack renamed inside this mod so the game skips them. Nothing is deleted.",
+        "The game skips these renamed files. You can restore them.",
     ),
     (
-        "Folders the game loads from",
-        "A mod can ship a folder per game version or per other mod; the game reads only those that apply.",
+        "Folders RimWorld loads",
+        "RimWorld loads only the folders that match your game version and mods.",
     ),
+    ("Requires", "Required mods listed in About.xml"),
     (
-        "Requires",
-        "Mods this one needs active, as its About.xml says.",
-    ),
-    (
-        "Filed under",
-        "The category Sort keeps this mod in. Categories load in a fixed order: loaders, the game, libraries, content, patches, textures, sound, interface, gameplay.",
+        "Category",
+        "Sort groups mods by category. Loaders come first, followed by the game, libraries, content, patches, textures, sound, interface and gameplay.",
     ),
     (
         "DDS",
-        "A compressed texture file the game loads instead of the PNG beside it. Up to 1.6 it loads faster, and RimStack can write one beside each PNG; from 1.7 the game compresses every texture itself.",
+        "DDS is a compressed image format. Up to RimWorld 1.6, DDS files load faster than PNGs. RimStack can create them from PNGs. RimWorld 1.7 and later compress textures automatically.",
     ),
-    (
-        "To review",
-        "Not problems: things to look at when you have time.",
-    ),
+    ("To review", "Optional checks"),
 ];
 
 /// The category names as `LoadOrder` gives them, in category order.

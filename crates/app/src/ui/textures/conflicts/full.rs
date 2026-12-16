@@ -220,7 +220,7 @@ impl ConflictsView {
                         .child(div().flex_1())
                         .child(
                             Btn::new("full-back", put(&say!("Back")))
-                                .tip(put(&say!("Back to every version (Esc)")))
+                                .tip(put(&say!("All versions (Esc)")))
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     view.full = false;
                                     cx.notify();

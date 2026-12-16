@@ -72,7 +72,7 @@ impl ConflictsView {
 
     pub fn keep_current(&mut self, cx: &mut Context<Self>) {
         if let Some(entry) = self.entry() {
-            self.keep(vec![entry], say!("Kept the version in use"), cx);
+            self.keep(vec![entry], say!("Kept current version"), cx);
         }
     }
 
@@ -91,8 +91,8 @@ impl ConflictsView {
         let entries = self.to_keep();
         let said = say_n!(
             entries.len(),
-            "Kept the version in use of {} texture",
-            "Kept the version in use of {} textures"
+            "Kept current version of {} texture",
+            "Kept current versions of {} textures"
         );
         self.keep(entries, said, cx);
     }
@@ -247,7 +247,7 @@ impl ConflictsView {
             |view: &mut Self, done, cx| {
                 view.acting = false;
                 match done {
-                    Ok(undo) => view.offer_undo(say!("Preferred a mod's textures"), undo, cx),
+                    Ok(undo) => view.offer_undo(say!("Set preferred mod textures"), undo, cx),
                     Err(problem) => failed(&problem, cx),
                 }
                 cx.notify();
@@ -276,7 +276,7 @@ impl ConflictsView {
                 Err(Refused::Packed(owner)) => {
                     let name = list.owner(owner).name.clone();
                     return Err(say!(
-                        "{} has this texture in its pack: it can only lose by loading earlier",
+                        "{} includes this texture in its archive. Move the mod earlier to override it.",
                         name
                     ));
                 }
@@ -286,7 +286,7 @@ impl ConflictsView {
             return Ok(None);
         }
         let names = Sentence::listed(aside.into_iter().map(Sentence::from).collect());
-        Ok(Some(say!("Sets aside {}'s version", names.inside())))
+        Ok(Some(say!("Hides files from {}", names.inside())))
     }
 
     pub(super) fn action_bar(
@@ -329,7 +329,7 @@ impl ConflictsView {
                 Btn::new("conflicts-keep", put(&say!("Keep current")))
                     .primary()
                     .enabled(!self.acting)
-                    .tip(put(&say!("Marks it reviewed and goes to the next (Space)")))
+                    .tip(put(&say!("Mark as reviewed and continue (Space)")))
                     .on_click(cx.listener(|view, _, _, cx| view.keep_current(cx))),
             )
             .when(to_keep > 1, |d| {
@@ -338,7 +338,7 @@ impl ConflictsView {
                     Btn::new("conflicts-keep-listed", put(&said))
                         .enabled(!self.acting)
                         .tip(put(&say!(
-                            "Marks every texture listed reviewed as it is (Shift+Space)"
+                            "Mark all listed textures as reviewed (Shift + Space)"
                         )))
                         .on_click(cx.listener(|view, _, _, cx| view.keep_listed(cx))),
                 )
@@ -355,7 +355,7 @@ impl ConflictsView {
                         put(&say!("Prefer {} over {}…", focused, used)),
                     )
                     .enabled(!self.acting)
-                    .tip(put(&say!("Lists every texture this would change first")))
+                    .tip(put(&say!("Preview all affected textures")))
                     .on_click(cx.listener(|view, _, _, cx| view.start_preferring(cx))),
                 )
             })
@@ -394,16 +394,11 @@ impl ConflictsView {
         let day = crate::workspace::logs::day(was.at);
         let said = match chose == now {
             true => say!(
-                "You kept {}'s version on {}. Its files have changed since.",
+                "You chose {} on {}. The files have since changed.",
                 chose,
                 day
             ),
-            false => say!(
-                "You kept {}'s version on {}. The game now uses {}'s.",
-                chose,
-                day,
-                now
-            ),
+            false => say!("You chose {} on {}. RimWorld now uses {}.", chose, day, now),
         };
         let again = texture
             .versions
@@ -449,8 +444,8 @@ impl ConflictsView {
         let count = preferring.planned.len();
         let said = say_n!(
             count,
-            "{} texture would use {}'s version in place of {}'s:",
-            "{} textures would use {}'s version in place of {}'s:",
+            "{} texture would use {} instead of {}",
+            "{} textures would use {} instead of {}",
             winner,
             loser
         );
@@ -521,33 +516,29 @@ impl ConflictsView {
         } else if f.sizes {
             say_n!(
                 n,
-                "{} texture with different sizes is reviewed.",
-                "All {} textures with different sizes are reviewed."
+                "Reviewed {} texture with different sizes.",
+                "Reviewed all {} textures with different sizes."
             )
         } else if f.faint {
             say_n!(
                 n,
-                "{} texture with low opacity is reviewed.",
-                "All {} textures with low opacity are reviewed."
+                "Reviewed {} low-opacity texture.",
+                "Reviewed all {} low-opacity textures."
             )
         } else if f.many {
             say_n!(
                 n,
-                "{} texture with 3+ versions is reviewed.",
-                "All {} textures with 3+ versions are reviewed."
+                "Reviewed {} texture with 3+ versions.",
+                "Reviewed all {} textures with 3+ versions."
             )
         } else if f.changed {
             say_n!(
                 n,
-                "{} texture changed since reviewed is reviewed.",
-                "All {} textures changed since reviewed are reviewed."
+                "Reviewed {} changed texture.",
+                "Reviewed all {} changed textures."
             )
         } else {
-            say_n!(
-                n,
-                "{} texture is reviewed.",
-                "All {} textures are reviewed."
-            )
+            say_n!(n, "Reviewed {} texture.", "Reviewed all {} textures.")
         };
         let counts = &self.counts;
         let next: Option<NextFilter> = [
@@ -565,7 +556,7 @@ impl ConflictsView {
             ),
             (say!("3+ versions"), counts.many, !f.many, |f| f.many = true),
             (
-                say!("Changed since reviewed"),
+                say!("Changed since last review"),
                 counts.changed,
                 !f.changed,
                 |f| f.changed = true,

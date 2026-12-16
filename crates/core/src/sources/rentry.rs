@@ -91,7 +91,7 @@ pub fn form(token: &str, text: &str) -> String {
 /// number and `content` or `errors` says why.
 pub fn published_from(json: &str) -> Result<Published, Error> {
     let answer: serde_json::Value = serde_json::from_str(json)
-        .map_err(|_| Error::network(said!("Rentry.co answered in a way RimStack cannot read")))?;
+        .map_err(|_| Error::network(said!("Invalid response from Rentry.co")))?;
     let text = |key: &str| answer[key].as_str().map(str::to_string);
     let status = text("status").or_else(|| answer["status"].as_i64().map(|n| n.to_string()));
     if status.as_deref() == Some("200")
@@ -114,7 +114,10 @@ pub fn published_from(json: &str) -> Result<Published, Error> {
         })
         .filter(|why| !why.is_empty())
         .unwrap_or_else(|| "no reason given".to_string());
-    Err(Error::network(said!("Rentry.co refused it: {}", why)))
+    Err(Error::network(said!(
+        "Rentry.co rejected the request ({})",
+        why
+    )))
 }
 
 /// Format: the edit page holds the text in its one `<textarea>`.
@@ -140,7 +143,7 @@ pub fn publish(page: &str) -> Result<Published, Error> {
         .filter_map(|value| value.to_str().ok())
         .collect();
     let token = csrf_token(&cookies)
-        .ok_or_else(|| Error::network(said!("Rentry.co gave no token to publish with")))?;
+        .ok_or_else(|| Error::network(said!("Missing publishing token from Rentry.co")))?;
     let mut answer = match agent
         .post(format!("{SITE}/api/new"))
         .header("Referer", SITE)
@@ -179,7 +182,7 @@ pub fn fetch(id: &str) -> Result<String, Error> {
     let page =
         crate::base::web::read_text(&mut answer, PAGE_LIMIT).map_err(crate::base::web::failed)?;
     text_of_edit_page(&page)
-        .ok_or_else(|| Error::network(said!("That Rentry.co page holds no text RimStack can read")))
+        .ok_or_else(|| Error::network(said!("No readable text on this Rentry.co page")))
 }
 
 #[cfg(test)]

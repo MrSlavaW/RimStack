@@ -132,12 +132,12 @@ impl Mod {
         let among = Sentence::named(self.category.label());
         match self.category < self.filed {
             true => say!(
-                "Sits among {} because {} has to load after it.",
+                "Placed in {} because {} must load after this mod.",
                 among.inside(),
                 self.held_by
             ),
             false => say!(
-                "Sits among {} because it has to load after {}.",
+                "Placed in {} to load after {}.",
                 among.inside(),
                 self.held_by
             ),

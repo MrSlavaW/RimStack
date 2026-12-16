@@ -69,12 +69,12 @@ fn label(key: Option<SortKey>, side: Side) -> Sentence {
         Some(SortKey::Name) => say!("Name"),
         Some(SortKey::Author) => say!("Author"),
         Some(SortKey::Version) => say!("Version"),
-        Some(SortKey::PackageId) => say!("Package id"),
+        Some(SortKey::PackageId) => say!("Package ID"),
         Some(SortKey::Updated) => say!("Updated"),
         Some(SortKey::Downloaded) => say!("Downloaded"),
         Some(SortKey::Activated) => say!("Activated"),
         Some(SortKey::Size) => say!("Size"),
-        Some(SortKey::Load) => say!("Load"),
+        Some(SortKey::Load) => say!("Load time"),
     }
 }
 

@@ -67,9 +67,9 @@ impl Logs {
         let lines = self.lines.clone();
         if lines.is_empty() && !self.busy {
             let said = if self.filter_text.is_empty() {
-                put(&say!("No log"))
+                put(&say!("No log yet"))
             } else {
-                put(&say!("No line matches"))
+                put(&say!("No matching lines"))
             };
             return div()
                 .flex_1()

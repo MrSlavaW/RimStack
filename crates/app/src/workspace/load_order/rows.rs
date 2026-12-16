@@ -338,7 +338,7 @@ impl LoadOrder {
         let preview = side == Side::Active;
         let name = match m.installed {
             Some(_) => Sentence::Plain(m.name.clone()),
-            None => say!("{} (not installed)", m.name),
+            None => say!("{} (missing)", m.name),
         };
         let fresh = m.installed.is_some_and(|i| around.fresh.contains(&i));
         let accessible_name = Sentence::listed(

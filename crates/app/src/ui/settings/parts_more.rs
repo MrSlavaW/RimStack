@@ -27,7 +27,7 @@ impl Settings {
     ) {
         let c = &theme.colours;
         let report = self.report.clone();
-        rows.push(Row::Group(Part::Sorting, put(&say!("Sort follows"))));
+        rows.push(Row::Group(Part::Sorting, put(&say!("Rules"))));
         let community = report.community_rules;
         rows.push(Row::Line(
             Line::new(
@@ -51,9 +51,9 @@ impl Settings {
         let hints = report.file_hints;
         rows.push(Row::Line(
             Line::new(Part::Sorting, "file-hints", put(&say!("Patch and def hints")))
-                .tip(put(&say!("A mod whose patches or defs point at another mod's defs. The game applies patches after every mod's defs are loaded, so these are hints, not requirements.")))
+                .tip(put(&say!("References between mods can suggest a load order. RimWorld loads all defs before applying patches, so these hints are optional.")))
                 .changed(!hints, |s, _, cx| s.keep("fileHints", "on", cx))
-                .held(Choice::new("file-hints-choice", said(&[say!("Shown only"), say!("Used by Sort")]), usize::from(hints)).within(Self::choice_room(theme, window)).title(put(&say!("Patch and def hints"))).on_pick(act(cx, |s, at: usize, _, cx| {
+                .held(Choice::new("file-hints-choice", said(&[say!("Display only"), say!("Use for sorting")]), usize::from(hints)).within(Self::choice_room(theme, window)).title(put(&say!("Patch and def hints"))).on_pick(act(cx, |s, at: usize, _, cx| {
                     s.keep("fileHints", if at == 1 { "on" } else { "off" }, cx)
                 })))
                 .filled(),
@@ -85,7 +85,7 @@ impl Settings {
         };
         rows.push(Row::Line(
             Line::new(Part::Sorting, "downloaded", put(&say!("Downloaded")))
-                .tip(put(&say!("From GitHub, on request: Community Rules Database, No Version Warning, Use This Instead, Steam Workshop Database (49 MB).")))
+                .tip(put(&say!("Download the databases below from GitHub.")))
                 .held(label(theme, theme.body(), downloaded.0, downloaded.1))
                 .held(
                     Btn::new("community-download", fetch)
@@ -133,16 +133,31 @@ impl Settings {
         if report.rimsort {
             rows.push(Row::Group(Part::Sorting, put(&say!("RimSort"))));
             rows.push(Row::Line(
-                Line::new(Part::Sorting, "rimsort", put(&say!("Your rules and tags in RimSort")))
-                    .tip(put(&say!("Copies the rules and tags you made in RimSort into RimStack. RimSort's files are only read.")))
-                    .held(Btn::new("rimsort-import", put(&say!("Import"))).icon("download").on_click(cx.listener(|_, _, _, cx| {
-                        let app = crate::ui::app(cx);
-                        crate::jobs::run("RimSort import", cx, move || app.import_rimsort(), |s, said, cx| {
-                            s.said.rimsort = put(&said);
-                            cx.notify();
-                        });
-                    })))
-                    .held(words(theme, c.ink2, self.said.rimsort.clone())),
+                Line::new(
+                    Part::Sorting,
+                    "rimsort",
+                    put(&say!("Your rules and tags in RimSort")),
+                )
+                .tip(put(&say!(
+                    "Copy rules and tags from RimSort without changing its files."
+                )))
+                .held(
+                    Btn::new("rimsort-import", put(&say!("Import")))
+                        .icon("download")
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            let app = crate::ui::app(cx);
+                            crate::jobs::run(
+                                "RimSort import",
+                                cx,
+                                move || app.import_rimsort(),
+                                |s, said, cx| {
+                                    s.said.rimsort = put(&said);
+                                    cx.notify();
+                                },
+                            );
+                        })),
+                )
+                .held(words(theme, c.ink2, self.said.rimsort.clone())),
             ));
         }
 
@@ -156,7 +171,7 @@ impl Settings {
         };
         rows.push(Row::Line(
             Line::new(Part::Sorting, "version-warnings", put(&say!("Game version mismatch")))
-                .tip(put(&say!("A mod that does not list the installed game version. For this version: the warnings come back when the game is updated. A single mod can be ignored from its menu.")))
+                .tip(put(&say!("Hide warnings until the next RimWorld update or ignore individual mods from their menus.")))
                 .changed(!report.version_warnings || aside, |s, _, cx| s.version_warnings(0, cx))
                 .held(Choice::new("version-choice", said(&[say!("Warn"), say!("Ignore for this version"), say!("Ignore")]), current).within(Self::choice_room(theme, window)).title(put(&say!("Game version mismatch"))).on_pick(act(cx, |s, at: usize, _, cx| {
                     s.version_warnings(at as i32, cx)
@@ -227,35 +242,31 @@ impl Settings {
     ) {
         let c = &theme.colours;
         let key = self.key_shown().unwrap_or_default();
-        rows.push(Row::Line(Line::new(Part::Key, "key-adds", put(&say!("What a key adds"))).held(words(theme, c.ink, put(&say!("With a key, Browse searches Steam itself, with Steam's sort orders. It also shows mods newer than the downloaded database, collections, more by the same author, votes and screenshots. Without a key, Browse searches the downloaded database."))))));
-        rows.push(Row::Line(Line::new(Part::Key, "key-private", put(&say!("Keep it private"))).held(words(theme, c.warn, put(&say!("Whoever has this key can read and cancel your trade offers. Never share it with anyone. This is Steam's own warning. RimStack keeps the key in this computer's credential store, never in its settings file."))))));
+        rows.push(Row::Line(Line::new(Part::Key, "key-adds", put(&say!("Workshop search"))).held(words(theme, c.ink, put(&say!("A key adds live Steam search, sorting, collections, more mods by the same author, votes and screenshots. Without a key, search uses the local database."))))));
+        rows.push(Row::Line(Line::new(Part::Key, "key-private", put(&say!("Key security"))).held(words(theme, c.warn, put(&say!("Never share this key. Anyone with it can view and cancel your Steam trade offers. RimStack saves it in the system credential store."))))));
         rows.push(Row::Line(
             Line::new(Part::Key, "key-get", put(&say!("Get a key")))
-                .tip(put(&say!(
-                    "Steam's page asks you to sign in and name a domain; any name will do."
-                )))
+                .tip(put(&say!("Sign in and enter any domain name.")))
                 .held(
-                    Btn::new("key-page", put(&say!("Open Steam's key page")))
+                    Btn::new("key-page", put(&say!("Open Steam key page")))
                         .icon("external-link")
                         .on_click(|_, _, cx| cx.open_url(KEY_PAGE)),
                 )
                 .filled(),
         ));
         let state = match (key.available, key.stored) {
-            (true, true) => (c.ok, put(&say!("A key is kept."))),
-            (true, false) => (c.ink3, put(&say!("No key is kept."))),
+            (true, true) => (c.ok, put(&say!("Key saved."))),
+            (true, false) => (c.ink3, put(&say!("No key saved."))),
             (false, _) => (
                 c.err,
-                put(&say!(
-                    "The credential store does not work, so a key cannot be kept."
-                )),
+                put(&say!("Credential store unavailable. Cannot save a key.")),
             ),
         };
         let mut yours = Line::new(Part::Key, "key-yours", put(&say!("Your key")))
             .held(words(theme, state.0, state.1));
         if key.stored {
             yours = yours.held(
-                Btn::new("key-forget", put(&say!("Forget the key")))
+                Btn::new("key-forget", put(&say!("Remove saved key")))
                     .enabled(!key.checking)
                     .on_click(cx.listener(|s, _, _, cx| s.forget_key(cx))),
             );
@@ -290,7 +301,12 @@ impl Settings {
         if key.checking {
             rows.push(Row::Under(
                 Part::Key,
-                under(theme, c.ink3, theme.small(), put(&say!("Asking Steam…"))),
+                under(
+                    theme,
+                    c.ink3,
+                    theme.small(),
+                    put(&say!("Contacting Steam…")),
+                ),
             ));
         }
         if let Some(note) = &key.note {
@@ -301,26 +317,19 @@ impl Settings {
         }
         let mature = self.report.show_mature;
         rows.push(Row::Line(
-            Line::new(
-                Part::Key,
-                "mature",
-                put(&say!("Show mods Steam marks as mature")),
-            )
-            .tip(put(&say!(
-                "Works only with a key; the database does not mark mature mods."
-            )))
-            .changed(mature, |s, _, cx| s.keep("showMature", "off", cx))
-            .held(
-                Toggle::new(
-                    "mature-toggle",
-                    mature,
-                    put(&say!("Show mods Steam marks as mature")),
+            Line::new(Part::Key, "mature", put(&say!("Show mature mods")))
+                .tip(put(&say!(
+                    "Requires a Steam key to identify mature content."
+                )))
+                .changed(mature, |s, _, cx| s.keep("showMature", "off", cx))
+                .held(
+                    Toggle::new("mature-toggle", mature, put(&say!("Show mature mods"))).on_flip(
+                        act(cx, |s, on: bool, _, cx| {
+                            s.keep("showMature", if on { "on" } else { "off" }, cx)
+                        }),
+                    ),
                 )
-                .on_flip(act(cx, |s, on: bool, _, cx| {
-                    s.keep("showMature", if on { "on" } else { "off" }, cx)
-                })),
-            )
-            .filled(),
+                .filled(),
         ));
     }
 
@@ -333,19 +342,25 @@ impl Settings {
     ) {
         let c = &theme.colours;
         let report = self.report.clone();
-        rows.push(Row::Group(
-            Part::RimStack,
-            put(&say!("When the game misbehaves")),
-        ));
+        rows.push(Row::Group(Part::RimStack, put(&say!("Troubleshooting"))));
         rows.push(Row::Line(
             Line::new(Part::RimStack, "verify", put(&say!("Game files")))
-                .tip(put(&say!("Steam compares every file of the game with its own copy and downloads what differs.")))
-                .held(Btn::new("verify-steam", put(&say!("Verify with Steam"))).on_click(|_, _, cx| cx.open_url(&format!("steam://validate/{}", rimstack_core::rimworld::paths::APP_ID))))
+                .tip(put(&say!("Steam replaces missing or modified game files.")))
+                .held(
+                    Btn::new("verify-steam", put(&say!("Verify with Steam"))).on_click(
+                        |_, _, cx| {
+                            cx.open_url(&format!(
+                                "steam://validate/{}",
+                                rimstack_core::rimworld::paths::APP_ID
+                            ))
+                        },
+                    ),
+                )
                 .filled(),
         ));
         rows.push(Row::Line(
             Line::new(Part::RimStack, "mod-settings", put(&say!("Mod settings")))
-                .tip(put(&say!("Moves every Mod_*.xml from the game's Config folder into a dated folder in RimStack's data folder. Mods start from their default settings.")))
+                .tip(put(&say!("Move Mod_*.xml files from Config to a dated backup in the RimStack data folder. Mods will use default settings.")))
                 .held(Btn::new("mod-settings-aside", put(&say!("Set aside…"))).danger().on_click(cx.listener(|s, _, window, cx| s.ask_mod_settings_aside(window, cx))))
                 .held(div().flex_1().min_w_0().child(label(theme, theme.body(), c.ink2, self.said.mod_settings.clone()))),
         ));
@@ -353,8 +368,8 @@ impl Settings {
         rows.push(Row::Group(Part::RimStack, put(&say!("Load order"))));
         let backup = report.backup.is_some();
         rows.push(Row::Line(
-            Line::new(Part::RimStack, "original-list", put(&say!("List from before RimStack")))
-                .tip(put(&say!("The load order the game had before RimStack first saved, kept in ModsConfig.xml.rimstack-original. Using it changes the list here; Save writes it.")))
+            Line::new(Part::RimStack, "original-list", put(&say!("Original load order")))
+                .tip(put(&say!("Restore ModsConfig.xml.rimstack-original from before your first save. Click Save to apply it.")))
                 .held(Btn::new("use-original", put(&say!("Use"))).enabled(backup).on_click(cx.listener(|_, _, _, cx| {
                     if let Some(ids) = crate::ui::app(cx).original_list() {
                         crate::ui::navigate::go(crate::ui::navigate::Go::UseList(ids), cx);
@@ -373,19 +388,14 @@ impl Settings {
         options.extend(LOGS_KEPT[1..].iter().map(|n| n.to_string().into()));
         rows.push(Row::Line(
             Line::new(Part::RimStack, "logs-kept", put(&say!("Logs kept")))
-                .tip(put(&say!("The game keeps the logs of its last two launches. RimStack copies each log after the game stops, so older launches can still be read in Logs; the oldest copies are deleted first.")))
+                .tip(put(&say!("RimWorld keeps two logs. RimStack saves a copy after each session and removes the oldest first.")))
                 .changed(report.logs_kept != 10, |s, _, cx| s.keep("logsKept", "10", cx))
                 .held(Choice::new("logs-kept-choice", options, kept).within(Self::choice_room(theme, window)).title(put(&say!("Logs kept"))).on_pick(act(cx, |s, at: usize, _, cx| s.keep("logsKept", &LOGS_KEPT[at].to_string(), cx))))
-                .held(div().flex_1().min_w_0().child(label(theme, theme.small(), c.ink2, put(&say_n!(report.logs_kept_now, "{} kept now", "{} kept now"))))),
+                .held(div().flex_1().min_w_0().child(label(theme, theme.small(), c.ink2, put(&say_n!(report.logs_kept_now, "{} saved", "{} saved"))))),
         ));
         let room = self.held_room(theme, window);
         rows.push(Row::Line(
-            Line::new(
-                Part::RimStack,
-                "data-folder",
-                put(&say!("Downloads and records")),
-            )
-            .held(path(
+            Line::new(Part::RimStack, "data-folder", put(&say!("Data folder"))).held(path(
                 "data-path",
                 report.data_folder.clone(),
                 c.ink,
@@ -424,9 +434,7 @@ impl Settings {
                 (Some((version.clone(), page.clone())), None)
             }
             Some(ReleaseSaid::Failed { problem }) => (None, Some(put(problem))),
-            Some(ReleaseSaid::Latest {}) => {
-                (None, Some(put(&say!("No newer version is published"))))
-            }
+            Some(ReleaseSaid::Latest {}) => (None, Some(put(&say!("No updates available")))),
             None => (None, None),
         };
         let busy = self.release_busy;
@@ -438,9 +446,9 @@ impl Settings {
                     Btn::new(
                         "look-now",
                         if busy {
-                            put(&say!("Asking GitHub…"))
+                            put(&say!("Checking GitHub…"))
                         } else {
-                            put(&say!("Look now"))
+                            put(&say!("Check now"))
                         },
                     )
                     .enabled(!busy)
@@ -462,16 +470,31 @@ impl Settings {
         ));
         let self_check = report.self_check;
         rows.push(Row::Line(
-            Line::new(Part::RimStack, "self-check", put(&say!("Look for a new version at each start")))
-                .tip(put(&say!("On: at each start RimStack asks GitHub whether a newer version is published. It installs nothing by itself.")))
-                .changed(!self_check, |s, _, cx| s.keep("selfCheck", "on", cx))
-                .held(Toggle::new("self-check-toggle", self_check, put(&say!("Look for a new version at each start"))).on_flip(act(cx, |s, on: bool, _, cx| s.keep("selfCheck", if on { "on" } else { "off" }, cx))))
-                .filled(),
+            Line::new(
+                Part::RimStack,
+                "self-check",
+                put(&say!("Check for updates at startup")),
+            )
+            .tip(put(&say!(
+                "Check GitHub at startup. Install updates manually."
+            )))
+            .changed(!self_check, |s, _, cx| s.keep("selfCheck", "on", cx))
+            .held(
+                Toggle::new(
+                    "self-check-toggle",
+                    self_check,
+                    put(&say!("Check for updates at startup")),
+                )
+                .on_flip(act(cx, |s, on: bool, _, cx| {
+                    s.keep("selfCheck", if on { "on" } else { "off" }, cx)
+                })),
+            )
+            .filled(),
         ));
         let nightly = report.nightly_updates;
         rows.push(Row::Line(
             Line::new(Part::RimStack, "versions", put(&say!("Versions to look for")))
-                .tip(put(&say!("Stable: a numbered release. Nightly: the newest build of the main branch, which is made often and may break. Nightly compares against the commit this program was built from.")))
+                .tip(put(&say!("Stable uses numbered releases. Nightly follows the main branch and may break. Nightly checks for commits since your build.")))
                 .changed(nightly, |s, _, cx| s.keep("updates", "stable", cx))
                 .held(Choice::new("versions-choice", said(&[say!("Stable"), say!("Nightly")]), usize::from(nightly)).within(Self::choice_room(theme, window)).title(put(&say!("Versions to look for"))).on_pick(act(cx, |s, at: usize, _, cx| {
                     s.keep("updates", ["stable", "nightly"][at], cx);
@@ -528,14 +551,12 @@ impl Settings {
     fn ask_mod_settings_aside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let report = &self.report;
         let lines = vec![
-            Asked::Text(put(&say!("Every Mod_*.xml is moved out of"))),
+            Asked::Text(put(&say!("Move all Mod_*.xml files from"))),
             Asked::Path(report.config_folder.clone().unwrap_or_default()),
-            Asked::Text(put(&say!(
-                "into a new folder, named mod-settings and the time, in"
-            ))),
+            Asked::Text(put(&say!("to a dated mod-settings folder in"))),
             Asked::Path(report.data_folder.clone()),
             Asked::Text(put(&say!(
-                "Mods start from their defaults. Moving the files back restores them."
+                "Mods will use default settings. Move the files back to restore yours."
             ))),
         ];
         let me = cx.entity().downgrade();
@@ -546,7 +567,7 @@ impl Settings {
             });
         });
         let question = Question {
-            title: put(&say!("Set the mods' settings aside")),
+            title: put(&say!("Set aside mod settings")),
             lines,
             label: put(&say!("Set aside")),
             danger: false,

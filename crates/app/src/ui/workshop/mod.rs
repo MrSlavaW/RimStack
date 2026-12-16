@@ -630,7 +630,7 @@ fn tell(note: Option<(Sentence, bool)>, cx: &mut gpui::App) {
 fn related_said(which: Related, id: &str, title: &str) -> Sentence {
     let name = if title.is_empty() { id } else { title };
     match which {
-        Related::Requires => say!("Requirements of {}", name),
+        Related::Requires => say!("Requirements for {}", name),
         Related::NeededBy => say!("Mods that need {}", name),
         Related::SameAuthor => say!("More by the author of {}", name),
         Related::Collection => say!("In the collection {}", name),

@@ -77,7 +77,7 @@ pub fn problem(
                     .icon("eye-off")
                     .spoken(put(&rimstack_core::say!("Ignore this problem")))
                     .tip(put(&rimstack_core::say!(
-                        "No warning about this problem again; the mod's details can turn it back on"
+                        "Hide this warning. Restore it in mod details."
                     )))
                     .on_click(press(Act::Ignore)),
             )

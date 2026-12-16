@@ -85,7 +85,7 @@ impl App {
         let game = paths
             .game
             .as_ref()
-            .ok_or_else(|| Error::refused(said!("The game's folder is not known")))?;
+            .ok_or_else(|| Error::refused(said!("Game folder unknown")))?;
         rimstack_core::sources::maintenance::start_game(game, &arguments)?;
         Ok(None)
     }

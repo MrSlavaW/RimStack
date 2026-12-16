@@ -66,7 +66,7 @@ pub fn fetch(url: &str, folder: &Path) -> Result<PathBuf, Error> {
 
 pub fn fetch_in_text(url: &str, folder: &Path) -> Result<PathBuf, Error> {
     if !is_https_image(url) {
-        return Err(Error::refused(said!("pictures are only loaded over https")));
+        return Err(Error::refused(said!("images require HTTPS")));
     }
     get(url, folder, LARGEST_IN_TEXT)
 }
@@ -102,7 +102,7 @@ pub fn made_up(url: &str, folder: &Path) -> Result<PathBuf, Error> {
 
 pub fn made_up_in_text(url: &str, folder: &Path) -> Result<PathBuf, Error> {
     if !is_https_image(url) {
-        return Err(Error::refused(said!("pictures are only loaded over https")));
+        return Err(Error::refused(said!("images require HTTPS")));
     }
     painted(url, folder)
 }

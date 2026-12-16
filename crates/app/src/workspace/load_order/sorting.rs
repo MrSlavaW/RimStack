@@ -211,8 +211,8 @@ fn note(mods: &[Mod], sorted: &rimstack_core::mods::sort::Sorted, moves: usize) 
     if !apart.is_empty() {
         note.push(say_n!(
             apart.len(),
-            "A rule keeps {} group in more than one place: {}.",
-            "A rule keeps {} groups in more than one place: {}.",
+            "Load rules split {} group across the list ({}).",
+            "Load rules split {} groups across the list ({}).",
             apart.join(", ")
         ));
     }
@@ -225,8 +225,8 @@ fn note(mods: &[Mod], sorted: &rimstack_core::mods::sort::Sorted, moves: usize) 
     if !each.is_empty() {
         note.push(say_n!(
             each.len(),
-            "Ignored {} rule that contradicts another: {}.",
-            "Ignored {} rules that contradict another: {}.",
+            "Ignored {} conflicting rule ({}).",
+            "Ignored {} conflicting rules ({}).",
             Sentence::joined("; ", each).inside()
         ));
     }

@@ -115,7 +115,7 @@ impl ConflictsView {
         let Some((focused, used, _)) = self.two(list, entry) else {
             return message(match focus == in_use {
                 true => put(&say!(
-                    "Focus another version to compare it with the one in use"
+                    "In Grid, select a different version to compare with the current one."
                 )),
                 false => put(&say!("Reading the textures…")),
             });
@@ -170,7 +170,7 @@ impl ConflictsView {
             Look::Difference => {
                 let stretched = used_pixels.filter(|_| !same_size).map(|(w, h)| {
                     let size = format!("{w} × {h}");
-                    put(&say!("{} is stretched to {} to compare", name(focus), size))
+                    put(&say!("{} scaled to {} for comparison", name(focus), size))
                 });
                 let (said, file) = match &self.difference {
                     Some((of, Ok(found))) if *of == (focused.clone(), used.clone()) => {

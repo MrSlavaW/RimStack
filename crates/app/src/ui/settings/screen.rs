@@ -304,7 +304,7 @@ impl Render for Settings {
         }
         let heading = match finding.is_empty() {
             true => self.part.name().to_string(),
-            false => put(&say!("Settings matching “{}”", finding.clone())),
+            false => put(&say!("Settings matching {}", finding.clone())),
         };
         let reset = Btn::new(
             "reset-page",
@@ -312,7 +312,7 @@ impl Render for Settings {
         )
         .icon("undo-2")
         .tip(put(&say!(
-            "Every marked setting on this page goes back to its default"
+            "Restore defaults for all marked settings on this page."
         )))
         .enabled(marked > 0)
         .on_click(cx.listener(|s, _, window, cx| s.reset_page(window, cx)));

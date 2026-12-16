@@ -375,7 +375,7 @@ pub fn convert(
 ) -> Result<Converted, Error> {
     let found = pngs_whole(mod_root).map_err(|e| {
         let said = said!(
-            "{} could not be read in full, so nothing in it was converted",
+            "Failed to read all of {}. Skipped conversion.",
             mod_root.display()
         );
         Error::caused(Kind::File, said, e)

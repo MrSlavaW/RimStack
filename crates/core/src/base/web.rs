@@ -43,5 +43,5 @@ pub(crate) fn failed(e: ureq::Error) -> crate::base::error::Error {
 }
 
 pub(crate) fn steam_failed(e: impl std::fmt::Display) -> crate::base::error::Error {
-    crate::base::error::Error::network(crate::said!("Steam could not be asked: {}", e))
+    crate::base::error::Error::network(crate::said!("Steam request failed ({})", e))
 }

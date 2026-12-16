@@ -640,7 +640,7 @@ pub fn load(paths: &Paths) -> Result<Library, Error> {
     }
     let config = paths.mods_config().ok_or_else(|| {
         Error::refused(said!(
-            "RimWorld's settings folder was not found. Set RIMSTACK_CONFIG to it."
+            "RimWorld settings folder not found. Set RIMSTACK_CONFIG to the folder path."
         ))
     })?;
     let active = crate::rimworld::modsconfig::read(&config)?.active;

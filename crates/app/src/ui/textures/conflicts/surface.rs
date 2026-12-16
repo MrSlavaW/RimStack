@@ -359,8 +359,8 @@ impl ConflictsView {
         let key = list.entries[entry].item.key.trim_end_matches('*');
         let (folder, file) = key.rsplit_once('/').map_or(("", key), |(f, n)| (f, n));
         let place = put(&say!("{} of {}", self.chosen + 1, self.listed.len()));
-        let looks =
-            [say!("Survey"), say!("Wipe"), say!("Difference")].map(|s| SharedString::from(put(&s)));
+        let looks = [say!("Grid"), say!("Split view"), say!("Difference")]
+            .map(|s| SharedString::from(put(&s)));
         let look_at = self.look as usize;
         let sizes = [say!("Same size"), say!("True size")].map(|s| SharedString::from(put(&s)));
         let size_at = usize::from(self.size_shown(list, entry) == Size::True);
@@ -417,10 +417,10 @@ impl ConflictsView {
             .child(label(theme, theme.small(), c.ink2, place))
             .when(faint, |d| {
                 d.child(
-                    Btn::new("conflicts-raise", put(&say!("Raise faint")))
+                    Btn::new("conflicts-raise", put(&say!("Boost opacity")))
                         .primary_if(self.survey.raise)
                         .tip(put(&say!(
-                            "Shows faint versions more opaque; the files are not changed"
+                            "Increase preview opacity without changing the files"
                         )))
                         .on_click(cx.listener(|view, _, _, cx| {
                             view.survey.raise = !view.survey.raise;

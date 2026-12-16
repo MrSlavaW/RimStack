@@ -320,7 +320,7 @@ impl DetailsView {
         let pictures = self.pictures.of(&details.path, cx);
         let tile = |cx: &mut Context<Self>| -> gpui::AnyElement {
             if let Some(path) = preview.clone() {
-                let tip = put(&say!("Click for the picture at full size"));
+                let tip = put(&say!("Click to view full size"));
                 let shown = div()
                     .id("small-picture")
                     .flex_none()

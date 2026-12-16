@@ -75,7 +75,7 @@ fn indexed(workshop_id: &str, entry: &Entry) -> Option<workshopindex::Entry> {
 
 pub fn parse(json: impl std::io::Read) -> Result<(Names, Index), Error> {
     let all: Database = serde_json::from_reader(json)
-        .map_err(|e| Error::format(said!("the database is not as expected: {}", e)))?;
+        .map_err(|e| Error::format(said!("unexpected database format ({})", e)))?;
     let apps = all
         .database
         .iter()

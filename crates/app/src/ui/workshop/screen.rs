@@ -88,14 +88,14 @@ impl Workshop {
             text: &self.field,
             icon: "search",
             placeholder: put(&say!(
-                "Search, or w: id  t: tag  d: expansion  m: needs a mod  a: author  or a link"
+                "Search by mod, author or package ID, or paste a link"
             )),
             found: None,
             keys: None,
         };
         let field = crate::ui::tip::tipped(
             field.render(theme, window, cx).h(theme.sized(30.)),
-            put(&say!("Words match titles, authors and package ids. w:<id> one item, t:<tag>, d:<expansion app id>, m:<id> mods that need that mod, a:<author>. A pasted Workshop or collection link works too.")).into(),
+            put(&say!("w:<item ID>, t:<tag>, d:<DLC ID>, m:<required mod ID>, a:<author>. Workshop and collection links also work.")).into(),
         );
         let count = crate::ui::listed::read(cx).list.count;
         div()
@@ -126,7 +126,7 @@ impl Workshop {
                 Btn::new("workshop-list", put(&say!("Download list ({})", count)))
                     .icon("list")
                     .primary_if(self.list || self.opened())
-                    .tip(put(&say!("Show or hide the download list.")))
+                    .tip(put(&say!("Toggle download list")))
                     .on_click(cx.listener(|w, _, _, cx| {
                         let opened = w.opened();
                         w.select(String::new(), cx);
@@ -167,7 +167,7 @@ impl Workshop {
             .collect();
         Btn::new("workshop-sort", self.sort_label.clone())
             .icon("arrow-up-down")
-            .tip(put(&say!("Sort the results")))
+            .tip(put(&say!("Sort results")))
             .opens(move |below, window, cx| {
                 let entries = sorts
                     .iter()
@@ -324,7 +324,7 @@ impl Workshop {
     pub(super) fn nothing_found(&self) -> Sentence {
         match self.key_mode || self.related.is_some() {
             true => say!("Try fewer words or clear some filters."),
-            false => say!("Steam can be tricky, try adding a Steam key for this query."),
+            false => say!("Try adding a Steam Web API key for this search."),
         }
     }
 
@@ -358,11 +358,11 @@ impl Workshop {
                             theme,
                             empty_width,
                             "download",
-                            put(&say!("The Workshop database is not downloaded")),
-                            put(&say!("Browsing searches a list of the Workshop's mods that RimStack keeps on this computer. It comes from the community database, downloaded once and refreshed from Settings.")),
+                            put(&say!("Workshop database required")),
+                            put(&say!("Download a local copy to search Workshop mods. Refresh it in Settings.")),
                         ))
                         .child(
-                            Btn::new("download-community", put(&say!("Download the Workshop database")))
+                            Btn::new("download-community", put(&say!("Download database")))
                                 .icon("download")
                                 .primary()
                                 .enabled(!self.community_busy)
@@ -386,7 +386,7 @@ impl Workshop {
                             theme,
                             empty_width,
                             "circle-alert",
-                            put(&say!("The search did not work")),
+                            put(&say!("Search failed")),
                             self.problem.clone(),
                         ))
                         .child(Btn::new("workshop-retry", put(&say!("Try again"))).on_click(

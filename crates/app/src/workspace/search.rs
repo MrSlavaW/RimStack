@@ -72,7 +72,7 @@ impl App {
         let list = self.session().current().to_vec();
         if records {
             let before = self.snapshot("@hunt", &list);
-            self.note_change(say!("Began finding the broken mod"), before.as_deref());
+            self.note_change(say!("Started testing for a broken mod"), before.as_deref());
         }
         let newest = self.saves_dir().and_then(|dir| saves::newest(&dir));
         if let Some(save) = newest {

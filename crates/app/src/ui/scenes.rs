@@ -169,15 +169,15 @@ fn ask(window: &mut Window, cx: &mut Context<Shell>) {
     use crate::words::put;
     use rimstack_core::say;
     let question = Question {
-        title: put(&say!("Set the mods' settings aside")),
+        title: put(&say!("Set aside mod settings")),
         lines: vec![
-            Line::Text(put(&say!("Every Mod_*.xml is moved out of"))),
+            Line::Text(put(&say!("Move all Mod_*.xml files from"))),
             Line::Path(
                 "/home/example/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/Config"
                     .into(),
             ),
             Line::Text(put(&say!(
-                "Mods start from their defaults. Moving the files back restores them."
+                "Mods will use default settings. Move the files back to restore yours."
             ))),
         ],
         label: put(&say!("Set aside")),

@@ -86,11 +86,11 @@ pub struct KeyState {
 }
 
 pub fn refusal() -> Sentence {
-    say!("The Steam key was refused; searching the downloaded database instead")
+    say!("Steam rejected the key. Searching the local database.")
 }
 
 pub fn unreachable() -> Sentence {
-    say!("Steam could not be reached; searching the downloaded database instead")
+    say!("Steam unavailable. Searching the local database.")
 }
 
 impl App {
@@ -152,9 +152,7 @@ impl App {
             KeyCheck::Valid => {}
             KeyCheck::Invalid => return Err(say!("Steam refused this key")),
             KeyCheck::Unreachable => {
-                return Err(say!(
-                    "Steam could not be reached to check the key, so it was not kept"
-                ));
+                return Err(say!("Steam unavailable. Key not verified or saved."));
             }
         }
         self.vault.set(key.reveal())?;

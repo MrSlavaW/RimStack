@@ -34,7 +34,11 @@ impl DetailsView {
                     .pb(theme::GAP_MEDIUM)
                     .sized_text(theme, theme.body())
                     .text_color(c.ink2)
-                    .child(put(&say_n!(moved, "{} mod moves", "{} mods move"))),
+                    .child(put(&say_n!(
+                        moved,
+                        "{} mod would move",
+                        "{} mods would move"
+                    ))),
             );
         for (at, group) in groups.iter().enumerate() {
             let moves = group.moves.iter().enumerate().map(|(nth, one)| {

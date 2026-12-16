@@ -99,7 +99,7 @@ impl Downloads {
         }
         let app = crate::ui::app(cx);
         self.task(
-            say!("Asking Steam…"),
+            say!("Contacting Steam…"),
             None,
             move || app.ask_steam(what, &ids),
             cx,
@@ -178,12 +178,10 @@ impl Downloads {
     pub fn ask_install_steamcmd(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let folder = self.report.steamcmd_folder.clone();
         let lines = vec![
-            Line::Text(put(&say!(
-                "Valve's own downloader is fetched from Valve into"
-            ))),
+            Line::Text(put(&say!("Download SteamCMD from Valve to"))),
             Line::Path(folder),
             Line::Text(put(&say!(
-                "It runs with a home folder of its own there, apart from Steam's settings."
+                "SteamCMD has its own home folder and settings here."
             ))),
         ];
         let title = put(&say!("Install SteamCMD"));
@@ -205,9 +203,7 @@ impl Downloads {
         let count = self.list.count;
         let folder = self.report.local_mods.clone().unwrap_or_default();
         let lines = vec![
-            Line::Text(put(&say!(
-                "Each is downloaded and copied into the game's own Mods folder:"
-            ))),
+            Line::Text(put(&say!("RimStack downloads each mod to the Mods folder"))),
             Line::Path(folder),
             Line::Text(put(&say!("Steam does not update mods installed this way."))),
         ];
@@ -241,9 +237,9 @@ impl Downloads {
             return;
         };
         let lines = vec![
-            Line::Text(put(&say!("git clone, from"))),
+            Line::Text(put(&say!("Clone from"))),
             Line::Path(repository.link),
-            Line::Text(put(&say!("Into"))),
+            Line::Text(put(&say!("To"))),
             Line::Path(repository.into.unwrap_or_default()),
         ];
         let title = put(&say!("Clone {}", repository.name));
@@ -273,7 +269,7 @@ impl Downloads {
         let targets = app.unsubscribe_targets(&[mod_id]);
         let lines = vec![
             Line::Text(put(&say!(
-                "Steam must be running. It unsubscribes and then deletes the mod's folder:"
+                "Steam must be running. Unsubscribing deletes this mod folder."
             ))),
             Line::Path(path),
         ];
@@ -487,8 +483,8 @@ impl Downloads {
                             crate::ui::notices::say(
                                 put(&say_n!(
                                     count,
-                                    "Steam's site keeps refusing: asked about {} mod, got the change notes of {}",
-                                    "Steam's site keeps refusing: asked about {} mods, got the change notes of {}",
+                                    "Requested change notes for {} mod. Steam returned notes for {} after retries.",
+                                    "Requested change notes for {} mods. Steam returned notes for {} after retries.",
                                     done
                                 )),
                                 crate::ui::notices::Tone::Err,

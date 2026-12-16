@@ -35,9 +35,7 @@ pub(super) fn chips_of<'a>(save: &'a SaveShown<'_>) -> impl Iterator<Item = (Chi
                 say!("{} not installed", save.not_installed),
                 0,
                 Some("circle-alert"),
-                put(&say!(
-                    "Mods the save was played with that are not installed"
-                )),
+                put(&say!("Missing mods used in this save")),
             )
         }),
         (save.not_active > 0).then(|| {
@@ -45,9 +43,7 @@ pub(super) fn chips_of<'a>(save: &'a SaveShown<'_>) -> impl Iterator<Item = (Chi
                 say!("{} not active", save.not_active),
                 2,
                 Some("minus"),
-                put(&say!(
-                    "Mods the save was played with that are not active now"
-                )),
+                put(&say!("Inactive mods used in this save")),
             )
         }),
         compared
@@ -58,7 +54,7 @@ pub(super) fn chips_of<'a>(save: &'a SaveShown<'_>) -> impl Iterator<Item = (Chi
                 say!("{} added", added),
                 4,
                 None,
-                put(&say!("Mods active now that the save was not played with")),
+                put(&say!("Active mods missing from this save")),
             )
         }),
         compared

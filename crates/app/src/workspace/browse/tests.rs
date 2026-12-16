@@ -306,7 +306,7 @@ fn what_a_lookup_found_joins_the_list_as_added() {
     assert_eq!(app.listed_ids(), ["900", "901"]);
     assert_eq!(
         app.list_shown().rows[0].reason,
-        rimstack_core::say!("Added by you")
+        rimstack_core::say!("Added manually")
     );
 }
 

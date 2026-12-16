@@ -388,7 +388,7 @@ impl App {
         let repositories = downloads::repositories(pasted, local.as_deref());
         if ids.is_empty() {
             let note = match repositories.is_empty() {
-                true => say!("No Workshop link, mod id or Git link found"),
+                true => say!("No Workshop link, mod ID or Git link found"),
                 false => Sentence::default(),
             };
             return Ok(Queue {

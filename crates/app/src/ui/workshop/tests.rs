@@ -368,7 +368,7 @@ fn removing_an_item_is_asked_first_as_where_it_came_from_allows() {
             Go::AskUnsubscribe(subscribed.mod_id),
             "Unsubscribe from fixture.inactive",
         ),
-        (Go::AskBin(copy.mod_id), "Move to the bin: fixture.copy"),
+        (Go::AskBin(copy.mod_id), "Move fixture.copy to the bin?"),
     ] {
         cx.update(|cx| go(ask, cx));
         cx.run_until_parked();
@@ -524,7 +524,7 @@ fn a_search_with_no_results_suggests_a_key_only_where_none_is_used() {
     });
     let hint =
         |cx: &mut HeadlessAppContext| cx.update(|cx| workshop.read(cx).nothing_found().to_string());
-    assert!(hint(&mut cx).contains("Steam key"));
+    assert!(hint(&mut cx).contains("Steam Web API key"));
     cx.update(|cx| workshop.update(cx, |w, _| w.key_mode = true));
-    assert!(!hint(&mut cx).contains("Steam key"));
+    assert!(!hint(&mut cx).contains("Steam Web API key"));
 }

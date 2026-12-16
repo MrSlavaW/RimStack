@@ -293,7 +293,7 @@ impl Mods {
                 let written = std::panic::catch_unwind(std::panic::AssertUnwindSafe(write))
                     .unwrap_or_else(|_| {
                         Err(rimstack_core::base::error::Error::refused(said!(
-                            "RimStack stopped on an error, written in the diagnostics"
+                            "RimStack stopped after an error. See Diagnostics for details."
                         )))
                     });
                 let activated = written
@@ -697,7 +697,7 @@ impl Mods {
             list.order.take_all(&app, Side::Inactive, &ids, None)
         });
         self.changed(cx);
-        self.done_said(say!("Activated the needed mods"), cx);
+        self.done_said(say!("Activated required mods"), cx);
     }
 
     pub fn chosen_details(&self) -> Option<std::rc::Rc<crate::workspace::load_order::Details>> {

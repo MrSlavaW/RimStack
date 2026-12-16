@@ -163,11 +163,11 @@ pub struct Found {
 
 fn parse_found(json: &str) -> Result<Found, Error> {
     let root: Value = serde_json::from_str(json)
-        .map_err(|e| Error::format(said!("Steam's answer is not JSON: {}", e)))?;
+        .map_err(|e| Error::format(said!("Invalid JSON from Steam ({})", e)))?;
     let response = root
         .get("response")
         .filter(|r| r.is_object())
-        .ok_or_else(|| Error::format(said!("Steam's answer has no file list")))?;
+        .ok_or_else(|| Error::format(said!("Steam returned no file list")))?;
     // A page with nothing leaves the list out.
     let files: Vec<Details> = response
         .get("publishedfiledetails")

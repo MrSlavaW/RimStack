@@ -90,7 +90,7 @@ impl App {
                 Err(Refused::Packed(packed)) => {
                     let name = &list.owner(packed).name;
                     return Err(Error::refused(said!(
-                        "{} has this texture in its pack: it can only lose by loading earlier",
+                        "{} includes this texture in its archive. Move the mod earlier to override it.",
                         name
                     )));
                 }
@@ -114,7 +114,7 @@ impl App {
             .find(|o| o.key == owner)
             .map_or(&list.game.name, |o| &o.name);
         self.note(
-            say!("Used {}'s version of {}", name, texture),
+            say!("Used {} for texture {}", name, texture),
             self.revert_of(&undo),
         );
         Ok(undo)
@@ -150,8 +150,8 @@ impl App {
                 .map_or("", |o| o.name.as_str());
             let said = say_n!(
                 planned.len(),
-                "{} texture set to {}'s version",
-                "{} textures set to {}'s version",
+                "{} texture now uses the version from {}",
+                "{} textures now use the versions from {}",
                 name
             );
             self.note(said, self.revert_of(&undo));

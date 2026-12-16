@@ -234,8 +234,8 @@ impl LoadOrder {
             [one] => Some(one.held_said()),
             many => Some(say_n!(
                 many.len(),
-                "{} mod sits in another category because of what it has to load before or after.",
-                "{} mods sit in another category because of what they have to load before or after."
+                "Load rules place {} mod outside its category.",
+                "Load rules place {} mods outside their categories."
             )),
         }
     }
@@ -346,9 +346,7 @@ impl LoadOrder {
         }
         self.keep_sort(app);
         let file = app.paths().mods_config().ok_or_else(|| {
-            Error::refused(rimstack_core::said!(
-                "RimWorld's settings folder was not found."
-            ))
+            Error::refused(rimstack_core::said!("RimWorld settings folder not found."))
         })?;
         let list = app.session().current().to_vec();
         // An id is empty for a folder that is not a readable mod.

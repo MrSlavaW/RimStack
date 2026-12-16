@@ -216,7 +216,7 @@ impl Sidebar {
             }
         }
         if picked.hide_unowned {
-            let label = say!("Hiding mods that need an expansion I don't own");
+            let label = say!("Hiding mods that need missing DLC");
             chips.push(chip(OWNED.into(), label, false));
         }
         if picked.show_incompatible {

@@ -76,7 +76,7 @@ impl Logs {
                     }),
             )
             .when(finds, |d| {
-                let tip = format!("{}. {}", find, put(&say!("Deactivates half of the mods; you play and say whether it still breaks. This repeats until one mod is left. Your list is kept and comes back at the end.")));
+                let tip = format!("{}. {}", find, put(&say!("RimStack disables half the remaining mods each round. Test the game and report the result. Your list is restored at the end.")));
                 let button = Btn::new("find-broken", if tight { String::new() } else { find.clone() });
                 d.child(
                     button
@@ -185,7 +185,7 @@ impl Logs {
                 .when(!since.same, |d| {
                     d.child(
                         Btn::new("use-clean-list", put(&say!("Use")))
-                            .tip(put(&say!("Uses the load order of the last clean launch as the list on the Mods screen. Save writes it.")))
+                            .tip(put(&say!("Restore the mod list from the last clean launch. Click Save to apply it.")))
                             .on_click(cx.listener(move |_, _, _, cx| crate::ui::navigate::go(crate::ui::navigate::Go::UseList(ids.clone()), cx))),
                     )
                 })

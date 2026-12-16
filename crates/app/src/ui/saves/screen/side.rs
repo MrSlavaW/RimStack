@@ -67,7 +67,7 @@ impl Saves {
                 id: "save-list-name",
                 text: &self.list_name,
                 icon: "",
-                placeholder: put(&say!("Save its list as…")),
+                placeholder: put(&say!("Mod list name…")),
                 found: None,
                 keys: None,
             };
@@ -123,7 +123,7 @@ impl Saves {
                         .when(save.usable, |d| {
                             let ids = ids.clone().unwrap_or_default();
                             d.child(
-                                Btn::new("use-save-list", put(&say!("Use this save's mod list")))
+                                Btn::new("use-save-list", put(&say!("Use this mod list")))
                                     .icon("list")
                                     .primary_if(breaks)
                                     .on_click(cx.listener(move |_, _, _, cx| {
@@ -187,7 +187,7 @@ impl Saves {
                                     .child(field.render(theme, window, cx)),
                             )
                             .child(
-                                Btn::new("keep-save-list", put(&say!("Keep")))
+                                Btn::new("keep-save-list", put(&say!("Save list")))
                                     .enabled(typed)
                                     .on_click(cx.listener(|saves, _, _, cx| saves.keep_list(cx))),
                             ),
@@ -202,19 +202,16 @@ impl Saves {
                 })
                 .when(ids.is_some(), |d| {
                     let same = row.verdict == Verdict::Same;
-                    d.child(group(put(&say!("Differences from the current list"))))
+                    d.child(group(put(&say!("Changes since this save"))))
                         .when(missing.is_empty() && !same, |d| {
-                            d.child(body(
-                                c.ink2,
-                                put(&say!("Nothing the save needs is missing.")),
-                            ))
+                            d.child(body(c.ink2, put(&say!("No missing mods"))))
                         })
                         .when(same, |d| {
                             d.child(
                                 div()
                                     .spaced_text(theme, theme.body(), theme::LEADING)
                                     .text_color(c.ink)
-                                    .child(put(&say!("Same mods, same order as the load order"))),
+                                    .child(put(&say!("Same mods and load order"))),
                             )
                         })
                 })
@@ -309,8 +306,8 @@ impl Saves {
                             .text_color(c.ink2)
                             .child(put(&say_n!(
                                 added.len(),
-                                "{} mod added since",
-                                "{} mods added since"
+                                "{} mod added since this save",
+                                "{} mods added since this save"
                             ))),
                     )
                     .children(added.iter().take(shown).map(|name| {
@@ -376,12 +373,12 @@ impl Saves {
                 .child(body(
                     c.ink,
                     put(&say!(
-                        "The newest save is copied before each launch; the last 5 are kept"
+                        "Back up the latest save before launch. Keep five copies."
                     )),
                 ))
                 .child(div().h(theme::GAP_SMALL))
                 .child(div().flex().child(
-                    Btn::new("open-backups", put(&say!("Open the backups folder"))).on_click(
+                    Btn::new("open-backups", put(&say!("Open backups folder"))).on_click(
                         |_, _, cx| {
                             let folder = crate::ui::app(cx).data_dir().join("save-backups");
                             cx.open_with_system(&folder);

@@ -226,8 +226,8 @@ impl Mods {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let (id, tip) = match grip {
-            Grip::Inactive => ("grip-inactive", put(&say!("Width of the inactive mods"))),
-            Grip::Details => ("grip-details", put(&say!("Width of the details"))),
+            Grip::Inactive => ("grip-inactive", put(&say!("Inactive list width"))),
+            Grip::Details => ("grip-details", put(&say!("Details panel width"))),
         };
         let handle = self.reachable(id, cx).0;
         divider(theme, id, &handle, window)
@@ -252,7 +252,7 @@ impl Mods {
         let c = &theme.colours;
         let open = self.layout.drawer_open;
         let (icon, tip) = match open {
-            true => ("x", put(&say!("Close the inactive mods"))),
+            true => ("x", put(&say!("Close inactive mods"))),
             false => ("plus", put(&say!("Inactive mods"))),
         };
         let said = put(&say!(

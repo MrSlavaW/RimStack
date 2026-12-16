@@ -255,7 +255,7 @@ impl Find {
                     .sized_text(theme, theme.small())
                     .text_color(c.ink3)
                     .child(put(&say!(
-                        "None of these mods has such files; it is still searched"
+                        "No files of this type found in these mods. The search still includes this type."
                     )))
             });
             deferred(
@@ -335,7 +335,7 @@ impl Find {
             .flex()
             .flex_col()
             .pr(crate::ui::page::room(theme))
-            .child(heading(put(&say!("Where"))))
+            .child(heading(put(&say!("Search in"))))
             .children(self.checks(&options.places, true, cx))
             .child(heading(put(&say!("Match"))))
             .children(self.checks(&options.switches, false, cx))
@@ -355,11 +355,11 @@ impl Find {
                     })
                     .when(types_problem.is_none(), |d| {
                         d.sized_text(theme, theme.caption()).text_color(c.ink3).child(put(&say!(
-                            "Separate with commas, semicolons or spaces. A dot is every text file."
+                            "Separate extensions with commas, semicolons or spaces. Use . for all text files."
                         )))
                     }),
             )
-            .child(heading(put(&say!("Leave out folders named"))))
+            .child(heading(put(&say!("Exclude folders named"))))
             .children(self.checks(&options.leave, false, cx));
         let found = self.found.clone();
         let all = self.picked(cx, |find, cx| find.pick_mod(None, cx));

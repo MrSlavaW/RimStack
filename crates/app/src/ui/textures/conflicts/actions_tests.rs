@@ -92,11 +92,7 @@ fn reviewing_the_last_filtered_texture_shows_the_list_done() {
     let waited = opened.view.clone();
     settle(&mut opened.cx, move |cx| waited.read(cx).done());
     let said = texts(&mut opened);
-    assert!(
-        said.iter()
-            .any(|t| t.contains("are reviewed") || t.contains("is reviewed")),
-        "{said:?}"
-    );
+    assert!(said.iter().any(|t| t.starts_with("Reviewed ")), "{said:?}");
     assert!(said.iter().any(|t| t == "Clear filters"), "{said:?}");
 }
 
@@ -144,7 +140,7 @@ fn a_refused_choice_names_the_packed_mod() {
     let said = texts(&mut opened);
     assert!(
         said.iter()
-            .any(|t| t.contains("Fixture Mod 036") && t.contains("in its pack")),
+            .any(|t| t.contains("Fixture Mod 036") && t.contains("in its archive")),
         "{said:?}"
     );
 }

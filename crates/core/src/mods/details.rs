@@ -59,8 +59,8 @@ fn said_by(rule: &Rule, at: usize) -> Sentence {
         (_, _, None) => say!("community rule"),
         (_, Kind::Requires, Some(by)) if by == at => say!("required"),
         (_, Kind::Requires, _) => say!("requires this mod"),
-        (_, _, Some(by)) if by == at => say!("this mod's rule"),
-        _ => say!("that mod's rule"),
+        (_, _, Some(by)) if by == at => say!("rule from this mod"),
+        _ => say!("rule from that mod"),
     }
 }
 

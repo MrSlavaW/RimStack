@@ -27,13 +27,13 @@ pub fn sections() -> [String; 8] {
 fn about_section(section: Section) -> String {
     put(&match section {
         Section::Mods => say!("The load order and every installed mod"),
-        Section::Downloads => say!("Workshop updates, looked-up mods and Git checkouts"),
-        Section::Textures => say!("DDS textures, and the files the game would refuse"),
-        Section::Workshop => say!("Browse the Workshop's mods and subscribe in Steam"),
-        Section::Saves => say!("Saves and how their mods differ from the load order"),
-        Section::Logs => say!("The game's log: errors and the mods they point at"),
-        Section::Find => say!("Words and patterns in the files of the mods"),
-        Section::Settings => say!("Folders, appearance, sorting and upkeep"),
+        Section::Downloads => say!("Workshop updates, mod lookups and Git repositories"),
+        Section::Textures => say!("DDS files and texture errors"),
+        Section::Workshop => say!("Browse Workshop mods and subscribe through Steam"),
+        Section::Saves => say!("Compare saves with the current load order"),
+        Section::Logs => say!("Game errors and the mods that may have caused them"),
+        Section::Find => say!("Search mod files by text or pattern"),
+        Section::Settings => say!("Folders, appearance, sorting and maintenance"),
     })
 }
 
@@ -129,10 +129,10 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
     };
     let play_tip = match (running, in_the_way.0) {
         (true, _) => put(&say!(
-            "RimWorld is running. It reads the list of mods only when it starts."
+            "RimWorld is running. It loads the mod list only at startup."
         )),
         (false, 0) => put(&say!(
-            "Starts RimWorld through Steam. The newest save is copied first."
+            "Backs up the latest save, then starts RimWorld through Steam."
         )),
         (false, _) => String::new(),
     };
@@ -347,7 +347,7 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
     let search = super::tip::tipped(
         search,
         put(&say!(
-            "Finds mods in both lists, commands and settings (Ctrl + K)"
+            "Search active and inactive mods, commands and settings (Ctrl + K)"
         ))
         .into(),
     );
@@ -381,21 +381,23 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
                         .role(gpui::Role::TabList)
                         .aria_label(put(&say!("Sections")))
                         .relative()
-                        .on_key_down(cx.listener(move |shell, event: &gpui::KeyDownEvent, window, cx| {
-                            let keys = &event.keystroke;
-                            if keys.modifiers.modified() {
-                                return;
-                            }
-                            match keys.key.as_str() {
-                                "left" => shell.go(Section::at(section).before(), cx),
-                                "right" => shell.go(Section::at(section).after(), cx),
-                                "enter" | "space" if folded => {
-                                    pick_section(placed_box.get(), section, window, cx)
+                        .on_key_down(cx.listener(
+                            move |shell, event: &gpui::KeyDownEvent, window, cx| {
+                                let keys = &event.keystroke;
+                                if keys.modifiers.modified() {
+                                    return;
                                 }
-                                _ => return,
-                            }
-                            cx.stop_propagation();
-                        }))
+                                match keys.key.as_str() {
+                                    "left" => shell.go(Section::at(section).before(), cx),
+                                    "right" => shell.go(Section::at(section).after(), cx),
+                                    "enter" | "space" if folded => {
+                                        pick_section(placed_box.get(), section, window, cx)
+                                    }
+                                    _ => return,
+                                }
+                                cx.stop_propagation();
+                            },
+                        ))
                         .children(thumb)
                         .children(tabs),
                     &keys[0],
@@ -429,10 +431,17 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
                             .child(
                                 Btn::new("lists", lists)
                                     .icon("list")
-                                    .tip(put(&say!("Load orders kept under a name, and the order as it was before each Sort")))
+                                    .tip(put(&say!(
+                                        "Saved load orders and snapshots taken before each sort"
+                                    )))
                                     .opens(move |below, window, cx| {
                                         lists_view.update(cx, |lists, cx| {
-                                            lists.toggle(super::lists::Which::Lists, below, window, cx)
+                                            lists.toggle(
+                                                super::lists::Which::Lists,
+                                                below,
+                                                window,
+                                                cx,
+                                            )
                                         })
                                     }),
                             )
@@ -447,7 +456,7 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
                                     .bg(c.warn);
                                 d.child(super::tip::tipped(
                                     dot,
-                                    put(&say!("The list has changes that are not saved")).into(),
+                                    put(&say!("Unsaved changes to the mod list")).into(),
                                 ))
                             }),
                     )

@@ -53,7 +53,7 @@ impl Logs {
                         let culprit = shown.get(at)?.clone();
                         let on = at == current;
                         let name = if culprit.name.is_empty() {
-                            put(&say!("No mod recognised"))
+                            put(&say!("No mod identified"))
                         } else {
                             culprit.name.clone()
                         };
@@ -136,7 +136,7 @@ impl Logs {
             .id("culprits")
             .track_focus(&self.focus.culprits)
             .role(Role::List)
-            .aria_label(put(&say!("Mods the errors point at")))
+            .aria_label(put(&say!("Mods linked to errors")))
             .relative()
             .flex_1()
             .min_h_0()

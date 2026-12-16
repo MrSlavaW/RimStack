@@ -231,9 +231,7 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
                     theme.sized(12.),
                     if chosen { c.on_selected } else { c.ink3 },
                 )),
-                put(&say!(
-                    "Made for another game version; the warning is ignored"
-                )),
+                put(&say!("Made for another game version. Warning ignored.")),
             ))
         })
         .map(|d| match full_name.is_empty() {
@@ -256,9 +254,7 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
                 Chip::new(put(&say!("New")))
                     .tone(c.ok)
                     .on_accent(chosen)
-                    .tip(put(&say!(
-                        "Installed since the game was last started from RimStack"
-                    ))),
+                    .tip(put(&say!("New since the last launch from RimStack"))),
             )
         })
         .map(|d| match fitted.tags {
@@ -404,7 +400,7 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
                     )
                 });
             let tip = match (*key, row.load_time.is_empty() || !pointed) {
-                ("load", false) => put(&say!("{} at the game's last start", row.load_time.clone())),
+                ("load", false) => put(&say!("{} at last launch", row.load_time.clone())),
                 _ => String::new(),
             };
             crate::ui::tip::tipped(cell, tip.into())
@@ -467,11 +463,11 @@ fn quick_chip(
         let (said, tip) = match mark.loses {
             true => (
                 say!("loses textures"),
-                say!("The selected mod loads later and its textures are used"),
+                say!("The selected mod loads later, so RimWorld uses its textures"),
             ),
             false => (
                 say!("wins textures"),
-                say!("This mod loads later than the selected one and its textures are used"),
+                say!("This mod loads after the selected mod, so RimWorld uses its textures"),
             ),
         };
         Chip::new(if wide { put(&said) } else { String::new() })

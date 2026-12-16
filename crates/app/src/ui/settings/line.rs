@@ -163,7 +163,7 @@ impl Settings {
                         d.child(
                             Btn::new((line.id, 1usize), "")
                                 .icon("undo-2")
-                                .tip(put(&say!("Back to the default")))
+                                .tip(put(&say!("Restore default")))
                                 .on_click(cx.listener(move |settings, _, window, cx| {
                                     reset(settings, window, cx)
                                 })),
@@ -217,7 +217,7 @@ impl Settings {
             None => {
                 let how = match (in_use.is_empty(), by_hand.is_some()) {
                     (true, _) => put(&say!("Not found")),
-                    (false, true) => put(&say!("Set by hand")),
+                    (false, true) => put(&say!("Set manually")),
                     (false, false) => put(&say!("Found automatically")),
                 };
                 let said = [how, note]

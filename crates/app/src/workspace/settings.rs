@@ -30,7 +30,7 @@ pub fn judge_folder(name: &str, typed: &str) -> FolderVerdict {
     };
     let typed = typed.trim();
     let judged = if typed.is_empty() {
-        Ok(say!("The folder found automatically is used"))
+        Ok(say!("Using the detected folder"))
     } else {
         judge(Os::running(), kind, std::path::Path::new(typed))
     };
@@ -248,7 +248,7 @@ impl App {
         let counts = [
             (say!("Saves"), saved),
             (say!("Snapshots"), Sentence::Number(snapshots as i64)),
-            (say!("Own rules"), Sentence::Number(rules as i64)),
+            (say!("Custom rules"), Sentence::Number(rules as i64)),
             (
                 say!("Community rules"),
                 match community {
@@ -356,7 +356,7 @@ impl App {
         let name = name.trim();
         if name.is_empty() || name.contains(['/', '\\']) {
             return Err(Error::refused(said!(
-                "A language needs a name without slashes"
+                "Remove slashes from the language name"
             )));
         }
         let dir = self.languages_dir();
@@ -421,25 +421,25 @@ impl App {
             (
                 "rules",
                 "Community Rules Database",
-                Sentence::named("Load-order rules, for Sort"),
+                Sentence::named("Adds load order rules"),
                 community::file_in(data),
             ),
             (
                 "worksOn",
                 "No Version Warning",
-                Sentence::named("Mods that work on this game version without saying so"),
+                Sentence::named("Identifies compatible mods with missing version info"),
                 community::works_on_file(data, &version),
             ),
             (
                 "replacements",
                 "Use This Instead",
-                Sentence::named("Maintained replacements for abandoned mods"),
+                Sentence::named("Suggests replacements for abandoned mods"),
                 replacements::file_in(data),
             ),
             (
                 "names",
                 "Steam Workshop Database",
-                Sentence::named("Names of mods that are not installed"),
+                Sentence::named("Looks up names of missing mods"),
                 workshopdb::file_in(data),
             ),
         ];
@@ -452,7 +452,7 @@ impl App {
                     id,
                     name,
                     used_for: if waiting {
-                        say!("Used once downloaded: {}", used_for.inside())
+                        say!("{} (pending download)", used_for.inside())
                     } else {
                         used_for
                     },
@@ -544,7 +544,7 @@ impl App {
     pub fn set_mod_settings_aside(&self) -> Sentence {
         let paths = self.paths();
         let Some(config) = paths.config.as_ref() else {
-            return say!("The game's settings folder is not known");
+            return say!("Settings folder unknown");
         };
         let aside = rimstack_core::sources::maintenance::free_folder(
             &self

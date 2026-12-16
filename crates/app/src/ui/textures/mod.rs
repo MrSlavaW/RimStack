@@ -295,11 +295,11 @@ impl Textures {
             )),
             lines: vec![
                 Line::Text(put(&say!(
-                    "Each shows the same picture as the PNG beside it, which stays, and the game makes its own copy from the PNG. Steam brings a mod's files back when it updates or checks the mod. The first of them:"
+                    "Only the DDS files will be deleted. RimWorld can use the matching PNGs. Steam may restore the files during updates or verification. The first file is shown below."
                 ))),
                 Line::Path(first.to_string_lossy().into_owned()),
             ],
-            label: put(&say!("Delete them")),
+            label: put(&say!("Delete DDS files")),
             danger: true,
             run: Box::new(move |_, cx| {
                 let _ = me.update(cx, |textures, cx| textures.delete_spare(cx));
@@ -324,7 +324,7 @@ impl Textures {
             title: put(&say!("Set {} DDS files aside", found.len())),
             lines: vec![
                 Line::Text(put(&say!(
-                    "Each is renamed to .dds.rimstack-bad inside its own mod's folder, so the game loads the mod's own texture instead. The first of them:"
+                    "RimStack adds .rimstack-bad to each DDS filename so the game loads the original texture. The first file is shown below."
                 ))),
                 Line::Path(found[0].file.clone()),
             ],

@@ -87,7 +87,7 @@ pub(super) fn edge(
     let room = as_f64(columns.cells);
     let group = SharedString::from(format!("edge-{}-{key}", side as usize));
     let focus = c.focus;
-    let tip = put(&say!("Drag to size the column"));
+    let tip = put(&say!("Drag to resize this column"));
     crate::ui::tip::tipped(
         div()
             .id(group.clone())
@@ -167,7 +167,7 @@ pub(super) fn column_name(key: &str) -> Sentence {
     match key {
         "author" => say!("Author"),
         "version" => say!("Version"),
-        "load" => say!("Load"),
+        "load" => say!("Load time"),
         "updated" => say!("Updated"),
         "downloaded" => say!("Downloaded"),
         "activated" => say!("Activated"),
@@ -529,9 +529,9 @@ impl Mods {
         };
         let mut entries = vec![
             Entry::Title(put(&say!("Load order")).into()),
-            headings(true, say!("Under category headings"), self.view.headings),
-            headings(false, say!("One numbered list"), !self.view.headings),
-            Entry::Title(put(&say!("Order")).into()),
+            headings(true, say!("Group by category"), self.view.headings),
+            headings(false, say!("Numbered list"), !self.view.headings),
+            Entry::Title(put(&say!("Sort by")).into()),
         ];
         entries.extend(self.order_entries(&self.orders.active, Mods::order_active, cx));
         entries.push(Entry::Title(put(&say!("Columns")).into()));
@@ -540,10 +540,7 @@ impl Mods {
             entries.push(Entry::Note(how.into()));
         }
         entries.push(Entry::Note(
-            put(&say!(
-                "A heading orders the list when clicked and moves when dragged."
-            ))
-            .into(),
+            put(&say!("Click to sort. Drag to move.")).into(),
         ));
         menu::open_buttons_under_end(below, Some(NOTE_LETTERS), entries, window, cx);
     }
@@ -564,7 +561,7 @@ impl Mods {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut entries = vec![Entry::Title(put(&say!("Order")).into())];
+        let mut entries = vec![Entry::Title(put(&say!("Sort by")).into())];
         entries.extend(self.order_entries(&self.orders.inactive, Mods::order_inactive, cx));
         entries.push(Entry::Title(put(&say!("Columns")).into()));
         entries.extend(self.column_entries(Side::Inactive, false, cx));

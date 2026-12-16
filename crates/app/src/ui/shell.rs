@@ -472,7 +472,7 @@ fn check_release(cx: &mut Context<Shell>) {
                         let running = crate::workspace::build_label();
                         notices::offer(
                             put(&say!(
-                                "RimStack {} is published; this is {}",
+                                "RimStack {} is available. Current version is {}.",
                                 version,
                                 running
                             )),

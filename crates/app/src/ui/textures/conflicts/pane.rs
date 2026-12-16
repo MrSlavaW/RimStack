@@ -70,7 +70,9 @@ impl ConflictsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if list.is_some_and(|l| !l.vanilla_possible) {
-            let why = put(&say!("Vanilla textures are compared from RimWorld 1.7"));
+            let why = put(&say!(
+                "Vanilla texture comparison requires RimWorld 1.7 or later"
+            ));
             return div()
                 .sized_text(theme, theme.small())
                 .text_color(theme.colours.ink3)
@@ -108,9 +110,7 @@ impl ConflictsView {
                     Btn::new("conflicts-overrides", said)
                         .icon("pencil")
                         .primary_if(on)
-                        .tip(put(&say!(
-                            "Textures where your choice differs from the load order"
-                        )))
+                        .tip(put(&say!("Textures that override the load order")))
                         .on_click(cx.listener(move |view, _, _, cx| {
                             let filters = Filters {
                                 overrides: !view.filters.overrides,
@@ -136,8 +136,8 @@ impl ConflictsView {
         let c = &theme.colours;
         let said = put(&say_n!(
             files,
-            "Steam put back {} file you had set aside",
-            "Steam put back {} files you had set aside"
+            "Steam restored {} file you set aside",
+            "Steam restored {} files you set aside"
         ));
         let notice = crate::ui::widgets::notice(c.warn)
             .flex()
@@ -254,7 +254,7 @@ impl ConflictsView {
             ),
             (
                 "changed",
-                put(&say!("Changed since reviewed")),
+                put(&say!("Changed since last review")),
                 f.changed,
                 counts.changed.to_string(),
                 |f| f.changed = !f.changed,

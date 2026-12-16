@@ -168,9 +168,9 @@ pub struct Details {
 impl Details {
     pub fn refusal(&self) -> Option<Sentence> {
         if self.collection {
-            Some(say!("A collection: add its mods instead"))
+            Some(say!("Collection. Add its mods instead."))
         } else if self.app_id != APP_ID {
-            Some(say!("Not an item of RimWorld"))
+            Some(say!("Not a RimWorld item"))
         } else {
             None
         }
@@ -279,11 +279,11 @@ pub(crate) fn details_of(file: &Value) -> Option<Details> {
 
 pub fn parse_details(json: &str) -> Result<Vec<Details>, Error> {
     let root: Value = serde_json::from_str(json)
-        .map_err(|e| Error::format(said!("Steam's answer is not JSON: {}", e)))?;
+        .map_err(|e| Error::format(said!("Invalid JSON from Steam ({})", e)))?;
     let files = root
         .pointer("/response/publishedfiledetails")
         .and_then(Value::as_array)
-        .ok_or_else(|| Error::format(said!("Steam's answer has no file list")))?;
+        .ok_or_else(|| Error::format(said!("Steam returned no file list")))?;
     Ok(files.iter().filter_map(details_of).collect())
 }
 
@@ -346,7 +346,7 @@ const COLLECTIONS_URL: &str =
 
 pub fn parse_collections(json: &str) -> Result<Vec<(String, Vec<String>)>, Error> {
     let root: Value = serde_json::from_str(json)
-        .map_err(|e| Error::format(said!("Steam's answer is not JSON: {}", e)))?;
+        .map_err(|e| Error::format(said!("Invalid JSON from Steam ({})", e)))?;
     let all = root["response"]["collectiondetails"].as_array();
     let text = |v: &Value| v["publishedfileid"].as_str().map(String::from);
     let one = |c: &Value| {
@@ -357,7 +357,7 @@ pub fn parse_collections(json: &str) -> Result<Vec<(String, Vec<String>)>, Error
         ))
     };
     Ok(all
-        .ok_or_else(|| Error::format(said!("Steam's answer has no collections")))?
+        .ok_or_else(|| Error::format(said!("Steam returned no collections")))?
         .iter()
         .filter_map(one)
         .collect())

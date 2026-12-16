@@ -199,7 +199,7 @@ fn preferring_a_mod_lists_every_change_before_renaming() {
     app.settle_writes();
     assert_eq!(
         app.history()[0].said.to_string(),
-        "2 textures set to Mod a's version"
+        "2 textures now use the versions from Mod a"
     );
     assert_eq!(gathered(&app).overrides, 2);
     app.undo_textures(&undo).unwrap();
@@ -272,7 +272,7 @@ fn the_history_puts_back_exactly_one_choice() {
     let history = app.history();
     assert_eq!(
         history[0].said.to_string(),
-        "Used Mod a's version of things/wall"
+        "Used Mod a for texture things/wall"
     );
     app.undo_kept_textures(&history[1].undo).unwrap();
     assert!(file(&tmp, "b", ROCK).is_file());

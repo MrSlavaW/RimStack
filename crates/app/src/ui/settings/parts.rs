@@ -37,7 +37,7 @@ impl Settings {
         rows.push(Row::Note(
             Part::Game,
             put(&say!(
-                "Found through Steam. Type a folder to use another; empty the box to find it again."
+                "Clear a folder path to use the Steam location again."
             )),
         ));
         let version = report
@@ -71,22 +71,35 @@ impl Settings {
         )));
 
         rows.push(Row::Group(Part::Game, put(&say!("Play"))));
-        let options = said(&[say!("Through Steam"), say!("Directly")]);
+        let options = said(&[say!("Through Steam"), say!("Direct")]);
         if report.sandboxed {
             rows.push(Row::Line(
-                Line::new(Part::Game, "launch", put(&say!("Play starts the game")))
-                    .tip(put(&say!("A Flatpak runs the game in a sandbox of its own, so Play asks Steam to start it outside.")))
+                Line::new(Part::Game, "launch", put(&say!("Launch method")))
+                    .tip(put(&say!(
+                        "Play uses Steam to launch RimWorld outside the Flatpak sandbox."
+                    )))
                     .held(label(theme, theme.body(), c.ink, options[0].clone())),
             ));
         } else {
             rows.push(Row::Line(
-            Line::new(Part::Game, "launch", put(&say!("Play starts the game")))
-                .tip(put(&say!("Directly runs the game's own program from its folder, for a copy not from Steam.")))
-                .changed(report.launch_directly, |s, _, cx| s.keep("launch", "steam", cx))
-                .held(Choice::new("launch-choice", options, usize::from(report.launch_directly)).within(Self::choice_room(theme, window)).title(put(&say!("Play starts the game"))).on_pick(act(cx, |s, at: usize, _, cx| {
-                    s.keep("launch", if at == 1 { "direct" } else { "steam" }, cx)
-                })))
-                .filled(),
+                Line::new(Part::Game, "launch", put(&say!("Launch method")))
+                    .tip(put(&say!("Use Direct for a non-Steam installation.")))
+                    .changed(report.launch_directly, |s, _, cx| {
+                        s.keep("launch", "steam", cx)
+                    })
+                    .held(
+                        Choice::new(
+                            "launch-choice",
+                            options,
+                            usize::from(report.launch_directly),
+                        )
+                        .within(Self::choice_room(theme, window))
+                        .title(put(&say!("Launch method")))
+                        .on_pick(act(cx, |s, at: usize, _, cx| {
+                            s.keep("launch", if at == 1 { "direct" } else { "steam" }, cx)
+                        })),
+                    )
+                    .filled(),
             ));
         }
         let launch = crate::ui::field::Field {
@@ -99,7 +112,7 @@ impl Settings {
         };
         rows.push(Row::Line(
             Line::new(Part::Game, "launch-arguments", put(&say!("Launch arguments")))
-                .tip(put(&say!("Given to the game when Play starts it, as in Steam's own launch options: -logfile, -popupwindow, -savedatafolder=…")))
+                .tip(put(&say!("Steam launch options work here too, including -logfile, -popupwindow and -savedatafolder=…")))
                 .changed(report.launch_arguments.as_deref().is_some_and(|a| !a.is_empty()), |s, _, cx| {
                     s.fields.launch.update(cx, |field, cx| field.set_text("", cx));
                     s.keep("launchArguments", "", cx);
@@ -112,9 +125,7 @@ impl Settings {
         let room = self.held_room(theme, window);
         rows.push(Row::Line(
             Line::new(Part::Game, "mods-config", put(&say!("File")))
-                .tip(put(&say!(
-                    "The game's list of active mods. Save writes it."
-                )))
+                .tip(put(&say!("Save writes the active mod list here.")))
                 .held(path(
                     "mods-config-path",
                     file.clone().unwrap_or_else(|| put(&say!("Not found"))),
@@ -130,25 +141,23 @@ impl Settings {
             false => put(&say!("None yet")),
         };
         rows.push(Row::Line(
-            Line::new(Part::Game, "copies", put(&say!("Copies")))
-                .tip(put(&say!("Before each Save, the old file is copied next to it as .rimstack-backup, and the first time also as .rimstack-original.")))
+            Line::new(Part::Game, "copies", put(&say!("Backups")))
+                .tip(put(&say!("The backup holds the previous save. The original keeps the file from before your first save.")))
                 .held(words(theme, if report.backup.is_some() { c.ink } else { c.ink3 }, copies)),
         ));
 
         rows.push(Row::Group(Part::Game, put(&say!("Updates"))));
         let auto = report.auto_updates;
         rows.push(Row::Line(
-            Line::new(Part::Game, "auto-updates", put(&say!("Update by themselves")))
-                .tip(put(&say!("Steam is asked about the installed Workshop mods and the mods SteamCMD put in the game's Mods folder (only their Workshop ids are sent) and Git about each checkout, as often as chosen. Steam then downloads the newer versions, SteamCMD downloads again the mods RimStack downloaded with it, and each checkout with no local changes is updated, except while the game runs.")))
+            Line::new(Part::Game, "auto-updates", put(&say!("Update automatically")))
+                .tip(put(&say!("Update Workshop, SteamCMD and Git mods on schedule. Steam only receives Workshop IDs. Git skips mods with local changes and waits for the game to close.")))
                 .changed(auto, |s, _, cx| s.keep("autoUpdates", "off", cx))
-                .held(Toggle::new("auto-updates-toggle", auto, put(&say!("Update by themselves"))).on_flip(act(cx, |s, on: bool, _, cx| s.keep("autoUpdates", if on { "on" } else { "off" }, cx))))
+                .held(Toggle::new("auto-updates-toggle", auto, put(&say!("Update automatically"))).on_flip(act(cx, |s, on: bool, _, cx| s.keep("autoUpdates", if on { "on" } else { "off" }, cx))))
                 .filled(),
         ));
         rows.push(Row::Line(
-            Line::new(Part::Game, "update-every", put(&say!("How often")))
-                .tip(put(&say!(
-                    "The time between two checks for updates made by themselves."
-                )))
+            Line::new(Part::Game, "update-every", put(&say!("Frequency")))
+                .tip(put(&say!("How often to check for updates.")))
                 .changed(report.update_every_set, |s, _, cx| {
                     s.keep("updateEvery", "", cx)
                 })
@@ -159,7 +168,7 @@ impl Settings {
                         report.update_every_at,
                     )
                     .within(Self::choice_room(theme, window))
-                    .title(put(&say!("How often")))
+                    .title(put(&say!("Frequency")))
                     .on_pick(act(cx, |s, at: usize, _, cx| s.keep_update_every(at, cx))),
                 )
                 .filled(),
@@ -168,20 +177,20 @@ impl Settings {
             Some(version) => (c.ink, put(&say!("Installed, version {}", version.clone()))),
             None => (
                 c.err,
-                put(&say!(
-                    "Not installed: Git checkouts cannot be checked or updated"
-                )),
+                put(&say!("Install Git to check and update cloned mods")),
             ),
         };
         rows.push(Row::Line(
             Line::new(Part::Game, "git", put(&say!("Git")))
-                .tip(put(&say!("A mod that is a Git checkout is asked for updates, and updated, with the git program on this computer.")))
+                .tip(put(&say!(
+                    "RimStack uses the local Git installation to update cloned mods."
+                )))
                 .held(words(theme, git.0, git.1)),
         ));
         let for_workshop = report.git_for_workshop;
         rows.push(Row::Line(
             Line::new(Part::Game, "git-for-workshop", put(&say!("Git for Workshop mods")))
-                .tip(put(&say!("Check now asks Steam about Workshop mods, and Git about checkouts in the game's Mods folder. On: a Workshop mod that is also a Git checkout is checked with Git too, which fetches into its folder.")))
+                .tip(put(&say!("Check now uses Steam for Workshop mods and Git for local clones. Enable this to run git fetch in Workshop clones too.")))
                 .changed(for_workshop, |s, _, cx| s.keep("gitForWorkshop", "off", cx))
                 .held(Toggle::new("git-for-workshop-toggle", for_workshop, put(&say!("Git for Workshop mods"))).on_flip(act(cx, |s, on: bool, _, cx| s.keep("gitForWorkshop", if on { "on" } else { "off" }, cx))))
                 .filled(),
@@ -231,7 +240,7 @@ impl Settings {
         let languages = self.languages.clone();
         let translated = crate::words::translated();
         let language = Line::new(Part::Appearance, "language", put(&say!("Language")))
-            .tip(put(&say!("A language file with the same name in the settings folder replaces this language's texts one by one. A text left empty there keeps the original.")))
+            .tip(put(&say!("Edit translations to override the defaults. Leave a field blank to keep its original text.")))
             .held(Btn::new("language-menu", in_use).opens(act(cx, move |_, at: gpui::Bounds<gpui::Pixels>, window, cx| {
                 let me = cx.entity().downgrade();
                 let pick = |name: String| {
@@ -259,10 +268,15 @@ impl Settings {
                 .held(
                     Btn::new("edit-translations", put(&say!("Edit translations")))
                         .icon("external-link")
-                        .tip(put(&say!("Opens your corrections to this language: a wording saved there replaces RimStack's at once")))
+                        .tip(put(&say!("Save the file to apply your changes.")))
                         .on_click(cx.listener(|s, _, _, cx| s.start_language(cx))),
                 )
-                .held(div().flex_1().min_w_0().child(label(theme, theme.body(), c.err, self.said.language.clone()))),
+                .held(div().flex_1().min_w_0().child(label(
+                    theme,
+                    theme.body(),
+                    c.err,
+                    self.said.language.clone(),
+                ))),
         ));
 
         let own_on = prefs.flag("Appearance", "ownColours").unwrap_or(false);
@@ -273,9 +287,16 @@ impl Settings {
         });
         let short = self.short_contrast(&look);
         let mut own_line = Line::new(Part::Appearance, "own-colours", put(&say!("Colours")))
-            .tip(put(&say!("Your own colours for the chosen theme, read from theme.json in RimStack's settings folder. Edit theme.json opens it; a colour saved there shows at once.")))
+            .tip(put(&say!("Save theme.json to apply your colours.")))
             .changed(own_on, |s, _, cx| s.keep_look("ownColours", "false", cx))
-            .held(Toggle::new("own-colours-toggle", own_on, put(&say!("Colours"))).on_flip(act(cx, |s, on: bool, _, cx| s.keep_look("ownColours", if on { "true" } else { "false" }, cx))))
+            .held(
+                Toggle::new("own-colours-toggle", own_on, put(&say!("Colours"))).on_flip(act(
+                    cx,
+                    |s, on: bool, _, cx| {
+                        s.keep_look("ownColours", if on { "true" } else { "false" }, cx)
+                    },
+                )),
+            )
             .held(Chip::new(own));
         if own_on && !look.own.is_empty() && !short.is_empty() {
             let tip = short
@@ -293,8 +314,8 @@ impl Settings {
             own_line = own_line.held(
                 Chip::new(put(&say_n!(
                     short.len(),
-                    "{} colour pair has too little contrast",
-                    "{} colour pairs have too little contrast"
+                    "{} colour pair has low contrast",
+                    "{} colour pairs have low contrast"
                 )))
                 .tone(c.warn)
                 .icon("triangle-alert")
@@ -306,10 +327,15 @@ impl Settings {
                 .held(
                     Btn::new("edit-theme", put(&say!("Edit theme.json")))
                         .icon("external-link")
-                        .tip(put(&say!("Opens the file, first adding this theme's colours if it has none. A change saved there shows at once")))
+                        .tip(put(&say!("Save the file to apply your colours.")))
                         .on_click(cx.listener(|s, _, _, cx| s.start_own_theme(cx))),
                 )
-                .held(div().flex_1().min_w_0().child(label(theme, theme.body(), c.err, self.said.own_theme.clone()))),
+                .held(div().flex_1().min_w_0().child(label(
+                    theme,
+                    theme.body(),
+                    c.err,
+                    self.said.own_theme.clone(),
+                ))),
         ));
 
         let font = report.font.clone().filter(|f| !f.is_empty());
@@ -328,9 +354,7 @@ impl Settings {
         let reading = format!("{}%", (look.text_scale * 100.).round());
         rows.push(Row::Line(
             Line::new(Part::Appearance, "text-size", put(&say!("Text size")))
-                .tip(put(&say!(
-                    "Resizes every text at once; rows, buttons and bars grow with it."
-                )))
+                .tip(put(&say!("Rows and controls scale with the text.")))
                 .changed(look.text_scale != 1.0, |s, _, cx| {
                     s.keep_look("textScale", "1", cx)
                 })
@@ -355,7 +379,7 @@ impl Settings {
         };
         rows.push(Row::Line(
             Line::new(Part::Appearance, "mod-rows", put(&say!("Mod rows")))
-                .tip(put(&say!("Roomy: more space around each row. With pictures: taller rows in the load order, each with the mod's picture.")))
+                .tip(put(&say!("Roomy adds space between rows. With pictures shows a preview beside each active mod.")))
                 .changed(!look.comfortable || look.large_rows, |s, _, cx| {
                     s.keep_look("comfortable", "true", cx);
                     s.keep_look("largeRows", "false", cx);
@@ -368,19 +392,32 @@ impl Settings {
         ));
         let dim = report.dim_left_out;
         rows.push(Row::Line(
-            Line::new(Part::Appearance, "left-out", put(&say!("A list the filter leaves out")))
-                .tip(put(&say!("A list where the filter matches no mod. Dimmed: it shows all its mods faded, and mods can still be dropped on it.")))
-                .changed(!dim, |s, _, cx| s.keep("dimLeftOut", "on", cx))
-                .held(Choice::new("left-out-choice", said(&[say!("Dimmed"), say!("Hidden")]), usize::from(!dim)).within(Self::choice_room(theme, window)).title(put(&say!("A list the filter leaves out"))).on_pick(act(cx, |s, at: usize, _, cx| {
+            Line::new(
+                Part::Appearance,
+                "left-out",
+                put(&say!("Lists with no matches")),
+            )
+            .tip(put(&say!("You can still drag mods into a dimmed list.")))
+            .changed(!dim, |s, _, cx| s.keep("dimLeftOut", "on", cx))
+            .held(
+                Choice::new(
+                    "left-out-choice",
+                    said(&[say!("Dimmed"), say!("Hidden")]),
+                    usize::from(!dim),
+                )
+                .within(Self::choice_room(theme, window))
+                .title(put(&say!("Lists with no matches")))
+                .on_pick(act(cx, |s, at: usize, _, cx| {
                     s.keep("dimLeftOut", ["on", "off"][at], cx)
-                })))
-                .filled(),
+                })),
+            )
+            .filled(),
         ));
 
         let tag_headings = report.tag_headings;
         rows.push(Row::Line(
             Line::new(Part::Appearance, "tag-headings", put(&say!("Tag headings")))
-                .tip(put(&say!("Groups mods by their first tag in each category, in Sort too. Hidden: the tags only show beside the mods.")))
+                .tip(put(&say!("Show headings to group mods by first tag within each category. This also affects sorting.")))
                 .changed(!tag_headings, |s, _, cx| s.keep("tagHeadings", "on", cx))
                 .held(Choice::new("tag-headings-choice", said(&[say!("Shown"), say!("Hidden")]), usize::from(!tag_headings)).within(Self::choice_room(theme, window)).title(put(&say!("Tag headings"))).on_pick(act(cx, |s, at: usize, _, cx| {
                     s.keep("tagHeadings", ["on", "off"][at], cx)
@@ -388,12 +425,10 @@ impl Settings {
                 .filled(),
         ));
 
-        rows.push(Row::Group(Part::Appearance, put(&say!("Ease of use"))));
+        rows.push(Row::Group(Part::Appearance, put(&say!("Accessibility"))));
         rows.push(Row::Line(
             Line::new(Part::Appearance, "motion", put(&say!("Motion")))
-                .tip(put(&say!(
-                    "Reduced: nothing slides, fades or spins; changes show at once."
-                )))
+                .tip(put(&say!("Reduced motion turns off animations.")))
                 .changed(look.reduce_motion, |s, _, cx| {
                     s.keep_look("reduceMotion", "false", cx)
                 })
@@ -414,7 +449,7 @@ impl Settings {
         rows.push(Row::Line(
             Line::new(Part::Appearance, "contrast", put(&say!("Contrast")))
                 .tip(put(&say!(
-                    "High: grey text and thin lines are drawn stronger, and panels get an outline."
+                    "High contrast strengthens text and lines and outlines panels."
                 )))
                 .changed(look.high_contrast, |s, _, cx| {
                     s.keep_look("highContrast", "false", cx)
@@ -435,9 +470,7 @@ impl Settings {
         ));
         rows.push(Row::Line(
             Line::new(Part::Appearance, "hints", put(&say!("First-run hints")))
-                .tip(put(&say!(
-                    "Three notes on the Mods screen, about problems, Sort and Save."
-                )))
+                .tip(put(&say!("Show tips for problems, sorting and saving.")))
                 .held(
                     Btn::new("hints-again", put(&say!("Show again")))
                         .on_click(cx.listener(|s, _, _, cx| s.say_hints(cx))),

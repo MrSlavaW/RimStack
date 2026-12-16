@@ -182,7 +182,7 @@ fn the_rail_and_its_drawer_fit() {
         "Inactive",
         "Pin",
         "Category",
-        "Filter active and inactive mods",
+        "Filter both lists",
         "Ctrl + F",
     ];
     let open: Act = |mods, cx| {
@@ -209,9 +209,9 @@ fn each_hint_fits() {
         "Skip",
         "Next",
         "Done",
-        "The arrows beside it go from one mod with a problem to the next. Its details say what is wrong and offer the fix.",
-        "Sort shows the order the mods' rules ask for and what would move. Apply moves the mods; Discard leaves the list as it was.",
-        "Nothing reaches the game before Save. Until then every change can be undone or discarded.",
+        "Use the arrows to switch problems. Open mod details for a fix.",
+        "Sort shows which mods would move. Choose Apply to move them or Discard to keep the current order.",
+        "Undo or discard changes any time before you save.",
     ];
     let steps: [Act; 3] = [
         |mods, cx| mods.show_hint(1, cx),
