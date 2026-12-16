@@ -38,6 +38,7 @@ icons![
     "image",
     "info",
     "keyboard",
+    "languages",
     "layers",
     "layout-dashboard",
     "library",
