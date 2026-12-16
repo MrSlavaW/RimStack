@@ -1,4 +1,5 @@
 /target
+.agents/
 *.swp
 .superpowers/
 CLAUDE.md
