@@ -10,14 +10,12 @@ use crate::words::put;
 use crate::workspace::textures::conflict_list::{ConflictList, Drawn};
 use gpui::{
     AnyElement, Bounds, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseMoveEvent, ObjectFit, ParentElement, Pixels, Point, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Window, canvas, div, fill, point,
-    prelude::FluentBuilder, px, size,
+    MouseMoveEvent, ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement, Styled,
+    Window, canvas, div, point, prelude::FluentBuilder, px, size,
 };
 use rimstack_core::mods::versions::Owner;
 use rimstack_core::say;
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,7 +40,7 @@ pub struct Survey {
     pub(super) pointer: Option<Point<f32>>,
     pub(super) raise: bool,
     pub(super) room: Rc<Cell<Bounds<Pixels>>>,
-    placed: Rc<RefCell<Vec<Placed>>>,
+    pub(super) placed: Rc<RefCell<Vec<Placed>>>,
     dragged: Option<(Point<Pixels>, Point<f32>)>,
     pub(super) pictures: crate::ui::pictures::Pictures,
 }
@@ -67,10 +65,10 @@ impl Default for Survey {
 }
 
 #[derive(Clone, Copy)]
-struct Placed {
-    picture: Bounds<Pixels>,
-    member: usize,
-    version: usize,
+pub(super) struct Placed {
+    pub picture: Bounds<Pixels>,
+    pub member: usize,
+    pub version: usize,
 }
 
 /// A place on the surface: a member's version, or a member a version lacks.
@@ -604,211 +602,6 @@ impl ConflictsView {
             })
             .into_any_element()
     }
-
-    #[allow(clippy::too_many_arguments)]
-    fn tile(
-        &self,
-        theme: &Theme,
-        list: &ConflictList,
-        entry: usize,
-        cell: Cell_,
-        (origin, side): (Point<Pixels>, Pixels),
-        (largest, shown_as): ((u32, u32), Size),
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let c = &theme.colours;
-        let room = self.survey.room.get().origin;
-        let local = origin - room;
-        let t = list.entries[entry].item.members[cell.member];
-        let texture = &list.textures[t];
-        let tile = div()
-            .absolute()
-            .left(local.x)
-            .top(local.y)
-            .size(side)
-            .overflow_hidden();
-        let Some(version) = cell.version else {
-            return tile
-                .flex()
-                .items_center()
-                .justify_center()
-                .border_1()
-                .border_color(c.line)
-                .child(label(theme, theme.small(), c.ink3, put(&say!("Missing"))))
-                .into_any_element();
-        };
-        let in_use = texture.texture.in_use == version;
-        let focused = self.survey.focus == version;
-        let pixels = texture.pixels.get(version).copied().flatten();
-        let file = self.survey.drawn.as_ref().and_then(|d| {
-            let raised = d
-                .raised
-                .get(cell.member)?
-                .get(version)?
-                .clone()
-                .filter(|_| self.survey.raise);
-            raised.or_else(|| d.files.get(cell.member)?.get(version)?.clone())
-        });
-        let shown =
-            pixels.map(|(w, h)| shown_size((w, h), largest, shown_as, self.survey.zoom, side));
-        let placed = shown.map(|shown| {
-            let at = |free: Pixels, share: f32| match free >= px(0.) {
-                true => free / 2.,
-                false => free * share,
-            };
-            let offset = point(
-                at(side - shown.width, self.survey.pan.x),
-                at(side - shown.height, self.survey.pan.y),
-            );
-            Bounds::new(offset, shown)
-        });
-        if let Some(placed) = placed {
-            self.survey.placed.borrow_mut().push(Placed {
-                picture: Bounds::new(origin + placed.origin, placed.size),
-                member: cell.member,
-                version,
-            });
-        }
-        let key = format!("{}:{}", list.entries[entry].item.key, self.survey.raise);
-        let pictures = self.survey.pictures.of(&key, cx);
-        let crosshair = self.survey.pointer.zip(placed).map(|(at, placed)| {
-            let x = placed.origin.x + placed.size.width * at.x;
-            let y = placed.origin.y + placed.size.height * at.y;
-            let line = with_alpha(c.ink, 0.6);
-            [
-                div()
-                    .absolute()
-                    .left(x)
-                    .top_0()
-                    .bottom_0()
-                    .w(px(1.))
-                    .bg(line),
-                div()
-                    .absolute()
-                    .top(y)
-                    .left_0()
-                    .right_0()
-                    .h(px(1.))
-                    .bg(line),
-            ]
-        });
-        tile.id((
-            "conflict-tile",
-            cell.member * versions_count(list, entry) + version,
-        ))
-        .cursor_pointer()
-        .on_click(cx.listener(move |view, _, _, cx| view.focus_version(version, cx)))
-        .rounded(theme::GAP_HAIR)
-        .when_some(placed.zip(file), |d, (placed, file)| {
-            let place = |e: gpui::Div| {
-                e.absolute()
-                    .left(placed.origin.x)
-                    .top(placed.origin.y)
-                    .w(placed.size.width)
-                    .h(placed.size.height)
-            };
-            d.child(place(div()).child(checker(theme).size_full()))
-                .child(
-                    place(div()).child(
-                        pictures
-                            .img(PathBuf::from(&file))
-                            .size_full()
-                            .object_fit(ObjectFit::Fill),
-                    ),
-                )
-        })
-        .when(placed.is_none(), |d| {
-            d.flex().items_center().justify_center().child(label(
-                theme,
-                theme.small(),
-                c.ink3,
-                put(&say!("Cannot be shown")),
-            ))
-        })
-        .children(crosshair.into_iter().flatten())
-        .when(focused, |d| d.border_1().border_color(c.focus))
-        .when(in_use, |d| d.children(crop_marks(theme, side)))
-        .into_any_element()
-    }
-}
-
-fn versions_count(list: &ConflictList, entry: usize) -> usize {
-    let members = list.entries[entry].item.members.iter();
-    members
-        .map(|&t| list.textures[t].texture.versions.len())
-        .max()
-        .unwrap_or(1)
-}
-
-fn with_alpha(colour: gpui::Hsla, alpha: f32) -> gpui::Hsla {
-    gpui::Hsla { a: alpha, ..colour }
-}
-
-/// Gold corners: the version the game uses.
-fn crop_marks(theme: &Theme, side: Pixels) -> Vec<gpui::Div> {
-    let (gold, arm, weight) = (
-        theme.colours.brand,
-        (side / 6.).min(theme.sized(18.)),
-        px(2.),
-    );
-    let corner = |left: bool, top: bool| {
-        let place = |d: gpui::Div| {
-            let d = if left { d.left_0() } else { d.right_0() };
-            if top { d.top_0() } else { d.bottom_0() }
-        };
-        [
-            place(div().absolute().w(arm).h(weight).bg(gold)),
-            place(div().absolute().w(weight).h(arm).bg(gold)),
-        ]
-    };
-    [(true, true), (false, true), (true, false), (false, false)]
-        .into_iter()
-        .flat_map(|(l, t)| corner(l, t))
-        .collect()
-}
-
-fn checker(theme: &Theme) -> gpui::Canvas<()> {
-    let (dark, light, step) = (theme.colours.ctl, theme.colours.seg, theme.sized(8.));
-    canvas(
-        |_, _, _| (),
-        move |area: Bounds<Pixels>, _, window, _| {
-            window.paint_quad(fill(area, dark));
-            let across = (area.size.width / step).ceil() as usize;
-            let down = (area.size.height / step).ceil() as usize;
-            for row in 0..down {
-                for column in (row % 2..across).step_by(2) {
-                    let corner = point(
-                        area.left() + step * column as f32,
-                        area.top() + step * row as f32,
-                    );
-                    let square = size(
-                        step.min(area.right() - corner.x),
-                        step.min(area.bottom() - corner.y),
-                    );
-                    window.paint_quad(fill(Bounds::new(corner, square), light));
-                }
-            }
-        },
-    )
-}
-
-/// The size a version is drawn at in a place `side` wide.
-fn shown_size(
-    (width, height): (u32, u32),
-    (largest_w, largest_h): (u32, u32),
-    shown_as: Size,
-    zoom: f32,
-    side: Pixels,
-) -> gpui::Size<Pixels> {
-    let (w, h) = (width.max(1) as f32, height.max(1) as f32);
-    let long = w.max(h);
-    let scale = match (shown_as, zoom > 0.) {
-        (Size::Same, false) => f32::from(side) / long,
-        (Size::True, false) => f32::from(side) / largest_w.max(largest_h).max(1) as f32,
-        (Size::Same, true) => zoom * largest_w.max(largest_h) as f32 / long,
-        (Size::True, true) => zoom,
-    };
-    size(px(w * scale), px(h * scale))
 }
 
 /// The side of each place, `columns` by `rows` with a caption under or above each row.

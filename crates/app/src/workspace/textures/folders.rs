@@ -1,4 +1,3 @@
-use super::Shared;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 
@@ -20,7 +19,7 @@ pub enum Row {
     },
 }
 
-pub fn is_in(name: &str, folder: &str) -> bool {
+fn is_in(name: &str, folder: &str) -> bool {
     let rest = name.strip_prefix(folder);
     rest.is_some_and(|rest| rest.starts_with('/'))
 }
@@ -30,27 +29,17 @@ fn folders_of(name: &str) -> impl Iterator<Item = &str> {
     name.match_indices('/').map(|(at, _)| &name[..at])
 }
 
-pub fn every_folder(textures: &[Shared]) -> BTreeSet<String> {
-    let all = textures.iter().flat_map(|t| folders_of(&t.name));
-    all.map(str::to_string).collect()
-}
-
 pub fn folders_in(names: &[&str]) -> BTreeSet<String> {
     let all = names.iter().flat_map(|name| folders_of(name));
     all.map(str::to_string).collect()
 }
 
-/// A folder's own textures, then those of each folder in it: the order `rows` needs.
+/// A folder's own textures, then those of each folder in it: the order `rows_of` needs.
 pub(super) fn order(one: &str, other: &str) -> Ordering {
     let parted = |name| str::rsplit_once(name, '/').unwrap_or(("", name));
     let ((one, file), (other, other_file)) = (parted(one), parted(other));
     let folders = one.split('/').cmp(other.split('/'));
     folders.then_with(|| file.cmp(other_file))
-}
-
-pub fn rows(textures: &[Shared], closed: &BTreeSet<String>) -> Vec<Row> {
-    let names: Vec<&str> = textures.iter().map(|t| t.name.as_str()).collect();
-    rows_of(&names, closed)
 }
 
 /// `names` in the order `order` gives; a row's `at` is a place in them.
@@ -90,7 +79,7 @@ pub fn rows_of(names: &[&str], closed: &BTreeSet<String>) -> Vec<Row> {
 mod tests {
     use super::*;
 
-    fn told(rows: &[Row], textures: &[Shared]) -> Vec<String> {
+    fn told(rows: &[Row], textures: &[&str]) -> Vec<String> {
         let told = rows.iter().map(|row| match row {
             Row::Folder {
                 name,
@@ -103,7 +92,7 @@ mod tests {
                 format!("{}{mark} {name} {textures}", " ".repeat(*depth))
             }
             Row::Texture { at, depth } => {
-                format!("{}{}", " ".repeat(*depth), textures[*at].name)
+                format!("{}{}", " ".repeat(*depth), textures[*at])
             }
         });
         told.collect()
@@ -119,13 +108,10 @@ mod tests {
             "loose",
         ];
         names.sort_by(|one, other| order(one, other));
-        let textures = names.map(|name| Shared {
-            name: name.into(),
-            ..Shared::default()
-        });
+        let textures = names;
         let closed = |folders: &[&str]| folders.iter().map(|f| f.to_string()).collect();
         assert_eq!(
-            told(&rows(&textures, &closed(&[])), &textures),
+            told(&rows_of(&textures, &closed(&[])), &textures),
             [
                 "loose",
                 "v things 3",
@@ -139,7 +125,10 @@ mod tests {
             ]
         );
         assert_eq!(
-            told(&rows(&textures, &closed(&["things/building"])), &textures),
+            told(
+                &rows_of(&textures, &closed(&["things/building"])),
+                &textures
+            ),
             [
                 "loose",
                 "v things 3",
@@ -149,7 +138,7 @@ mod tests {
                 " things-old/rock",
             ]
         );
-        let all = rows(&textures, &every_folder(&textures));
+        let all = rows_of(&textures, &folders_in(&textures));
         assert_eq!(
             told(&all, &textures),
             ["loose", "> things 3", "> things-old 1"]

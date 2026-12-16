@@ -177,3 +177,44 @@ fn difference_names_the_version_focused_and_the_one_in_use() {
     let said = texts(&mut opened);
     assert!(said.iter().any(|t| t == "Fixture Mod 038"), "{said:?}");
 }
+
+#[test]
+fn a_version_is_opened_from_its_menu_and_its_folder_where_it_has_one() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    let sources = opened.cx.update(|cx| {
+        let view = opened.view.read(cx);
+        let list = view.list().unwrap();
+        let entry = &list.entries[view.listed()[view.chosen]];
+        let versions = &list.textures[entry.item.members[0]].texture.versions;
+        let named = |v: &rimstack_core::mods::versions::Version| list.owner(v.owner).name.clone();
+        versions
+            .iter()
+            .map(|v| (named(v), v.files.is_empty()))
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        sources.iter().any(|(_, packed_only)| *packed_only),
+        "{sources:?}"
+    );
+    for (version, (name, packed_only)) in sources.into_iter().enumerate() {
+        let view = opened.view.clone();
+        let texts = opened
+            .cx
+            .update_window(opened._shell.into(), |_, window, cx| {
+                view.update(cx, |view, cx| {
+                    view.open_menu(0, version, gpui::Point::default(), window, cx)
+                });
+                crate::ui::menu::texts(cx)
+            })
+            .unwrap();
+        match packed_only {
+            true => assert_eq!(
+                texts,
+                [name.as_str(), "Open image"],
+                "only packed: no folder"
+            ),
+            false => assert_eq!(texts, [name.as_str(), "Open image", "Open folder"]),
+        }
+    }
+}

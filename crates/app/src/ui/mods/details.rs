@@ -60,14 +60,6 @@ impl DetailsView {
             .flex_col()
             .p(theme::GAP_CARD)
             .pr(theme::GAP_CARD + bar);
-        if let Some(comparison) = self.shown.comparison.clone() {
-            return scrolled.child(self.compare_summary(
-                theme,
-                &comparison,
-                width - theme::GAP_CARD * 2. - bar,
-                window,
-            ));
-        }
         if self.shown.problems_open && !self.shown.previewing {
             let inner = width - bar - theme::GAP_CARD * 2.;
             if let Some(panel) = self.problems_pane(theme, inner, window) {

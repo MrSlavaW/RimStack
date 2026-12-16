@@ -70,9 +70,6 @@ fn drawn(
             for side in [Side::Active, Side::Inactive] {
                 mods.list(side).update(cx, |_, cx| cx.notify());
             }
-            if let Some(view) = mods.comparing.clone() {
-                view.update(cx, |_, cx| cx.notify());
-            }
         });
         crate::ui::menu::redraw(cx);
     });
@@ -259,43 +256,6 @@ fn a_mod_kept_out_of_its_category_says_which_and_why() {
         Options::default(),
         nothing,
         find,
-        &[],
-    );
-}
-
-#[test]
-fn a_texture_comparison_fits() {
-    let compare: Act = |mods, cx| mods.compare_first(cx);
-    fits(
-        "the comparison",
-        20,
-        Options::default(),
-        super::details_tests::shared_textures,
-        compare,
-        &[],
-    );
-}
-
-#[test]
-fn a_comparison_with_the_game_fits() {
-    fits(
-        "the comparison with the game",
-        20,
-        Options::default(),
-        super::details_tests::textures_of_the_game,
-        super::details_tests::compare_first_with_game,
-        &[],
-    );
-}
-
-#[test]
-fn every_mod_compared_with_the_game_fits() {
-    fits(
-        "every mod beside the game",
-        20,
-        Options::default(),
-        super::details_tests::textures_of_the_game,
-        |mods, cx| mods.compare_every_mod(cx),
         &[],
     );
 }

@@ -275,6 +275,28 @@ fn the_history_puts_back_exactly_one_choice() {
     assert!(!file(&tmp, "b", wall).exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_texture_that_cannot_be_brought_back_stays_in_the_record() {
+    use std::os::unix::fs::PermissionsExt;
+    let (tmp, app) = installed();
+    three_rocks(&tmp, &app);
+    let undo = app.use_version(&gathered(&app), 0, "ann.b").unwrap();
+    let folder = file(&tmp, "c", ROCK).parent().unwrap().to_path_buf();
+    let sealed = |mode| fs::set_permissions(&folder, PermissionsExt::from_mode(mode));
+    sealed(0o555).unwrap();
+    let sealed_off = fs::write(folder.join("probe"), "").is_err();
+    let result = app.undo_textures(&undo);
+    sealed(0o755).unwrap();
+    if !sealed_off {
+        return;
+    }
+    assert!(result.is_err());
+    let record = rimstack_core::mods::hidden::Hidden::read(&app.hidden_file());
+    assert_eq!(record.in_mod(&tmp.path().join("game/Mods/c")).len(), 1);
+    assert!(folder.join("rock.png.rimstack-hidden").is_file());
+}
+
 fn listing(app: &App) -> ConflictList {
     gathered(app)
 }
@@ -451,4 +473,22 @@ fn every_version_gets_a_picture_to_draw_and_faint_ones_a_raised_one() {
         drawn.pictures[0][2].as_ref().unwrap().get_pixel(0, 0)[3],
         20
     );
+}
+
+#[test]
+fn a_set_aside_version_is_drawn_from_a_file_named_as_a_picture() {
+    let (tmp, app) = installed();
+    let (one, two) = (image_of(4), image_of(8));
+    mods_sharing(
+        &tmp,
+        &app,
+        &[("a", &[(ROCK, &one)]), ("b", &[(ROCK, &two)])],
+    );
+    app.use_version(&gathered(&app), 0, "ann.a").unwrap();
+    let list = gathered(&app);
+    let drawn = app.drawn(&list.members_of(0));
+    let aside = drawn.files[0][1].as_ref().unwrap();
+    assert!(!file(&tmp, "b", ROCK).exists());
+    assert_eq!(aside.extension().unwrap(), "png");
+    assert_eq!(image::open(aside).unwrap().width(), 8);
 }

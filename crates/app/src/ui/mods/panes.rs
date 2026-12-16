@@ -127,7 +127,7 @@ impl Mods {
         Panes {
             inactive: self.layout.inactive_width,
             details: self.layout.details_width,
-            hidden: self.view.inactive_hidden && self.comparing.is_none(),
+            hidden: self.view.inactive_hidden,
         }
     }
 

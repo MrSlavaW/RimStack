@@ -95,25 +95,6 @@ impl Mods {
         }
     }
 
-    pub(super) fn compare_with(&mut self, other: ModId, cx: &mut Context<Self>) {
-        let list = self.list.read(cx);
-        let Some(id) = list.selected_id() else {
-            return;
-        };
-        if let Some((earlier, later)) = list.order.list(Side::Active).in_load_order(id, other) {
-            self.open_compare(earlier, later, cx);
-        }
-    }
-
-    /// Whether or not the mod is active: the game's textures are there before any mod's.
-    #[cfg(test)]
-    pub(super) fn compare_with_game(&mut self, cx: &mut Context<Self>) {
-        let game = super::super::app(cx).game_itself();
-        if let (Some(game), Some(id)) = (game, self.selected_id(cx)) {
-            self.open_compare(game, id, cx);
-        }
-    }
-
     pub(super) fn warn_again(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.selected_id(cx) else {
             return;

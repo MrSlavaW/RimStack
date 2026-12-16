@@ -42,7 +42,12 @@ pub fn stage(shell: &mut Shell, options: &Options, window: &mut Window, cx: &mut
         once(
             &mods,
             ListState::files_read,
-            |mods, cx| mods.compare_first(cx),
+            |_, cx| {
+                use crate::ui::navigate::{Go, go};
+                use crate::ui::textures::conflicts::Narrow;
+                use crate::workspace::textures::conflict_list::Mode;
+                go(Go::TextureConflicts(Mode::Mods, Narrow::Everything), cx)
+            },
             cx,
         );
     }

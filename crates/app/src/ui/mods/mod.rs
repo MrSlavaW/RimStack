@@ -5,7 +5,6 @@ mod bands;
 mod bench;
 mod chosen;
 mod columns;
-mod compare;
 mod details;
 mod edit;
 mod filter;
@@ -104,7 +103,7 @@ pub struct Mods {
     pub filter: Entity<TextField>,
     filtering: Entity<filter::Filter>,
     active_list: Entity<list::ModList>,
-    /// The load order takes the keys at the next frame, as it does once a comparison closes.
+    /// The load order takes the keys at the next frame.
     focus_wanted: bool,
     keys: columns::Reachable,
     inactive_list: Entity<list::ModList>,
@@ -130,8 +129,6 @@ pub struct Mods {
     /// mods could not be read.
     why_unread: Option<(bool, Option<rimstack_core::base::sentence::Sentence>)>,
     hunting: bool,
-    comparing: Option<Entity<compare::CompareView>>,
-    compared: Option<Rc<crate::workspace::textures::Comparison>>,
     view: Rc<crate::workspace::ModsView>,
     mirror: Entity<TextField>,
     view_kept: Lane,
@@ -239,8 +236,6 @@ impl Mods {
             hunting: false,
             focus_wanted: false,
             keys: Default::default(),
-            comparing: None,
-            compared: None,
             view,
             mirror,
             view_kept: Lane::default(),
@@ -260,13 +255,17 @@ impl Mods {
         mods
     }
 
+    /// What a reading of the mods would void: a change seen on disk waits for it.
+    pub fn held(&self, cx: &gpui::App) -> bool {
+        self.list.read(cx).held()
+    }
+
     fn hear(&self, cx: &mut Context<Self>) {
         super::hear(cx, READS, Self::heard);
     }
 
     fn heard(&mut self, changes: Changes, cx: &mut Context<Self>) {
         let app = super::app(cx);
-        self.follow_compare(changes, cx);
         let mut untouched = ROWS_UNTOUCHED;
         if changes.contains(Changes::SETTINGS) {
             let read = LoadOrder::settings_read(&app);
@@ -420,7 +419,6 @@ impl Mods {
                 .filter(|(of, _)| list.selected_id() == Some(*of))
                 .map(|(_, read)| read.clone()),
             unhide_problem: self.status.unhide_problem.clone(),
-            comparison: self.compared.clone(),
             sort_moves: list
                 .order
                 .previewing()

@@ -5,7 +5,7 @@ use crate::App;
 use rayon::prelude::*;
 use rimstack_core::kept::digests::Digests;
 use rimstack_core::kept::reviews::{self, Judged, Reviews};
-use rimstack_core::mods::hidden::{self, Hidden};
+use rimstack_core::mods::hidden::Hidden;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::versions::{self, Item, Owner, Source, Texture, Wanted};
 use rimstack_core::rimworld::engine::Engine;
@@ -161,8 +161,7 @@ fn pixels_of(version: &versions::Version) -> Option<(u32, u32)> {
 
 fn viewable_of(version: &versions::Version) -> Option<PathBuf> {
     let is_png = |file: &&PathBuf| {
-        let own = hidden::original_of(file).unwrap_or_else(|| file.to_path_buf());
-        own.extension()
+        file.extension()
             .is_some_and(|x| x.eq_ignore_ascii_case("png"))
     };
     match version.source {

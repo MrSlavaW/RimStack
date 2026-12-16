@@ -9,6 +9,7 @@ mod mods_list;
 mod overview;
 mod pane;
 pub mod surface;
+mod tile;
 mod tree;
 pub mod two;
 

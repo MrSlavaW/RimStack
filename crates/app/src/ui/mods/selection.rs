@@ -41,7 +41,7 @@ impl Mods {
 
     fn bulk_actions(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let list = self.list.read(cx);
-        if list.selection.len() < 2 || list.order.previewing() || self.comparing.is_some() {
+        if list.selection.len() < 2 || list.order.previewing() {
             return None;
         }
         let c = &theme.colours;
