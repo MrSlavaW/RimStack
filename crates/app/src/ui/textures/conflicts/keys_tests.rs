@@ -322,3 +322,14 @@ fn space_and_digits_do_nothing_in_the_overview() {
     assert_eq!(reviewed(&mut opened), 0);
     assert!(!opened.cx.update(|cx| opened.view.read(cx).undo_ready()));
 }
+
+#[test]
+fn shift_and_space_keep_every_texture_listed() {
+    let mut opened = opened(1.0, &first_window, false);
+    focused(&mut opened);
+    let listed = opened.cx.update(|cx| opened.view.read(cx).listed().len());
+    press(&mut opened, "shift-space");
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| waited.read(cx).undo_ready());
+    assert_eq!(reviewed(&mut opened), listed);
+}

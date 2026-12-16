@@ -125,6 +125,10 @@ fn groups() -> Vec<(Sentence, Vec<(Sentence, Sentence)>)> {
                     say!("Space"),
                     say!("Keep the version in use and go to the next"),
                 ),
+                (
+                    say!("Shift+Space"),
+                    say!("Keep the version in use of every texture listed"),
+                ),
                 (say!("Enter, Esc"), say!("Full screen, and back")),
                 (
                     say!("F (held)"),

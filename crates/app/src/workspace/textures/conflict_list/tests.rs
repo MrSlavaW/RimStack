@@ -107,8 +107,7 @@ fn keep_current_renames_nothing_and_marks_reviewed() {
     let (tmp, app) = installed();
     three_rocks(&tmp, &app);
     let list = gathered(&app);
-    let (undo, state) = app.keep_current(&list, 0).unwrap();
-    assert_eq!(state, State::Reviewed);
+    let undo = app.keep_current(&list, &[0]).unwrap();
     assert!(file(&tmp, "c", ROCK).is_file());
     assert_eq!(gathered(&app).entries[0].state, State::Reviewed);
     app.undo_textures(&undo).unwrap();
@@ -143,7 +142,7 @@ fn rewritten(path: &Path, bytes: &[u8]) {
 fn a_review_survives_identical_files_rewritten() {
     let (tmp, app) = installed();
     three_rocks(&tmp, &app);
-    app.keep_current(&gathered(&app), 0).unwrap();
+    app.keep_current(&gathered(&app), &[0]).unwrap();
     rewritten(&file(&tmp, "b", ROCK), b"rock b");
     assert_eq!(gathered(&app).entries[0].state, State::Reviewed);
 }
@@ -152,7 +151,7 @@ fn a_review_survives_identical_files_rewritten() {
 fn a_changed_file_flags_its_review() {
     let (tmp, app) = installed();
     three_rocks(&tmp, &app);
-    app.keep_current(&gathered(&app), 0).unwrap();
+    app.keep_current(&gathered(&app), &[0]).unwrap();
     rewritten(&file(&tmp, "b", ROCK), b"rock b, redrawn");
     assert!(matches!(gathered(&app).entries[0].state, State::Changed(_)));
 }
@@ -161,7 +160,7 @@ fn a_changed_file_flags_its_review() {
 fn a_new_mod_loading_later_flags_the_review() {
     let (tmp, app) = installed();
     three_rocks(&tmp, &app);
-    app.keep_current(&gathered(&app), 0).unwrap();
+    app.keep_current(&gathered(&app), &[0]).unwrap();
     mods_sharing(
         &tmp,
         &app,
@@ -374,14 +373,8 @@ fn filters_narrow_the_list_and_count_what_each_would_keep() {
         (2, 1, 0, None)
     );
 
-    app.keep_current(
-        &list,
-        list.entries
-            .iter()
-            .position(|e| e.item.key == "dog*")
-            .unwrap(),
-    )
-    .unwrap();
+    let dog = list.entries.iter().position(|e| e.item.key == "dog*");
+    app.keep_current(&list, &[dog.unwrap()]).unwrap();
     let list = gathered(&app);
     let hide = Filters {
         hide_reviewed: true,
@@ -525,4 +518,25 @@ fn a_dds_steam_put_back_is_set_aside_again() {
     assert_eq!(app.set_aside_again(&back).unwrap(), 1);
     assert!(!file(&tmp, "b", dds).exists());
     assert!(gathered(&app).brought_back.is_empty());
+}
+
+#[test]
+fn several_textures_are_kept_at_once_and_undone_at_once() {
+    let (tmp, app) = installed();
+    let wall = "Textures/Things/wall.png";
+    mods_sharing(
+        &tmp,
+        &app,
+        &[
+            ("a", &[(ROCK, b"a"), (wall, b"a")]),
+            ("b", &[(ROCK, b"b"), (wall, b"b")]),
+        ],
+    );
+    let list = gathered(&app);
+    assert_eq!(list.entries.len(), 2);
+    let undo = app.keep_current(&list, &[0, 1]).unwrap();
+    let kept = gathered(&app);
+    assert!(kept.entries.iter().all(|e| e.state == State::Reviewed));
+    app.undo_textures(&undo).unwrap();
+    assert!(gathered(&app).entries.iter().all(|e| e.state == State::New));
 }

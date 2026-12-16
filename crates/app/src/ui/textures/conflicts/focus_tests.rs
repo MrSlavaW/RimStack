@@ -298,3 +298,95 @@ fn textures_brought_back_from_the_history_are_renamed_off_the_window_s_thread() 
     opened.cx.run_until_parked();
     assert!(gone.exists());
 }
+
+#[test]
+fn every_texture_listed_is_kept_at_once_and_undone_at_once() {
+    let mut opened = opened(1.0, &first_window, false);
+    let view = opened.view.clone();
+    let listed = opened.cx.update(|cx| view.read(cx).listed().len());
+    assert!(listed > 1);
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.keep_listed(cx)));
+    let waited = view.clone();
+    settle(&mut opened.cx, move |cx| waited.read(cx).undo_ready());
+    let reviewed = |opened: &mut Opened| {
+        opened
+            .cx
+            .update(|cx| opened.view.read(cx).list().unwrap().reviewed)
+    };
+    assert_eq!(reviewed(&mut opened), listed);
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.undo_last(cx)));
+    let waited = view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).list().is_some_and(|l| l.reviewed == 0)
+    });
+}
+
+#[test]
+fn versions_of_different_sizes_are_told_apart() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    let view = opened.view.clone();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.focus_on("", cx);
+            view.set_look(Look::Difference, cx);
+        })
+    });
+    let waited = view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).difference.is_some()
+    });
+    let read = opened.cx.update(|cx| {
+        let found = view.read(cx).difference.as_ref().unwrap();
+        found.1.as_ref().map(|_| ()).map_err(Clone::clone)
+    });
+    assert!(read.is_ok(), "{read:?}");
+    draw(&mut opened);
+    crate::ui::widgets::watch::start();
+    draw(&mut opened);
+    let seen = crate::ui::widgets::watch::take();
+    assert!(
+        !seen
+            .iter()
+            .any(|s| s.text.as_ref() == "Difference needs two versions of the same size")
+    );
+}
+
+#[test]
+fn ctrl_and_the_wheel_zoom_the_versions() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    draw(&mut opened);
+    let room = opened
+        .cx
+        .update(|cx| opened.view.read(cx).survey.room.get());
+    let over = room.center();
+    let wheel = |opened: &mut Opened, up: bool, control: bool| {
+        let event = gpui::ScrollEvent {
+            position: over,
+            delta: gpui::ScrollDelta::Lines(gpui::point(0., if up { 1. } else { -1. })),
+            modifiers: gpui::Modifiers {
+                control,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        opened
+            .cx
+            .update_window(opened._shell.into(), |_, window, cx| {
+                window.dispatch_event(gpui::PlatformInput::Scroll(event), cx);
+            })
+            .unwrap();
+        opened.cx.run_until_parked();
+        opened.cx.update(|cx| opened.view.read(cx).survey.zoom)
+    };
+    assert_eq!(wheel(&mut opened, true, false), 0.);
+    assert_eq!(wheel(&mut opened, true, true), 1.);
+    assert_eq!(wheel(&mut opened, true, true), 2.);
+    assert_eq!(wheel(&mut opened, false, true), 1.);
+    assert_eq!(wheel(&mut opened, false, true), 0.);
+}

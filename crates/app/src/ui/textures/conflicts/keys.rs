@@ -47,6 +47,7 @@ impl ConflictsView {
             "down" => self.step_entry(1, cx),
             "left" => self.step_version(-1, cx),
             "right" => self.step_version(1, cx),
+            "space" if !again && stroke.modifiers.shift => self.keep_listed(cx),
             "space" if !again => self.keep_current(cx),
             "enter" if !again => self.set_full(true, cx),
             "escape" if self.full => self.set_full(false, cx),

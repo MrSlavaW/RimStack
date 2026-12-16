@@ -182,7 +182,7 @@ fn hide_reviewed_drops_reviewed_rows() {
     let list = opened
         .cx
         .update(|cx| opened.view.read(cx).list().unwrap().clone());
-    crate::jobs::waiting_here(|| app.keep_current(&list, 0)).unwrap();
+    crate::jobs::waiting_here(|| app.keep_current(&list, &[0])).unwrap();
     opened.cx.update(|_| app.textures_changed());
     filtered(&mut opened, |f| f.hide_reviewed = true);
     read(&mut opened);

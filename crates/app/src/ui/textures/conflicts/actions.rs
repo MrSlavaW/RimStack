@@ -71,35 +71,68 @@ impl ConflictsView {
     }
 
     pub fn keep_current(&mut self, cx: &mut Context<Self>) {
-        let Some((list, entry)) = self.looked_at().filter(|_| !self.acting) else {
+        if let Some(entry) = self.entry() {
+            self.keep(vec![entry], say!("Kept the version in use"), cx);
+        }
+    }
+
+    /// Every texture listed and not yet reviewed, as it is now.
+    pub(super) fn to_keep(&self) -> Vec<usize> {
+        let Some(list) = &self.list else {
+            return Vec::new();
+        };
+        let listed = self.listed.iter().copied();
+        listed
+            .filter(|&e| list.entries[e].state != State::Reviewed)
+            .collect()
+    }
+
+    pub fn keep_listed(&mut self, cx: &mut Context<Self>) {
+        let entries = self.to_keep();
+        let said = say_n!(
+            entries.len(),
+            "Kept the version in use of {} texture",
+            "Kept the version in use of {} textures"
+        );
+        self.keep(entries, said, cx);
+    }
+
+    fn keep(&mut self, entries: Vec<usize>, said: Sentence, cx: &mut Context<Self>) {
+        let Some(list) = self
+            .list
+            .clone()
+            .filter(|_| !self.acting && !entries.is_empty())
+        else {
             return;
         };
         self.acting = true;
         let app = crate::ui::app(cx);
         let held = list.clone();
+        let keys: Vec<String> = entries
+            .iter()
+            .map(|&e| list.entries[e].item.key.clone())
+            .collect();
         crate::jobs::run(
-            "keep texture",
+            "keep textures",
             cx,
-            move || app.keep_current(&held, entry),
+            move || app.keep_current(&held, &entries),
             move |view: &mut Self, kept, cx| {
                 view.acting = false;
                 match kept {
-                    Ok((undo, state)) => {
-                        let key = &list.entries[entry].item.key;
-                        let mut list = view.list.clone().unwrap_or(list.clone());
+                    Ok(undo) => {
+                        let mut list = view.list.clone().unwrap_or(list);
                         let changed = std::sync::Arc::make_mut(&mut list);
-                        let now = changed.entries.iter_mut().find(|e| &e.item.key == key);
-                        if let Some(now) = now {
-                            if now.state != State::Reviewed {
+                        for now in changed.entries.iter_mut() {
+                            if keys.contains(&now.item.key) && now.state != State::Reviewed {
+                                now.state = State::Reviewed;
                                 changed.reviewed += 1;
                             }
-                            now.state = state;
                         }
                         view.list = Some(list.clone());
                         view.move_on(&list);
                         view.relist();
                         view.follow(cx);
-                        view.offer_undo(say!("Kept the version in use"), undo, cx);
+                        view.offer_undo(said, undo, cx);
                     }
                     Err(problem) => failed(&problem, cx),
                 }
@@ -275,6 +308,7 @@ impl ConflictsView {
             .clone();
         let said = self.use_said(list, entry);
         let refused = said.is_err();
+        let to_keep = self.to_keep().len();
         let note = match said {
             Ok(Some(said)) if !in_use => Some((put(&said), c.ink2)),
             Err(said) => Some((put(&said), c.warn)),
@@ -298,6 +332,17 @@ impl ConflictsView {
                     .tip(put(&say!("Marks it reviewed and goes to the next (Space)")))
                     .on_click(cx.listener(|view, _, _, cx| view.keep_current(cx))),
             )
+            .when(to_keep > 1, |d| {
+                let said = say!("Keep current for all {}", crate::words::count(to_keep));
+                d.child(
+                    Btn::new("conflicts-keep-listed", put(&said))
+                        .enabled(!self.acting)
+                        .tip(put(&say!(
+                            "Marks every texture listed reviewed as it is (Shift+Space)"
+                        )))
+                        .on_click(cx.listener(|view, _, _, cx| view.keep_listed(cx))),
+                )
+            })
             .child(
                 Btn::new("conflicts-use", put(&say!("Use {}", focused)))
                     .enabled(!self.acting && !in_use && !refused)

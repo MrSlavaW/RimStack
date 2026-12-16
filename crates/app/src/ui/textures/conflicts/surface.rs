@@ -202,6 +202,31 @@ impl ConflictsView {
         cx.notify();
     }
 
+    /// Ctrl and the wheel step through the zooms, closer on the point under the pointer.
+    fn wheel_zoom(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) {
+        if !(event.modifiers.control || event.modifiers.platform) {
+            return;
+        }
+        cx.stop_propagation();
+        let theme = cx.global::<Theme>();
+        let up = event.delta.pixel_delta(theme.line(theme.body())).y;
+        let at = ZOOMS
+            .iter()
+            .position(|z| *z == self.survey.zoom)
+            .unwrap_or(0);
+        let to = match up {
+            up if up > px(0.) => (at + 1).min(ZOOMS.len() - 1),
+            up if up < px(0.) => at.saturating_sub(1),
+            _ => return,
+        };
+        if to > at
+            && let Some(pointer) = self.survey.pointer
+        {
+            self.survey.pan = pointer;
+        }
+        self.set_zoom(ZOOMS[to], cx);
+    }
+
     fn point_at(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         if let Some((from, pan)) = self.survey.dragged.filter(|_| event.dragging()) {
             let moved = event.position - from;
@@ -583,6 +608,9 @@ impl ConflictsView {
             .children(names)
             .on_mouse_move(
                 cx.listener(|view, event: &MouseMoveEvent, _, cx| view.point_at(event, cx)),
+            )
+            .on_scroll(
+                cx.listener(|view, event: &gpui::ScrollEvent, _, cx| view.wheel_zoom(event, cx)),
             )
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
                 if !hovered {

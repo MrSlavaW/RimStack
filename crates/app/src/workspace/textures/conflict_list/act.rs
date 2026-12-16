@@ -1,7 +1,7 @@
 use super::ConflictList;
 use crate::App;
 use rimstack_core::base::error::Error;
-use rimstack_core::kept::reviews::{Review, Reviews, State};
+use rimstack_core::kept::reviews::{Review, Reviews};
 use rimstack_core::mods::hidden::{self, Hidden};
 use rimstack_core::mods::versions::{self, Change, Refused};
 use rimstack_core::{said, say, say_n};
@@ -233,29 +233,30 @@ impl App {
         Ok(())
     }
 
-    /// Renames nothing: what the view shows of it changes in place.
-    pub fn keep_current(&self, list: &ConflictList, entry: usize) -> Result<(Undo, State), Error> {
-        let item = &list.entries[entry].item;
+    /// Marks each entry reviewed with the version in use, renaming nothing: what the view shows
+    /// of them changes in place.
+    pub fn keep_current(&self, list: &ConflictList, entries: &[usize]) -> Result<Undo, Error> {
         let in_use = |t: usize| {
             let texture = &list.textures[t].texture;
             list.owner(texture.versions[texture.in_use].owner)
                 .key
                 .clone()
         };
-        let review = Review {
-            fingerprint: list.fingerprint(item, &|_| None),
-            chose: item.members.first().map(|&t| in_use(t)).unwrap_or_default(),
-            at: crate::workspace::now_secs(),
-        };
         let file = self.reviews_file();
         let mut reviews = Reviews::read(&file);
-        let was = reviews.mark(&item.key, review);
+        let mut undo = Undo::default();
+        for &entry in entries {
+            let item = &list.entries[entry].item;
+            let review = Review {
+                fingerprint: list.fingerprint(item, &|_| None),
+                chose: item.members.first().map(|&t| in_use(t)).unwrap_or_default(),
+                at: crate::workspace::now_secs(),
+            };
+            let was = reviews.mark(&item.key, review);
+            undo.reviews.push((item.key.clone(), was));
+        }
         reviews.write(&file)?;
-        let undo = Undo {
-            reviews: vec![(item.key.clone(), was)],
-            ..Undo::default()
-        };
-        Ok((undo, State::Reviewed))
+        Ok(undo)
     }
 
     pub fn undo_textures(&self, undo: &Undo) -> Result<(), Error> {

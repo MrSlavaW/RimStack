@@ -120,11 +120,19 @@ impl ConflictsView {
                 false => put(&say!("Reading the textures…")),
             });
         };
-        let pixels = shown.pixels.get(focus).copied().flatten();
-        let same_size = pixels.is_some() && pixels == shown.pixels.get(in_use).copied().flatten();
+        let used_pixels = shown.pixels.get(in_use).copied().flatten();
+        let focused_pixels = shown.pixels.get(focus).copied().flatten();
+        let same_size = focused_pixels.is_some() && focused_pixels == used_pixels;
+        let pixels = match self.look {
+            Look::Difference => used_pixels.or(focused_pixels),
+            _ => focused_pixels,
+        };
         let room = self.survey.room.get().size;
         let margin = theme::GAP_LARGE;
-        let caption = theme.line(theme.body()) + theme::GAP;
+        let mut caption = theme.line(theme.body()) + theme::GAP;
+        if self.look == Look::Difference && !same_size {
+            caption += theme.line(theme.small()) + theme::GAP;
+        }
         let (w, h) = pixels.unwrap_or((1, 1));
         let ratio = w.max(1) as f32 / h.max(1) as f32;
         let height = (room.height - margin * 2. - caption).max(px(1.));
@@ -159,16 +167,11 @@ impl ConflictsView {
             .bg(c.well)
             .child(measured);
         match self.look {
-            Look::Difference if !same_size => board
-                .justify_center()
-                .child(label(
-                    theme,
-                    theme.body(),
-                    c.ink2,
-                    put(&say!("Difference needs two versions of the same size")),
-                ))
-                .into_any_element(),
             Look::Difference => {
+                let stretched = used_pixels.filter(|_| !same_size).map(|(w, h)| {
+                    let size = format!("{w} × {h}");
+                    put(&say!("{} is stretched to {} to compare", name(focus), size))
+                });
                 let (said, file) = match &self.difference {
                     Some((of, Ok(found))) if *of == (focused.clone(), used.clone()) => {
                         let said = match found.differing {
@@ -189,6 +192,9 @@ impl ConflictsView {
                 };
                 board
                     .child(label(theme, theme.body(), c.ink, said))
+                    .when_some(stretched, |d, said| {
+                        d.child(label(theme, theme.small(), c.ink3, said))
+                    })
                     .when_some(file, |d, file| {
                         d.child(
                             div().w(picture.width).h(picture.height).child(
