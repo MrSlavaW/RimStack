@@ -175,8 +175,14 @@ fn sides_and_masks_of_one_thing_are_one_set() {
     ];
     let textures: Vec<Texture> = names.iter().map(|n| texture_named(n)).collect();
     let found = sets(&textures);
-    assert_eq!(keys(&found), [("x/cat", 1), ("x/cat*", 1), ("x/dog*", 4)]);
-    assert_eq!(found[2].members, [2, 3, 4, 5]);
+    assert_eq!(keys(&found), [("x/cat", 2), ("x/dog*", 4)]);
+    assert_eq!(found[1].members, [2, 3, 4, 5]);
+}
+
+#[test]
+fn a_mask_alone_keeps_the_name_of_its_texture() {
+    let textures = [texture_named("x/cat_m")];
+    assert_eq!(keys(&sets(&textures)), [("x/cat", 1)]);
 }
 
 #[test]
@@ -189,6 +195,7 @@ fn version(owner: Owner, files: &[&str], source: Source, hidden: bool) -> Versio
     Version {
         owner,
         files: files.iter().map(PathBuf::from).collect(),
+        packed: matches!(source, Source::Pack(_)),
         source,
         hidden,
     }
@@ -315,6 +322,7 @@ fn a_loose_dds_is_shown_the_right_way_up() {
         files: vec![dds],
         source: Source::Dds,
         hidden: false,
+        packed: false,
     };
     let shown = picture_of(&version).unwrap();
     assert_eq!(shown.dimensions(), (8, 8));
@@ -333,6 +341,44 @@ fn a_set_aside_png_is_shown_from_its_new_name() {
         files: vec![file],
         source: Source::Png,
         hidden: true,
+        packed: false,
     };
     assert_eq!(picture_of(&version).unwrap(), picture);
+}
+
+#[test]
+fn a_loose_dds_over_its_mod_s_pack_entry_is_refused_too() {
+    let (_t, root) = folder(&["Textures/a.dds"]);
+    pack(&root, &[("Textures/a.png.dds", b"")]);
+    let later = provided(&[root], Owner::Mod(1), true);
+    let (_e, earlier) = mod_of(&["Textures/a.png"], 0);
+    let texture = gather(&BTreeMap::new(), &[earlier, later], Wanted::Mods).remove(0);
+    assert!(matches!(texture.versions[1].source, Source::Dds));
+    assert_eq!(to_use(&texture, 0), Err(Refused::Packed(Owner::Mod(1))));
+}
+
+#[test]
+fn every_load_folder_s_copy_is_set_aside() {
+    let (_t, root) = folder(&["Common/Textures/a.png", "1.7/Textures/a.png"]);
+    let later = provided(
+        &[root.join("Common"), root.join("1.7")],
+        Owner::Mod(1),
+        true,
+    );
+    let (_e, earlier) = mod_of(&["Textures/a.png"], 0);
+    let texture = gather(&BTreeMap::new(), &[earlier, later], Wanted::Mods).remove(0);
+    let mut hidden = to_use(&texture, 0).unwrap().hide;
+    hidden.sort();
+    assert_eq!(
+        hidden,
+        [
+            root.join("1.7/Textures/a.png"),
+            root.join("Common/Textures/a.png")
+        ]
+    );
+    assert_eq!(
+        texture.versions[1].picture(),
+        Some(root.join("1.7/Textures/a.png").as_path()),
+        "the later folder's is the one drawn"
+    );
 }

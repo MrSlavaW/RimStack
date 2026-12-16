@@ -24,6 +24,8 @@ pub(super) struct Preferring {
     winner: String,
     loser: String,
     planned: Rc<Vec<Planned>>,
+    /// The list the plan was made from, which its places point into.
+    list: std::sync::Arc<ConflictList>,
 }
 
 impl ConflictsView {
@@ -60,13 +62,11 @@ impl ConflictsView {
         let Some((list, entry)) = self.looked_at() else {
             return;
         };
-        let first = list.entries[entry].item.members[0];
-        let versions = &list.textures[first].texture.versions;
-        if let Some(at) = versions
-            .iter()
-            .position(|v| list.owner(v.owner).key == owner)
-        {
-            self.focus_version(at, cx);
+        let column = Self::columns(&list, entry)
+            .into_iter()
+            .find(|&o| list.owner(o).key == owner);
+        if let Some(column) = column {
+            self.focus_mod(column, cx);
         }
     }
 
@@ -85,12 +85,16 @@ impl ConflictsView {
                 view.acting = false;
                 match kept {
                     Ok((undo, state)) => {
-                        let mut list = view.list.clone().unwrap_or(list);
+                        let key = &list.entries[entry].item.key;
+                        let mut list = view.list.clone().unwrap_or(list.clone());
                         let changed = std::sync::Arc::make_mut(&mut list);
-                        if changed.entries[entry].state != State::Reviewed {
-                            changed.reviewed += 1;
+                        let now = changed.entries.iter_mut().find(|e| &e.item.key == key);
+                        if let Some(now) = now {
+                            if now.state != State::Reviewed {
+                                changed.reviewed += 1;
+                            }
+                            now.state = state;
                         }
-                        changed.entries[entry].state = state;
                         view.list = Some(list.clone());
                         view.move_on(&list);
                         view.relist();
@@ -109,11 +113,7 @@ impl ConflictsView {
         let Some((list, entry)) = self.looked_at().filter(|_| !self.acting) else {
             return;
         };
-        let first = list.entries[entry].item.members[0];
-        let Some(version) = list.textures[first].texture.versions.get(self.survey.focus) else {
-            return;
-        };
-        let owner = list.owner(version.owner).key.clone();
+        let owner = list.owner(self.survey.focus).key.clone();
         self.acting = true;
         self.move_on(&list);
         let app = crate::ui::app(cx);
@@ -177,27 +177,32 @@ impl ConflictsView {
         );
     }
 
-    fn start_preferring(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn start_preferring(&mut self, cx: &mut Context<Self>) {
         let Some((list, entry)) = self.looked_at() else {
             return;
         };
         let first = list.entries[entry].item.members[0];
         let texture = &list.textures[first].texture;
-        let key = |at: usize| list.owner(texture.versions[at].owner).key.clone();
-        let (winner, loser) = (key(self.survey.focus), key(texture.in_use));
+        let winner = list.owner(self.survey.focus).key.clone();
+        let loser = list
+            .owner(texture.versions[texture.in_use].owner)
+            .key
+            .clone();
         let planned = crate::ui::app(cx).preference(&list, &winner, &loser);
         self.preferring = Some(Preferring {
             winner,
             loser,
             planned: Rc::new(planned),
+            list: list.clone(),
         });
         cx.notify();
     }
 
-    fn prefer(&mut self, cx: &mut Context<Self>) {
-        let (Some(preferring), Some(list)) = (self.preferring.take(), self.list.clone()) else {
+    pub(super) fn prefer(&mut self, cx: &mut Context<Self>) {
+        let Some(preferring) = self.preferring.take() else {
             return;
         };
+        let list = preferring.list.clone();
         self.acting = true;
         let app = crate::ui::app(cx);
         let planned = preferring.planned.clone();
@@ -222,12 +227,12 @@ impl ConflictsView {
         let mut aside = Vec::new();
         for &t in &list.entries[entry].item.members {
             let texture = &list.textures[t].texture;
-            if self.survey.focus >= texture.versions.len() {
+            let Some(focus) = self.focused_in(texture) else {
                 continue;
-            }
-            match versions::to_use(texture, self.survey.focus) {
+            };
+            match versions::to_use(texture, focus) {
                 Ok(_) => {
-                    let later = texture.versions.iter().skip(self.survey.focus + 1);
+                    let later = texture.versions.iter().skip(focus + 1);
                     for v in later.filter(|v| !v.hidden) {
                         let name = list.owner(v.owner).name.clone();
                         if !aside.contains(&name) {
@@ -261,12 +266,9 @@ impl ConflictsView {
         let c = &theme.colours;
         let first = list.entries[entry].item.members[0];
         let texture = &list.textures[first].texture;
-        let focus = self
-            .survey
-            .focus
-            .min(texture.versions.len().saturating_sub(1));
-        let in_use = focus == texture.in_use;
-        let focused = list.owner(texture.versions[focus].owner).name.clone();
+        let used_by = texture.versions[texture.in_use].owner;
+        let in_use = self.survey.focus == used_by;
+        let focused = list.owner(self.survey.focus).name.clone();
         let used = list
             .owner(texture.versions[texture.in_use].owner)
             .name
@@ -278,7 +280,7 @@ impl ConflictsView {
             Err(said) => Some((put(&said), c.warn)),
             _ => None,
         };
-        let mods_differ = texture.versions[focus].owner != texture.versions[texture.in_use].owner;
+        let mods_differ = !in_use;
         div()
             .flex()
             .flex_none()
@@ -388,13 +390,9 @@ impl ConflictsView {
     }
 
     /// In place of the surface while a preference waits to be confirmed.
-    pub(super) fn preferring(
-        &self,
-        theme: &Theme,
-        list: &ConflictList,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    pub(super) fn preferring(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let preferring = self.preferring.as_ref()?;
+        let list = preferring.list.as_ref();
         let c = &theme.colours;
         let named = |key: &str| {
             list.owners

@@ -307,6 +307,7 @@ impl RenderOnce for Slide {
                         "right" => (value + step).min(to),
                         _ => return,
                     };
+                    cx.stop_propagation();
                     moved(next, window, cx);
                 })
             });
@@ -515,6 +516,7 @@ impl RenderOnce for Choice {
                         "right" | "down" if current < last => current + 1,
                         _ => return,
                     };
+                    cx.stop_propagation();
                     motion::pressed(&choice_id);
                     picked(next, window, cx);
                 })

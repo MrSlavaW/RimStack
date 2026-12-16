@@ -13,7 +13,7 @@ use gpui::{
     MouseMoveEvent, ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement, Styled,
     Window, canvas, div, point, prelude::FluentBuilder, px, size,
 };
-use rimstack_core::mods::versions::Owner;
+use rimstack_core::mods::versions::{Owner, Texture};
 use rimstack_core::say;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -30,8 +30,8 @@ pub struct Survey {
     /// The entry drawn, in the list it was read from.
     pub(super) of: Option<(usize, std::sync::Arc<ConflictList>)>,
     pub(super) drawn: Option<Rc<Drawn>>,
-    /// The version focused, by its place in the texture's versions.
-    pub focus: usize,
+    /// The mod whose version is focused on every side of the texture.
+    pub focus: Owner,
     pub size: Option<Size>,
     /// 0 fits each version to its place.
     pub zoom: f32,
@@ -50,7 +50,7 @@ impl Default for Survey {
         Self {
             of: None,
             drawn: None,
-            focus: 0,
+            focus: Owner::Game,
             size: None,
             zoom: 0.,
             pan: point(0.5, 0.5),
@@ -98,15 +98,16 @@ impl ConflictsView {
         let moved = same.is_none_or(|(e, l)| {
             l.entries.get(*e).map(|x| &x.item.key) != Some(&list.entries[entry].item.key)
         });
+        let first = &list.textures[list.entries[entry].item.members[0]].texture;
+        let columns = Self::columns(&list, entry);
+        let kept = self.focus_owner.as_ref().and_then(|owner| {
+            columns
+                .iter()
+                .copied()
+                .find(|&o| &list.owner(o).key == owner)
+        });
+        self.survey.focus = kept.unwrap_or(first.versions[first.in_use].owner);
         if moved {
-            let first = &list.textures[list.entries[entry].item.members[0]].texture;
-            let kept = self.focus_owner.as_ref().and_then(|owner| {
-                first
-                    .versions
-                    .iter()
-                    .position(|v| &list.owner(v.owner).key == owner)
-            });
-            self.survey.focus = kept.unwrap_or(first.in_use);
             self.survey.pan = point(0.5, 0.5);
             self.survey.pointer = None;
             self.survey.drawn = None;
@@ -168,27 +169,27 @@ impl ConflictsView {
         let Some((entry, list)) = self.survey.of.clone() else {
             return;
         };
-        let first = list.entries[entry].item.members[0];
-        let count = list.textures[first].texture.versions.len() as isize;
-        if count == 0 {
+        let columns = Self::columns(&list, entry);
+        let Some(at) = columns.iter().position(|&o| o == self.survey.focus) else {
             return;
-        }
-        let to = (self.survey.focus as isize + by).rem_euclid(count) as usize;
-        self.focus_version(to, cx);
+        };
+        let to = (at as isize + by).rem_euclid(columns.len() as isize) as usize;
+        self.focus_mod(columns[to], cx);
     }
 
-    pub(super) fn focus_version(&mut self, version: usize, cx: &mut Context<Self>) {
-        self.survey.focus = version;
-        if let Some((entry, list)) = &self.survey.of {
-            let first = &list.textures[list.entries[*entry].item.members[0]].texture;
-            let owner = first
-                .versions
-                .get(version)
-                .map(|v| list.owner(v.owner).key.clone());
-            self.focus_owner = owner;
+    pub(super) fn focus_mod(&mut self, owner: Owner, cx: &mut Context<Self>) {
+        self.survey.focus = owner;
+        if let Some((_, list)) = &self.survey.of {
+            self.focus_owner = Some(list.owner(owner).key.clone());
         }
         self.read_difference(cx);
         cx.notify();
+    }
+
+    /// The focused mod's version of a texture, `None` where it has none.
+    pub(super) fn focused_in(&self, texture: &Texture) -> Option<usize> {
+        let versions = texture.versions.iter();
+        versions.clone().position(|v| v.owner == self.survey.focus)
     }
 
     fn set_size(&mut self, size: Size, cx: &mut Context<Self>) {
@@ -291,7 +292,7 @@ impl ConflictsView {
                 .child(inner)
                 .into_any_element()
         };
-        if let Some(preferring) = self.preferring(theme, &list, cx) {
+        if let Some(preferring) = self.preferring(theme, cx) {
             return panel(preferring);
         }
         if self.overview && !self.listed.is_empty() {

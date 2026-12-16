@@ -2,12 +2,12 @@ use super::ConflictList;
 use crate::App;
 use rimstack_core::base::error::Error;
 use rimstack_core::kept::reviews::{Review, Reviews, State};
-use rimstack_core::mods::hidden::Hidden;
+use rimstack_core::mods::hidden::{self, Hidden};
 use rimstack_core::mods::versions::{self, Change, Refused};
 use rimstack_core::{said, say, say_n};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// What one action changed, to put back exactly that.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -29,12 +29,8 @@ pub struct Planned {
 }
 
 /// `Hidden` takes a texture by its PNG's name and sets its DDS aside with it.
-fn as_png(file: &Path) -> PathBuf {
-    file.with_extension("png")
-}
-
 fn pngs(files: &[PathBuf]) -> Vec<PathBuf> {
-    let unique: BTreeSet<PathBuf> = files.iter().map(|f| as_png(f)).collect();
+    let unique: BTreeSet<PathBuf> = files.iter().map(|f| hidden::as_png(f)).collect();
     unique.into_iter().collect()
 }
 
@@ -186,11 +182,14 @@ impl App {
         }
         if done.is_ok() {
             for png in pngs(&hide) {
-                done = hidden.hide(&png);
-                if done.is_err() {
-                    break;
+                match hidden.hide(&png) {
+                    Ok(0) => {}
+                    Ok(_) => undo.show.push(png),
+                    Err(problem) => {
+                        done = Err(problem);
+                        break;
+                    }
                 }
-                undo.show.push(png);
             }
         }
         if let Err(problem) = done {

@@ -50,7 +50,8 @@ impl ConflictsView {
                 .into_any_element();
         };
         let in_use = texture.texture.in_use == version;
-        let focused = self.survey.focus == version;
+        let focused = self.survey.focus == cell.owner;
+        let owner = cell.owner;
         let pixels = texture.pixels.get(version).copied().flatten();
         let file = self.survey.drawn.as_ref().and_then(|d| {
             let raised = d
@@ -109,11 +110,11 @@ impl ConflictsView {
             cell.member * versions_count(list, entry) + version,
         ))
         .cursor_pointer()
-        .on_click(cx.listener(move |view, _, _, cx| view.focus_version(version, cx)))
+        .on_click(cx.listener(move |view, _, _, cx| view.focus_mod(owner, cx)))
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |view, event: &MouseDownEvent, window, cx| {
-                view.focus_version(version, cx);
+                view.focus_mod(owner, cx);
                 view.open_menu(member, version, event.position, window, cx);
             }),
         )

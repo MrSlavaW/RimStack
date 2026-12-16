@@ -423,6 +423,7 @@ impl App {
     }
 
     fn forget_cached(&self, prefix: &str) {
+        rimstack_core::base::waits::slow("the pictures kept");
         let held = std::fs::read_dir(self.data_dir().join("cache"));
         for old in held.into_iter().flatten().flatten() {
             if old.file_name().to_string_lossy().starts_with(prefix) {

@@ -46,11 +46,15 @@ pub(super) fn caption(
 ) -> AnyElement {
     let c = &theme.colours;
     let owned = list.owner(cell.owner);
-    let place = match cell.owner {
+    let columns = super::ConflictsView::columns(list, entry);
+    let digit = columns
+        .iter()
+        .position(|&o| o == cell.owner)
+        .filter(|&at| at < 9);
+    let place = digit.map_or_else(String::new, |at| (at + 1).to_string());
+    let name = match cell.owner {
         Owner::Game => put(&say!("Vanilla")),
-        Owner::Mod(_) => owned
-            .place
-            .map_or_else(String::new, |p| (p + 1).to_string()),
+        Owner::Mod(_) => owned.name.clone(),
     };
     let t = list.entries[entry].item.members[cell.member];
     let shown = &list.textures[t];
@@ -106,12 +110,7 @@ pub(super) fn caption(
                 .flex()
                 .gap(theme::GAP_SMALL)
                 .child(label(theme, theme.body(), c.ink3, place))
-                .child(one_line(
-                    owned.name.clone(),
-                    theme.body(),
-                    c.ink,
-                    theme.semibold,
-                )),
+                .child(one_line(name, theme.body(), c.ink, theme.semibold)),
         )
         .child(
             div()

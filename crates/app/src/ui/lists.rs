@@ -365,27 +365,35 @@ impl Lists {
         );
     }
 
-    fn revert(&mut self, line: &HistoryLine, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn revert(
+        &mut self,
+        line: &HistoryLine,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let app = super::app(cx);
         if !line.restore.is_empty() {
             if let Some(ids) = app.snapshot_named(&line.restore) {
                 super::navigate::go(super::navigate::Go::TakeList(ids), cx);
             }
-        } else if !line.undo.is_empty() {
-            match app.undo_kept_textures(&line.undo) {
-                Ok(()) => notices::say(put(&say!("Textures brought back")), notices::Tone::Ok, cx),
-                Err(problem) => {
-                    notices::say(crate::words::said_of(&problem), notices::Tone::Err, cx)
-                }
-            }
-        } else if !line.bring_back.is_empty() {
-            let done = app.unhide_folder(std::path::Path::new(&line.bring_back));
-            match done {
-                Ok(()) => notices::say(put(&say!("Textures brought back")), notices::Tone::Ok, cx),
-                Err(problem) => {
-                    notices::say(crate::words::said_of(&problem), notices::Tone::Err, cx)
-                }
-            }
+        } else if !line.undo.is_empty() || !line.bring_back.is_empty() {
+            let (undo, folder) = (line.undo.clone(), line.bring_back.clone());
+            crate::jobs::run(
+                "bring textures back",
+                cx,
+                move || match undo.is_empty() {
+                    true => app.unhide_folder(std::path::Path::new(&folder)),
+                    false => app.undo_kept_textures(&undo),
+                },
+                |_: &mut Self, done, cx| match done {
+                    Ok(()) => {
+                        notices::say(put(&say!("Textures brought back")), notices::Tone::Ok, cx)
+                    }
+                    Err(problem) => {
+                        notices::say(crate::words::said_of(&problem), notices::Tone::Err, cx)
+                    }
+                },
+            );
         }
         self.close(window, cx);
     }

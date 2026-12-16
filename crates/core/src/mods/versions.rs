@@ -36,6 +36,8 @@ pub struct Version {
     pub files: Vec<PathBuf>,
     pub source: Source,
     pub hidden: bool,
+    /// The game reads an `Assets.zip` entry of this name: it loads whatever is renamed.
+    pub packed: bool,
 }
 
 impl Version {
@@ -96,6 +98,9 @@ struct Loose {
     dds: Option<PathBuf>,
     hidden: Vec<PathBuf>,
     packed: Option<Packed>,
+    /// An earlier load folder's files the later one's replace: the game loads them once those
+    /// are renamed.
+    shadowed: Vec<PathBuf>,
 }
 
 fn textures_folder(folder: &Path) -> Option<PathBuf> {
@@ -161,12 +166,14 @@ impl Loose {
             (None, None, None) => Source::Png,
         };
         let hidden = self.dds.is_none() && self.png.is_none() && self.packed.is_none();
+        let packed = self.packed.is_some();
         let loose = [self.dds, self.png].into_iter().flatten();
         Version {
             owner,
-            files: loose.chain(self.hidden).collect(),
+            files: loose.chain(self.shadowed).chain(self.hidden).collect(),
             source,
             hidden,
+            packed,
         }
     }
 }
@@ -180,6 +187,11 @@ pub fn provided(load_folders: &[PathBuf], owner: Owner, packs: bool) -> BTreeMap
         read_folder(folder, packs, &mut own);
         for (texture, loose) in own {
             let held = found.entry(texture).or_default();
+            for (later, earlier) in [(&loose.png, &mut held.png), (&loose.dds, &mut held.dds)] {
+                if later.is_some() {
+                    held.shadowed.extend(earlier.take());
+                }
+            }
             held.png = loose.png.or(held.png.take());
             held.dds = loose.dds.or(held.dds.take());
             held.packed = loose.packed.or(held.packed.take());
@@ -220,6 +232,7 @@ pub fn gather(
                 files: Vec::new(),
                 source: Source::Pack(packed.clone()),
                 hidden: false,
+                packed: true,
             });
             let versions: Vec<Version> = game_version
                 .into_iter()

@@ -56,7 +56,7 @@ pub struct ConflictsView {
     /// Read again once shown.
     stale: bool,
     /// By texture and version, once read: whether it is faint.
-    faint: Option<Rc<Vec<Vec<bool>>>>,
+    pub(super) faint: Option<Rc<Vec<Vec<bool>>>>,
     measuring: crate::jobs::Lane,
     listed: Rc<[usize]>,
     counts: Counts,
@@ -100,6 +100,7 @@ pub struct ConflictsView {
     focus_owner: Option<String>,
     /// Shown again: the keys come here once drawn.
     claim_keys: bool,
+    shown: bool,
     overview: bool,
     overview_width: std::rc::Rc<std::cell::Cell<Pixels>>,
     overview_scroll: Scrolling,
@@ -158,6 +159,7 @@ impl ConflictsView {
             blink: false,
             focus_owner: None,
             claim_keys: false,
+            shown: false,
             overview: false,
             overview_width: std::rc::Rc::default(),
             overview_scroll: Scrolling::default(),
@@ -183,8 +185,11 @@ impl ConflictsView {
         if let Some(missed) = self.unseen.shown(shown) {
             self.heard(missed, cx);
         }
-        if shown {
+        if shown && !self.shown {
             self.claim_keys = true;
+        }
+        self.shown = shown;
+        if shown {
             self.read(cx);
         }
     }
@@ -206,10 +211,16 @@ impl ConflictsView {
         }
         self.stale = false;
         let (app, mode) = (crate::ui::app(cx), self.mode);
+        let first = self.list.is_none();
         self.reading.run(
             "texture conflicts",
             cx,
-            move |_| app.texture_conflicts(mode),
+            move |_| {
+                if first {
+                    app.forget_drawn();
+                }
+                app.texture_conflicts(mode)
+            },
             |view, list, cx| {
                 let renewed = view
                     .list
@@ -217,14 +228,14 @@ impl ConflictsView {
                     .is_some_and(|l| Some(l.as_ref()) != list.as_ref());
                 view.list = list.map(std::sync::Arc::new);
                 if renewed {
+                    view.faint = None;
                     crate::ui::thumbs::renew(&view.thumbs, cx);
-                } else if view.list.is_some() {
-                    let app = crate::ui::app(cx);
-                    app.forget_drawn();
                 }
                 view.relist();
                 view.follow(cx);
-                view.measure(cx);
+                if view.faint.is_none() {
+                    view.measure(cx);
+                }
                 cx.notify();
             },
         );
@@ -443,6 +454,8 @@ impl Render for ConflictsView {
 
 #[cfg(all(test, target_os = "linux"))]
 mod actions_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod focus_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod keys_tests;
 #[cfg(all(test, target_os = "linux"))]

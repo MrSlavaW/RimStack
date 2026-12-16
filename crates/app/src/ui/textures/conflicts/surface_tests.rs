@@ -14,7 +14,7 @@ fn seven(root: &std::path::Path) {
     }
 }
 
-fn look_at(opened: &mut Opened, key: &str) {
+pub(super) fn look_at(opened: &mut Opened, key: &str) {
     let view = opened.view.clone();
     let key = key.to_string();
     opened.cx.update(|cx| {
@@ -42,7 +42,7 @@ fn drawn_seven(text_scale: f32, window: Shape<'_>) -> Vec<crate::ui::widgets::wa
     crate::ui::widgets::watch::take()
 }
 
-fn draw(opened: &mut Opened) {
+pub(super) fn draw(opened: &mut Opened) {
     let view = opened.view.clone();
     opened.cx.update(|cx| view.update(cx, |_, cx| cx.notify()));
     opened
@@ -85,7 +85,8 @@ fn the_version_in_use_is_marked_and_the_focus_moves_with_right() {
         let list = view.list().unwrap();
         let entry = view.listed()[view.chosen];
         let first = list.entries[entry].item.members[0];
-        (view.survey.focus, list.textures[first].texture.in_use)
+        let texture = &list.textures[first].texture;
+        (view.survey.focus, texture.versions[texture.in_use].owner)
     });
     assert_eq!(focus, in_use);
     crate::ui::widgets::watch::start();

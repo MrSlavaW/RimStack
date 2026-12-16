@@ -131,6 +131,7 @@ fn groups() -> Vec<(Sentence, Vec<(Sentence, Sentence)>)> {
                     say!("Show the version in use in place of the focused one"),
                 ),
                 (say!("Scroll"), say!("Zoom in full screen")),
+                (say!("G"), say!("Every texture as tiles, and back")),
             ],
         ),
     ]

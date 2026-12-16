@@ -37,7 +37,12 @@ impl ConflictsView {
             return;
         }
         let again = event.is_held;
-        match stroke.key.as_str() {
+        let key = stroke.key.as_str();
+        let moving = matches!(key, "up" | "down" | "escape" | "g" | "f");
+        if !moving && !(self.focus.is_focused(window) && self.comparing()) {
+            return;
+        }
+        match key {
             "up" => self.step_entry(-1, cx),
             "down" => self.step_entry(1, cx),
             "left" => self.step_version(-1, cx),
@@ -55,8 +60,8 @@ impl ConflictsView {
             }
             digit if !again && digit.len() == 1 && ("1"..="9").contains(&digit) => {
                 let at = digit.parse::<usize>().unwrap_or(1) - 1;
-                if self.has_version(at) {
-                    self.focus_version(at, cx);
+                if let Some(owner) = self.column(at) {
+                    self.focus_mod(owner, cx);
                     self.use_focused(cx);
                 }
             }
@@ -66,6 +71,12 @@ impl ConflictsView {
         cx.stop_propagation();
     }
 
+    /// Versions are shown to choose from: not the end of the list, a preference being
+    /// confirmed or the overview.
+    fn comparing(&self) -> bool {
+        !self.done && !self.overview && self.preferring.is_none() && self.survey.of.is_some()
+    }
+
     pub(super) fn key_up(&mut self, event: &KeyUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         if event.keystroke.key == "f" && self.blink {
             self.blink = false;
@@ -73,12 +84,10 @@ impl ConflictsView {
         }
     }
 
-    fn has_version(&self, at: usize) -> bool {
-        let Some((entry, list)) = &self.survey.of else {
-            return false;
-        };
-        let first = list.entries[*entry].item.members[0];
-        at < list.textures[first].texture.versions.len()
+    /// The mod of the versions' column `at`, as numbered under them.
+    fn column(&self, at: usize) -> Option<rimstack_core::mods::versions::Owner> {
+        let (entry, list) = self.survey.of.as_ref()?;
+        Self::columns(list, *entry).get(at).copied()
     }
 
     fn set_full(&mut self, full: bool, cx: &mut Context<Self>) {

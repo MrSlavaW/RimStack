@@ -35,7 +35,7 @@ impl ConflictsView {
         let drawn = self.survey.drawn.as_ref()?;
         let first = list.entries[entry].item.members[0];
         let texture = &list.textures[first].texture;
-        let (focus, in_use) = (self.survey.focus, texture.in_use);
+        let (focus, in_use) = (self.focused_in(texture)?, texture.in_use);
         if focus == in_use {
             return None;
         }
@@ -99,7 +99,8 @@ impl ConflictsView {
         let first = list.entries[entry].item.members[0];
         let shown = &list.textures[first];
         let texture = &shown.texture;
-        let (focus, in_use) = (self.survey.focus, texture.in_use);
+        let in_use = texture.in_use;
+        let focus = self.focused_in(texture).unwrap_or(in_use);
         let name = |at: usize| list.owner(texture.versions[at].owner).name.clone();
         let message = |said: String| {
             div()

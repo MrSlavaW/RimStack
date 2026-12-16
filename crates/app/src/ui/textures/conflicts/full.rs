@@ -11,6 +11,7 @@ use gpui::{
     ScrollEvent, StatefulInteractiveElement, Styled, StyledImage, canvas, div,
     prelude::FluentBuilder, px,
 };
+use rimstack_core::mods::versions::Owner;
 use rimstack_core::say;
 use std::path::PathBuf;
 
@@ -21,15 +22,7 @@ impl ConflictsView {
             return Vec::new();
         };
         let members = &list.entries[*entry].item.members;
-        let first = &list.textures[members[0]].texture;
-        let at = match self.blink {
-            true => first.in_use,
-            false => self
-                .survey
-                .focus
-                .min(first.versions.len().saturating_sub(1)),
-        };
-        let owner = first.versions[at].owner;
+        let owner = self.shown_owner(list, *entry);
         members
             .iter()
             .enumerate()
@@ -44,6 +37,15 @@ impl ConflictsView {
     #[cfg(test)]
     pub(crate) fn full_room_bounds(&self) -> Bounds<Pixels> {
         self.full_bounds.get()
+    }
+
+    /// The focused mod, or while F is held the one whose version is in use.
+    fn shown_owner(&self, list: &ConflictList, entry: usize) -> Owner {
+        let first = &list.textures[list.entries[entry].item.members[0]].texture;
+        match self.blink {
+            true => first.versions[first.in_use].owner,
+            false => self.survey.focus,
+        }
     }
 
     /// The largest whole zoom at which every side fits; below one when even that does not.
@@ -90,8 +92,9 @@ impl ConflictsView {
         let members = &list.entries[entry].item.members;
         let shown = self.full_shown();
         let first = &list.textures[members[0]];
-        let version = shown.first().map_or(0, |&(_, v)| v);
-        let owner = list.owner(first.texture.versions[version].owner);
+        let shown_owner = self.shown_owner(&list, entry);
+        let owner = list.owner(shown_owner);
+        let in_use_owner = first.texture.versions[first.texture.in_use].owner;
         let room = self.full_room.get().size;
         let zoom = self
             .full_zoom
@@ -101,7 +104,9 @@ impl ConflictsView {
             .key
             .trim_end_matches('*')
             .to_string();
-        let pixels = first.pixels.get(version).copied().flatten();
+        let pixels = shown
+            .first()
+            .and_then(|&(m, v)| list.textures[members[m]].pixels.get(v).copied().flatten());
         let facts = [
             Some(owner.name.clone()),
             pixels.map(|(w, h)| format!("{w} × {h}")),
@@ -155,14 +160,15 @@ impl ConflictsView {
         )
         .absolute()
         .inset_0();
-        let strip = first.texture.versions.iter().enumerate().map(|(at, v)| {
-            let name = list.owner(v.owner).name.clone();
+        let columns = Self::columns(&list, entry);
+        let strip = columns.into_iter().enumerate().map(|(at, column)| {
+            let name = list.owner(column).name.clone();
             let said = match at < 9 {
                 true => format!("{}  {name}", at + 1),
                 false => name,
             };
-            let current = at == version;
-            let in_use = at == first.texture.in_use;
+            let current = column == shown_owner;
+            let in_use = column == in_use_owner;
             div()
                 .id(("full-version", at))
                 .px(theme::GAP)
@@ -176,7 +182,7 @@ impl ConflictsView {
                     if in_use { c.brand } else { c.ink2 },
                     said,
                 ))
-                .on_click(cx.listener(move |view, _, _, cx| view.focus_version(at, cx)))
+                .on_click(cx.listener(move |view, _, _, cx| view.focus_mod(column, cx)))
         });
         let whole = self.full_bounds.clone();
         let whole_measured = canvas(

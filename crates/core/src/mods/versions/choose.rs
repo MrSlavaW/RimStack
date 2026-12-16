@@ -1,4 +1,4 @@
-use super::{Owner, Source, Texture};
+use super::{Owner, Texture};
 use crate::mods::hidden;
 use std::path::PathBuf;
 
@@ -31,7 +31,7 @@ pub fn to_use(texture: &Texture, chosen: usize) -> Result<Change, Refused> {
         if version.hidden {
             continue;
         }
-        if version.owner == Owner::Game || matches!(version.source, Source::Pack(_)) {
+        if version.owner == Owner::Game || version.packed {
             return Err(Refused::Packed(version.owner));
         }
         let loose = version

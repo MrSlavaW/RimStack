@@ -497,3 +497,32 @@ fn a_set_aside_version_is_drawn_from_a_file_named_as_a_picture() {
     assert_eq!(aside.extension().unwrap(), "png");
     assert_eq!(image::open(aside).unwrap().width(), 8);
 }
+
+#[test]
+fn using_a_version_again_after_steam_put_a_file_back_sets_it_aside_and_undo_returns_it() {
+    let (tmp, app) = installed();
+    three_rocks(&tmp, &app);
+    app.use_version(&gathered(&app), 0, "ann.b").unwrap();
+    fs::write(file(&tmp, "c", ROCK), b"put back").unwrap();
+    let undo = app.use_version(&gathered(&app), 0, "ann.b").unwrap();
+    assert!(!file(&tmp, "c", ROCK).exists());
+    assert!(gathered(&app).brought_back.is_empty());
+    app.undo_textures(&undo).unwrap();
+    assert_eq!(fs::read(file(&tmp, "c", ROCK)).unwrap(), b"put back");
+    let record = rimstack_core::mods::hidden::Hidden::read(&app.hidden_file());
+    assert!(record.in_mod(&tmp.path().join("game/Mods/c")).is_empty());
+}
+
+#[test]
+fn a_dds_steam_put_back_is_set_aside_again() {
+    let (tmp, app) = installed();
+    let dds = "Textures/Things/rock.dds";
+    mods_sharing(&tmp, &app, &[("a", &[(ROCK, b"a")]), ("b", &[(dds, b"b")])]);
+    app.use_version(&gathered(&app), 0, "ann.a").unwrap();
+    fs::write(file(&tmp, "b", dds), b"put back").unwrap();
+    let back = gathered(&app).brought_back;
+    assert_eq!(back.len(), 1);
+    assert_eq!(app.set_aside_again(&back).unwrap(), 1);
+    assert!(!file(&tmp, "b", dds).exists());
+    assert!(gathered(&app).brought_back.is_empty());
+}
