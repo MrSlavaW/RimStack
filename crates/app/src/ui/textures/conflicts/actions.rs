@@ -7,14 +7,14 @@ use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{TextSized, label};
 use crate::words::put;
 use crate::workspace::textures::conflict_list::{
-    ByReview, ConflictList, Filters, Planned, State, Undo,
+    ByReview, ConflictList, Filters, Planned, State, Undo, Used,
 };
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
 use rimstack_core::base::sentence::Sentence;
-use rimstack_core::mods::versions::{self, Refused};
+use rimstack_core::mods::versions::{self, Owner, Refused};
 use rimstack_core::{say, say_n};
 use std::rc::Rc;
 
@@ -220,6 +220,33 @@ impl ConflictsView {
         );
     }
 
+    /// `owner`'s version of one side of the set looked at, the others left as they are; stays on
+    /// the set.
+    pub fn use_member(&mut self, member: usize, owner: Owner, cx: &mut Context<Self>) {
+        let Some((list, entry)) = self.looked_at().filter(|_| !self.acting) else {
+            return;
+        };
+        let Some(&texture) = list.entries[entry].item.members.get(member) else {
+            return;
+        };
+        let owner = list.owner(owner).key.clone();
+        self.acting = true;
+        let app = crate::ui::app(cx);
+        crate::jobs::run(
+            "use one texture",
+            cx,
+            move || app.use_one(&list, entry, texture, &owner),
+            |view: &mut Self, used, cx| {
+                view.acting = false;
+                match used {
+                    Ok(undo) => view.offer_undo(say!("Used the version chosen"), undo, cx),
+                    Err(problem) => failed(&problem, cx),
+                }
+                cx.notify();
+            },
+        );
+    }
+
     fn offer_undo(&mut self, said: Sentence, undo: Undo, cx: &mut Context<Self>) {
         self.last_undo = Some(undo.clone());
         let me = cx.entity().downgrade();
@@ -351,13 +378,26 @@ impl ConflictsView {
         let c = &theme.colours;
         let first = list.entries[entry].item.members[0];
         let texture = &list.textures[first].texture;
-        let used_by = texture.versions[texture.in_use].owner;
-        let in_use = self.survey.focus == used_by;
+        let in_use = list.used_by(entry, self.survey.focus) == Used::All;
         let focused = list.owner(self.survey.focus).name.clone();
         let used = list
             .owner(texture.versions[texture.in_use].owner)
             .name
             .clone();
+        let owners = list.in_use_owners(entry);
+        let keep = match owners.as_slice() {
+            [only] => say!("Keep {}", list.owner(*only).name.clone()),
+            _ => say!("Keep current"),
+        };
+        let mixed = (owners.len() > 1).then(|| {
+            let names = owners
+                .iter()
+                .map(|&o| Sentence::from(list.owner(o).name.clone()));
+            say!(
+                "Uses versions from {}",
+                Sentence::listed(names.collect()).inside()
+            )
+        });
         let said = self.use_said(list, entry);
         let refused = said.is_err();
         let to_keep = self.to_keep().len();
@@ -386,7 +426,7 @@ impl ConflictsView {
             .border_t_1()
             .border_color(c.edge)
             .child(
-                Btn::new("conflicts-keep", put(&say!("Keep {}", used.clone())))
+                Btn::new("conflicts-keep", put(&keep))
                     .primary()
                     .enabled(!self.acting)
                     .tip(put(&say!("Mark as reviewed and continue (Space)")))
@@ -425,6 +465,9 @@ impl ConflictsView {
                         .enabled(!self.acting)
                         .on_click(cx.listener(|view, _, _, cx| view.review_again(cx))),
                 )
+            })
+            .when_some(mixed, |d, mixed| {
+                d.child(wrapped(theme, theme.small(), c.ink2, put(&mixed)))
             })
             .when_some(review, |d, review| {
                 d.child(wrapped(theme, theme.small(), c.ink2, put(&review)))

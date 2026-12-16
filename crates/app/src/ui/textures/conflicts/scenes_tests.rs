@@ -105,6 +105,38 @@ fn a_reviewed_texture_fits() {
 }
 
 #[test]
+fn a_mixed_set_fits() {
+    both_windows("Conflicts, a mixed set", 12, |opened| {
+        let app = opened.cx.update(|cx| crate::ui::app(cx));
+        let list = opened
+            .cx
+            .update(|cx| opened.view.read(cx).list().unwrap().clone());
+        let dog = list
+            .entries
+            .iter()
+            .position(|e| e.item.key == "things/pawn/dog*")
+            .unwrap();
+        let north = *list.entries[dog]
+            .item
+            .members
+            .iter()
+            .find(|&&t| list.textures[t].texture.name.ends_with("_north"))
+            .unwrap();
+        crate::jobs::waiting_here(|| app.use_one(&list, dog, north, "fixture.mod038")).unwrap();
+        opened.cx.update(|_| app.textures_changed());
+        let view = opened.view.clone();
+        settle(&mut opened.cx, move |cx| {
+            let list = view.read(cx).list().unwrap().clone();
+            list.in_use_owners(dog).len() == 2
+        });
+        let view = opened.view.clone();
+        opened
+            .cx
+            .update(|cx| view.update(cx, |view, cx| view.look_at(1, cx)));
+    });
+}
+
+#[test]
 fn the_steam_notice_fits() {
     both_windows("Conflicts with Steam's files", 12, |opened| {
         let app = opened.cx.update(|cx| crate::ui::app(cx));

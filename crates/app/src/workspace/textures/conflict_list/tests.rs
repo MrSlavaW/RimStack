@@ -273,6 +273,48 @@ fn sides_of_a_set_are_one_entry() {
 }
 
 #[test]
+fn one_side_of_a_set_is_chosen_alone() {
+    let (tmp, app) = installed();
+    let (north, south) = ("Textures/Dog_north.png", "Textures/Dog_south.png");
+    mods_sharing(
+        &tmp,
+        &app,
+        &[
+            ("a", &[(north, b"n a"), (south, b"s a")]),
+            ("b", &[(north, b"n b"), (south, b"s b")]),
+        ],
+    );
+    let list = gathered(&app);
+    let members = &list.entries[0].item.members;
+    let south_at = *members
+        .iter()
+        .find(|&&t| list.textures[t].texture.name.ends_with("south"))
+        .unwrap();
+    let undo = app.use_one(&list, 0, south_at, "ann.a").unwrap();
+    assert!(file(&tmp, "b", north).exists() && !file(&tmp, "b", south).exists());
+    let after = gathered(&app);
+    let in_use = |t: usize| {
+        let texture = &after.textures[t].texture;
+        after
+            .owner(texture.versions[texture.in_use].owner)
+            .key
+            .clone()
+    };
+    let owners: Vec<String> = after.entries[0]
+        .item
+        .members
+        .iter()
+        .map(|&t| in_use(t))
+        .collect();
+    assert!(owners.contains(&"ann.a".to_string()) && owners.contains(&"ann.b".to_string()));
+    let mixed = after.in_use_owners(0);
+    assert_eq!(mixed.len(), 2);
+    assert!(mixed.iter().all(|&o| after.used_by(0, o) == Used::Part));
+    app.undo_textures(&undo).unwrap();
+    assert!(file(&tmp, "b", south).exists());
+}
+
+#[test]
 fn the_history_puts_back_exactly_one_choice() {
     let (tmp, app) = installed();
     let wall = "Textures/Things/wall.png";

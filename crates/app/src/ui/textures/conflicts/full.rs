@@ -5,7 +5,7 @@ use crate::ui::button::Btn;
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::label;
 use crate::words::put;
-use crate::workspace::textures::conflict_list::ConflictList;
+use crate::workspace::textures::conflict_list::{ConflictList, Used};
 use gpui::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels,
     ScrollEvent, StatefulInteractiveElement, Styled, StyledImage, canvas, div,
@@ -26,6 +26,7 @@ impl ConflictsView {
         members
             .iter()
             .enumerate()
+            .filter(|(m, _)| self.full_member.is_none_or(|only| only == *m))
             .filter_map(|(m, &t)| {
                 let versions = &list.textures[t].texture.versions;
                 Some((m, versions.iter().position(|v| v.owner == owner)?))
@@ -41,11 +42,37 @@ impl ConflictsView {
 
     /// The focused mod, or while F is held the one whose version is in use.
     fn shown_owner(&self, list: &ConflictList, entry: usize) -> Owner {
-        let first = &list.textures[list.entries[entry].item.members[0]].texture;
+        let members = &list.entries[entry].item.members;
+        let member = self
+            .full_member
+            .and_then(|m| members.get(m))
+            .unwrap_or(&members[0]);
+        let texture = &list.textures[*member].texture;
         match self.blink {
-            true => first.versions[first.in_use].owner,
+            true => texture.versions[texture.in_use].owner,
             false => self.survey.focus,
         }
+    }
+
+    /// For one side shown alone, using the version shown for it alone.
+    fn use_shown_side(
+        &self,
+        list: &ConflictList,
+        entry: usize,
+        cx: &mut Context<Self>,
+    ) -> Option<Btn> {
+        let member = self.full_member?;
+        let t = *list.entries[entry].item.members.get(member)?;
+        let owner = self.shown_owner(list, entry);
+        let versions = &list.textures[t].texture.versions;
+        let version = versions.iter().position(|v| v.owner == owner)?;
+        let side = self.one_side_choice(member, version)?;
+        Some(
+            Btn::new("full-use-side", put(&say!("Use for {} only", side)))
+                .primary()
+                .enabled(!self.acting)
+                .on_click(cx.listener(move |view, _, _, cx| view.use_member(member, owner, cx))),
+        )
     }
 
     /// The largest whole zoom at which every side fits; below one when even that does not.
@@ -91,19 +118,25 @@ impl ConflictsView {
         let c = &theme.colours;
         let members = &list.entries[entry].item.members;
         let shown = self.full_shown();
-        let first = &list.textures[members[0]];
         let shown_owner = self.shown_owner(&list, entry);
         let owner = list.owner(shown_owner);
-        let in_use_owner = first.texture.versions[first.texture.in_use].owner;
+        let side_in_use = self.full_member.and_then(|m| {
+            let texture = &list.textures[*members.get(m)?].texture;
+            Some(texture.versions[texture.in_use].owner)
+        });
         let room = self.full_room.get().size;
         let zoom = self
             .full_zoom
             .unwrap_or_else(|| self.whole_zoom(&list, entry, &shown, room));
-        let key = list.entries[entry]
-            .item
-            .key
-            .trim_end_matches('*')
-            .to_string();
+        let use_side = self.use_shown_side(&list, entry, cx);
+        let key = match self.full_member.and_then(|m| members.get(m)) {
+            Some(&t) => list.textures[t].texture.name.clone(),
+            None => list.entries[entry]
+                .item
+                .key
+                .trim_end_matches('*')
+                .to_string(),
+        };
         let pixels = shown
             .first()
             .and_then(|&(m, v)| list.textures[members[m]].pixels.get(v).copied().flatten());
@@ -168,7 +201,10 @@ impl ConflictsView {
                 false => name,
             };
             let current = column == shown_owner;
-            let in_use = column == in_use_owner;
+            let in_use = match side_in_use {
+                Some(owner) => column == owner,
+                None => list.used_by(entry, column) == Used::All,
+            };
             div()
                 .id(("full-version", at))
                 .px(theme::GAP)
@@ -218,13 +254,11 @@ impl ConflictsView {
                                 .map(|f| label(theme, theme.small(), c.ink2, f)),
                         )
                         .child(div().flex_1())
+                        .children(use_side)
                         .child(
                             Btn::new("full-back", put(&say!("Back")))
                                 .tip(put(&say!("All versions (Esc)")))
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.full = false;
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(|view, _, _, cx| view.set_full(false, cx))),
                         ),
                 )
                 .child(

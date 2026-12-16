@@ -5,7 +5,7 @@ use super::surface::Cell_;
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{TextSized, label, watched};
 use crate::words::put;
-use crate::workspace::textures::conflict_list::{ConflictList, Drawn};
+use crate::workspace::textures::conflict_list::{ConflictList, Drawn, Used};
 use gpui::{
     AnyElement, IntoElement, ParentElement, Pixels, Point, Styled, div, prelude::FluentBuilder,
 };
@@ -66,8 +66,16 @@ pub(super) fn caption(
         let faint = drawn
             .and_then(|d| d.raised.get(cell.member)?.get(v)?.as_ref())
             .and(peak);
-        let state = if shown.texture.in_use == v {
+        let set = list.entries[entry].item.members.len() > 1;
+        let used = match set {
+            true => list.used_by(entry, cell.owner),
+            false if shown.texture.in_use == v => Used::All,
+            false => Used::No,
+        };
+        let state = if used == Used::All {
             Some((put(&say!("In use")), c.brand))
+        } else if used == Used::Part {
+            Some((put(&say!("Partly in use")), c.brand))
         } else {
             shown.same_as.get(v).copied().flatten().map(|earlier| {
                 let name = list

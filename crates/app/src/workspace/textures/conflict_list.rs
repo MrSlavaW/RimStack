@@ -23,6 +23,14 @@ pub use drawn::Drawn;
 pub use listing::{ByReview, Counts, Faint, Filters, Narrow};
 pub use reviews::State;
 
+/// How much of a set the game takes from one mod, among the textures it has a version of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Used {
+    All,
+    Part,
+    No,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Vanilla,
@@ -94,6 +102,38 @@ impl ConflictList {
             Owner::Game => &self.game,
             Owner::Mod(at) => &self.owners[at],
         }
+    }
+
+    pub fn used_by(&self, entry: usize, owner: Owner) -> Used {
+        let (mut has, mut used) = (0, 0);
+        for &t in &self.entries[entry].item.members {
+            let texture = &self.textures[t].texture;
+            if let Some(at) = texture.versions.iter().position(|v| v.owner == owner) {
+                has += 1;
+                used += usize::from(at == texture.in_use);
+            }
+        }
+        match used {
+            0 => Used::No,
+            _ if used == has => Used::All,
+            _ => Used::Part,
+        }
+    }
+
+    /// The mods whose versions the game takes for the entry, in load order.
+    pub fn in_use_owners(&self, entry: usize) -> Vec<Owner> {
+        let mut owners: Vec<Owner> = self.entries[entry]
+            .item
+            .members
+            .iter()
+            .map(|&t| {
+                let texture = &self.textures[t].texture;
+                texture.versions[texture.in_use].owner
+            })
+            .collect();
+        owners.sort();
+        owners.dedup();
+        owners
     }
 
     fn judged(&self, shown: &Shown, hidden: impl Fn(usize) -> bool) -> Vec<Judged> {

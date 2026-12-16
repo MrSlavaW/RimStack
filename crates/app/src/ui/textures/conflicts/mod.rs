@@ -88,6 +88,8 @@ pub struct ConflictsView {
     differing: crate::jobs::Lane,
     focus: gpui::FocusHandle,
     full: bool,
+    /// The side of a set full screen shows alone, opened from its tile.
+    full_member: Option<usize>,
     /// Chosen by scrolling in full screen; else the largest whole zoom that fits.
     full_zoom: Option<f32>,
     full_room: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
@@ -152,6 +154,7 @@ impl ConflictsView {
             differing: crate::jobs::Lane::default(),
             focus: cx.focus_handle(),
             full: false,
+            full_member: None,
             full_zoom: None,
             full_room: std::rc::Rc::default(),
             full_bounds: std::rc::Rc::default(),

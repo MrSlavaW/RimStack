@@ -318,3 +318,48 @@ fn reviewed_again_among_the_reviewed_leaves_the_list_for_the_next() {
     });
     assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
 }
+
+#[test]
+fn a_side_clicked_is_shown_alone_and_used_alone() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/pawn/dog*");
+    let view = opened.view.clone();
+    let (north, other) = opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.focus_on("fixture.mod038", cx);
+            let (entry, list) = view.survey.of.clone().unwrap();
+            let members = &list.entries[entry].item.members;
+            let north = members
+                .iter()
+                .position(|&t| list.textures[t].texture.name.ends_with("_north"))
+                .unwrap();
+            (north, view.survey.focus)
+        })
+    });
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.open_version(other, north, cx)));
+    assert_eq!(opened.cx.update(|cx| view.read(cx).full_shown().len()), 1);
+    let said = texts(&mut opened);
+    assert!(said.iter().any(|t| t == "Use for North only"), "{said:?}");
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.use_member(north, other, cx)));
+    let pawn = opened
+        ._tmp
+        .path()
+        .join("fx/game/Mods/fixture-035/Textures/Things/Pawn");
+    let gone = pawn.join("Dog_north.png");
+    settle(&mut opened.cx, move |_| !gone.exists());
+    assert!(pawn.join("Dog_south.png").exists() && pawn.join("Dog_east.png").exists());
+    let waited = view.clone();
+    settle(&mut opened.cx, move |cx| {
+        let list = waited.read(cx).list().unwrap().clone();
+        let dog = list
+            .entries
+            .iter()
+            .position(|e| e.item.key == "things/pawn/dog*");
+        list.in_use_owners(dog.unwrap()).len() == 2
+    });
+    assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
+}

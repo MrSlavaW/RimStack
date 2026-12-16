@@ -64,7 +64,14 @@ impl Undo {
 }
 
 impl App {
-    fn plan_use(&self, list: &ConflictList, entry: usize, owner: &str) -> Result<Planned, Error> {
+    /// Every texture of the entry, or the one `only` names by its place in `list.textures`.
+    fn plan_use(
+        &self,
+        list: &ConflictList,
+        entry: usize,
+        owner: &str,
+        only: Option<usize>,
+    ) -> Result<Planned, Error> {
         let item = &list.entries[entry].item;
         let mut planned = Planned {
             entry,
@@ -72,7 +79,11 @@ impl App {
             owner: owner.to_string(),
             chosen: Vec::new(),
         };
-        for &t in &item.members {
+        for &t in item
+            .members
+            .iter()
+            .filter(|&&t| only.is_none_or(|o| o == t))
+        {
             let texture = &list.textures[t].texture;
             let versions = &texture.versions;
             let Some(at) = versions
@@ -105,9 +116,34 @@ impl App {
         entry: usize,
         owner: &str,
     ) -> Result<Undo, Error> {
-        let planned = self.plan_use(list, entry, owner)?;
+        self.use_in(list, entry, owner, None)
+    }
+
+    /// One texture of the entry's set, by its place in `list.textures`: the others stay as they
+    /// are.
+    pub fn use_one(
+        &self,
+        list: &ConflictList,
+        entry: usize,
+        texture: usize,
+        owner: &str,
+    ) -> Result<Undo, Error> {
+        self.use_in(list, entry, owner, Some(texture))
+    }
+
+    fn use_in(
+        &self,
+        list: &ConflictList,
+        entry: usize,
+        owner: &str,
+        only: Option<usize>,
+    ) -> Result<Undo, Error> {
+        let planned = self.plan_use(list, entry, owner, only)?;
         let undo = self.apply(list, std::slice::from_ref(&planned))?;
-        let texture = &list.entries[entry].item.key;
+        let texture = match only {
+            Some(t) => &list.textures[t].texture.name,
+            None => &list.entries[entry].item.key,
+        };
         let name = list
             .owners
             .iter()
@@ -136,7 +172,7 @@ impl App {
                     list.owner(used.owner).key == loser && has(winner)
                 })
             })
-            .filter_map(|entry| self.plan_use(list, entry, winner).ok())
+            .filter_map(|entry| self.plan_use(list, entry, winner, None).ok())
             .collect()
     }
 

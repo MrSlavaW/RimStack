@@ -91,11 +91,12 @@ impl ConflictsView {
         Self::columns(list, *entry).get(at).copied()
     }
 
-    fn set_full(&mut self, full: bool, cx: &mut Context<Self>) {
+    pub(super) fn set_full(&mut self, full: bool, cx: &mut Context<Self>) {
         if self.survey.of.is_none() && full {
             return;
         }
         self.full = full;
+        self.full_member = None;
         self.full_zoom = None;
         cx.notify();
     }

@@ -84,33 +84,12 @@ impl ConflictsView {
         }
         let key = format!("{}:{}", list.entries[entry].item.key, self.survey.raise);
         let pictures = self.survey.pictures.of(&key, cx);
-        let crosshair = self.survey.pointer.zip(placed).map(|(at, placed)| {
-            let x = placed.origin.x + placed.size.width * at.x;
-            let y = placed.origin.y + placed.size.height * at.y;
-            let line = with_alpha(c.ink, 0.6);
-            [
-                div()
-                    .absolute()
-                    .left(x)
-                    .top_0()
-                    .bottom_0()
-                    .w(px(1.))
-                    .bg(line),
-                div()
-                    .absolute()
-                    .top(y)
-                    .left_0()
-                    .right_0()
-                    .h(px(1.))
-                    .bg(line),
-            ]
-        });
         tile.id((
             "conflict-tile",
             cell.member * versions_count(list, entry) + version,
         ))
         .cursor_pointer()
-        .on_click(cx.listener(move |view, _, _, cx| view.focus_mod(owner, cx)))
+        .on_click(cx.listener(move |view, _, _, cx| view.open_version(owner, member, cx)))
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |view, event: &MouseDownEvent, window, cx| {
@@ -145,7 +124,9 @@ impl ConflictsView {
                 put(&say!("Cannot be shown")),
             ))
         })
-        .children(crosshair.into_iter().flatten())
+        .when(texture.texture.versions[version].hidden, |d| {
+            d.opacity(0.35)
+        })
         .when(focused, |d| d.border_1().border_color(c.focus))
         .when(in_use, |d| d.children(crop_marks(theme, side)))
         .into_any_element()
@@ -182,9 +163,30 @@ impl ConflictsView {
             });
             entries.push(folder.icon("folder-open").into());
         }
+        if let Some(side) = self.one_side_choice(member, version) {
+            let (me, owner) = (cx.entity().downgrade(), shown.owner);
+            let chosen = Entry::item(put(&say!("Use for {} only", side)), move |_, cx| {
+                let _ = me.update(cx, |view, cx| view.use_member(member, owner, cx));
+            });
+            entries.push(chosen.icon("check").into());
+        }
         if entries.len() > 1 {
             menu::open_at(at, entries, window, cx);
         }
+    }
+}
+
+impl ConflictsView {
+    /// The side's name when a version of one side of a set can be used alone: not in use, and
+    /// not under another mod's archive.
+    pub(super) fn one_side_choice(&self, member: usize, version: usize) -> Option<String> {
+        let (entry, list) = self.survey.of.as_ref()?;
+        let members = &list.entries[*entry].item.members;
+        let texture = &list.textures[*members.get(member)?].texture;
+        let usable = members.len() > 1
+            && version != texture.in_use
+            && rimstack_core::mods::versions::to_use(texture, version).is_ok();
+        usable.then(|| super::caption::side_of(&texture.name))
     }
 }
 
@@ -194,10 +196,6 @@ pub(super) fn versions_count(list: &ConflictList, entry: usize) -> usize {
         .map(|&t| list.textures[t].texture.versions.len())
         .max()
         .unwrap_or(1)
-}
-
-fn with_alpha(colour: gpui::Hsla, alpha: f32) -> gpui::Hsla {
-    gpui::Hsla { a: alpha, ..colour }
 }
 
 /// Gold corners: the version the game uses.

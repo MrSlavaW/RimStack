@@ -1,5 +1,5 @@
 //! Every version of the texture looked at, on one surface: the same size or true to size,
-//! zoomed and panned together, a crosshair at the same place on each.
+//! zoomed and panned together.
 
 use super::ConflictsView;
 use crate::ui::button::Btn;
@@ -42,6 +42,8 @@ pub struct Survey {
     pub(super) room: Rc<Cell<Bounds<Pixels>>>,
     pub(super) placed: Rc<RefCell<Vec<Placed>>>,
     dragged: Option<(Point<Pixels>, Point<f32>)>,
+    /// The press moved the pictures, so its release opens nothing.
+    pub(super) panned: bool,
     pub(super) pictures: crate::ui::pictures::Pictures,
 }
 
@@ -59,6 +61,7 @@ impl Default for Survey {
             room: Rc::default(),
             placed: Rc::default(),
             dragged: None,
+            panned: false,
             pictures: Default::default(),
         }
     }
@@ -108,6 +111,7 @@ impl ConflictsView {
         });
         self.survey.focus = kept.unwrap_or(first.versions[first.in_use].owner);
         if moved {
+            self.full_member = None;
             self.survey.pan = point(0.5, 0.5);
             self.survey.pointer = None;
             self.survey.drawn = None;
@@ -177,6 +181,18 @@ impl ConflictsView {
         self.focus_mod(columns[to], cx);
     }
 
+    /// A tile clicked: its version full screen, alone when it is one side of a set.
+    pub(crate) fn open_version(&mut self, owner: Owner, member: usize, cx: &mut Context<Self>) {
+        if self.survey.panned {
+            return;
+        }
+        self.focus_mod(owner, cx);
+        let set = self.survey.of.as_ref();
+        let set = set.is_some_and(|(e, l)| l.entries[*e].item.members.len() > 1);
+        self.set_full(true, cx);
+        self.full_member = set.then_some(member);
+    }
+
     pub(super) fn focus_mod(&mut self, owner: Owner, cx: &mut Context<Self>) {
         self.survey.focus = owner;
         if let Some((_, list)) = &self.survey.of {
@@ -230,6 +246,7 @@ impl ConflictsView {
     fn point_at(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         if let Some((from, pan)) = self.survey.dragged.filter(|_| event.dragging()) {
             let moved = event.position - from;
+            self.survey.panned |= moved.x.abs() + moved.y.abs() > theme::GAP_TINY;
             let placed = self.survey.placed.borrow().first().copied();
             if let Some(placed) = placed {
                 let over = |side: Pixels| f32::from(side).max(1.);
@@ -252,10 +269,7 @@ impl ConflictsView {
         });
         let readout = over.zip(pointer).and_then(|(p, at)| self.readout(p, at));
         crate::ui::around::change(cx, |around| around.pixel = readout);
-        if pointer != self.survey.pointer {
-            self.survey.pointer = pointer;
-            cx.notify();
-        }
+        self.survey.pointer = pointer;
     }
 
     fn readout(&self, placed: &Placed, at: Point<f32>) -> Option<String> {
@@ -281,9 +295,7 @@ impl ConflictsView {
 
     fn pointer_left(&mut self, cx: &mut Context<Self>) {
         crate::ui::around::change(cx, |around| around.pixel = None);
-        if self.survey.pointer.take().is_some() {
-            cx.notify();
-        }
+        self.survey.pointer = None;
     }
 
     pub(super) fn surface(
@@ -623,6 +635,7 @@ impl ConflictsView {
                         MouseButton::Left,
                         cx.listener(|view, event: &gpui::MouseDownEvent, _, _| {
                             view.survey.dragged = Some((event.position, view.survey.pan));
+                            view.survey.panned = false;
                         }),
                     )
                     .on_mouse_up(
