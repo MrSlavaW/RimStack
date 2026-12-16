@@ -130,7 +130,7 @@ fn undo_after_use_restores_exactly_that_change() {
 }
 
 #[test]
-fn a_refused_choice_names_the_packed_mod() {
+fn a_version_under_another_mod_s_archive_is_copied_into_it_and_undo_takes_the_copy_away() {
     let mut opened = opened(1.0, &first_window, false);
     look_at(&mut opened, "things/item/rocket");
     let view = opened.view.clone();
@@ -140,9 +140,46 @@ fn a_refused_choice_names_the_packed_mod() {
     let said = texts(&mut opened);
     assert!(
         said.iter()
-            .any(|t| t.contains("Fixture Mod 036") && t.contains("in its archive")),
+            .any(|t| t.contains("Copies it into Fixture Mod 036")),
         "{said:?}"
     );
+    let mods = opened._tmp.path().join("fx/game/Mods");
+    let rocket = "Textures/Things/Item/Rocket.png";
+    let (own, chosen) = (
+        mods.join("fixture-036").join(rocket),
+        mods.join("fixture-038").join(rocket),
+    );
+    let own_bytes = std::fs::read(&own).unwrap();
+    let stamps = mods.join("fixture-036/Assets.zip.stamps");
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.use_focused(cx)));
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| waited.read(cx).undo_ready());
+    assert_eq!(
+        std::fs::read(&own).unwrap(),
+        std::fs::read(&chosen).unwrap()
+    );
+    assert!(stamps.is_file());
+    let in_use = opened.cx.update(|cx| {
+        let list = opened.view.read(cx).list().unwrap().clone();
+        let t = list
+            .textures
+            .iter()
+            .find(|t| t.texture.name == "things/item/rocket")
+            .unwrap();
+        list.owner(t.texture.versions[t.texture.in_use].owner)
+            .key
+            .clone()
+    });
+    assert_eq!(in_use, "fixture.mod038");
+
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.undo_last(cx)));
+    let gone = stamps.clone();
+    settle(&mut opened.cx, move |_| !gone.exists());
+    assert_eq!(std::fs::read(&own).unwrap(), own_bytes);
 }
 
 #[test]

@@ -3,6 +3,7 @@ use rayon::prelude::*;
 use rimstack_core::base::error::Error;
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::base::sizes;
+use rimstack_core::mods::covers::Covers;
 use rimstack_core::mods::hidden::Hidden;
 use rimstack_core::mods::library::{Installed, Library, ModId};
 use rimstack_core::mods::{ddsaudit, texdiff, textures};
@@ -159,6 +160,10 @@ pub struct Difference {
 impl App {
     pub fn hidden_file(&self) -> PathBuf {
         self.data_dir().join("hidden.json")
+    }
+
+    pub fn covers_file(&self) -> PathBuf {
+        self.data_dir().join("covers.json")
     }
 
     fn skipped_textures(&self) -> HashSet<String> {
@@ -387,8 +392,10 @@ impl App {
         };
         let hidden = Hidden::read(&self.hidden_file());
         let pngs = hidden.in_mod(&m.path).into_iter();
-        pngs.filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")))
-            .count()
+        let set_aside = pngs
+            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")))
+            .count();
+        set_aside + Covers::read(&self.covers_file()).in_mod(&m.path).len()
     }
 
     pub fn unhide_folder(&self, folder: &Path) -> Result<(), Error> {
@@ -406,8 +413,13 @@ impl App {
         let file = self.hidden_file();
         let mut hidden = Hidden::read(&file);
         let done = hidden.unhide_all(folder).and_then(|_| hidden.write(&file));
+        let covers_file = self.covers_file();
+        let mut covers = Covers::read(&covers_file);
+        let uncovered = covers
+            .uncover_all(folder)
+            .and_then(|_| covers.write(&covers_file));
         self.textures_changed();
-        done
+        done.and(uncovered)
     }
 
     pub fn unhide_mod(&self, id: ModId) -> Result<(), Error> {

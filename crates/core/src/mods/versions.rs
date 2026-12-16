@@ -12,7 +12,7 @@ pub use sets::{Item, sets};
 use crate::base::error::Error;
 use crate::mods::hidden;
 use crate::rimworld::gametextures::{self, Packed};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,9 +35,11 @@ pub struct Version {
     /// The loose files that make it, as named on disk now; empty for one only in a pack.
     pub files: Vec<PathBuf>,
     pub source: Source,
+    /// Set aside, or covered over its pack's entry.
     pub hidden: bool,
-    /// The game reads an `Assets.zip` entry of this name: it loads whatever is renamed.
-    pub packed: bool,
+    /// The game reads an `Assets.zip` entry of this name: it loads whatever is renamed, unless
+    /// covered.
+    pub packed: Option<Packed>,
 }
 
 impl Version {
@@ -101,6 +103,8 @@ struct Loose {
     /// An earlier load folder's files the later one's replace: the game loads them once those
     /// are renamed.
     shadowed: Vec<PathBuf>,
+    /// Its PNG is a copy put over the pack's entry.
+    covered: bool,
 }
 
 fn textures_folder(folder: &Path) -> Option<PathBuf> {
@@ -119,14 +123,23 @@ fn named(dir: &Path, file: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn read_folder(folder: &Path, packs: bool, into: &mut BTreeMap<String, Loose>) {
+fn read_folder(
+    folder: &Path,
+    packs: bool,
+    covered: &BTreeSet<PathBuf>,
+    into: &mut BTreeMap<String, Loose>,
+) {
     if let Some(dir) = textures_folder(folder) {
         for file in crate::base::walk::files(&dir) {
             let Some(name) = named(&dir, &file) else {
                 continue;
             };
             if let Some(texture) = name.strip_suffix(".png") {
-                into.entry(texture.to_string()).or_default().png = Some(file);
+                let loose = into.entry(texture.to_string()).or_default();
+                match covered.contains(&file) {
+                    true => loose.covered = true,
+                    false => loose.png = Some(file),
+                }
             } else if let Some(texture) = name.strip_suffix(".dds") {
                 into.entry(texture.to_string()).or_default().dds = Some(file);
             } else if let Some(original) = name.strip_suffix(hidden::SUFFIX) {
@@ -165,8 +178,9 @@ impl Loose {
             (None, None, None) if self.hidden.iter().any(|f| is_hidden_dds(f)) => Source::Dds,
             (None, None, None) => Source::Png,
         };
-        let hidden = self.dds.is_none() && self.png.is_none() && self.packed.is_none();
-        let packed = self.packed.is_some();
+        let covered = self.covered && self.dds.is_none() && self.packed.is_some();
+        let hidden = covered || self.dds.is_none() && self.png.is_none() && self.packed.is_none();
+        let packed = self.packed.clone();
         let loose = [self.dds, self.png].into_iter().flatten();
         Version {
             owner,
@@ -179,12 +193,18 @@ impl Loose {
 }
 
 /// One mod's textures, its load folders given first to last: a later folder's file wins.
-/// `packs` from 1.7, where the game reads a folder's `Assets.zip`.
-pub fn provided(load_folders: &[PathBuf], owner: Owner, packs: bool) -> BTreeMap<String, Version> {
+/// `packs` from 1.7, where the game reads a folder's `Assets.zip`; `covered`, the copies
+/// `covers::Covers::intact` gives.
+pub fn provided(
+    load_folders: &[PathBuf],
+    owner: Owner,
+    packs: bool,
+    covered: &BTreeSet<PathBuf>,
+) -> BTreeMap<String, Version> {
     let mut found: BTreeMap<String, Loose> = BTreeMap::new();
     for folder in load_folders {
         let mut own = BTreeMap::new();
-        read_folder(folder, packs, &mut own);
+        read_folder(folder, packs, covered, &mut own);
         for (texture, loose) in own {
             let held = found.entry(texture).or_default();
             for (later, earlier) in [(&loose.png, &mut held.png), (&loose.dds, &mut held.dds)] {
@@ -196,6 +216,7 @@ pub fn provided(load_folders: &[PathBuf], owner: Owner, packs: bool) -> BTreeMap
             held.dds = loose.dds.or(held.dds.take());
             held.packed = loose.packed.or(held.packed.take());
             held.hidden.extend(loose.hidden);
+            held.covered |= loose.covered;
         }
     }
     found
@@ -232,7 +253,7 @@ pub fn gather(
                 files: Vec::new(),
                 source: Source::Pack(packed.clone()),
                 hidden: false,
-                packed: true,
+                packed: Some(packed.clone()),
             });
             let versions: Vec<Version> = game_version
                 .into_iter()

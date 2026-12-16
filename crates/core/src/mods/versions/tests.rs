@@ -29,7 +29,7 @@ fn pack(root: &Path, entries: &[(&str, &[u8])]) {
 
 fn mod_of(files: &[&str], place: usize) -> (tempfile::TempDir, BTreeMap<String, Version>) {
     let (tmp, root) = folder(files);
-    let found = provided(&[root], Owner::Mod(place), true);
+    let found = provided(&[root], Owner::Mod(place), true, &BTreeSet::new());
     (tmp, found)
 }
 
@@ -93,7 +93,12 @@ fn mod_conflicts_need_two_mods() {
 #[test]
 fn a_loose_dds_makes_the_version() {
     let (_t, root) = folder(&["Textures/x.png", "Textures/x.dds"]);
-    let found = provided(std::slice::from_ref(&root), Owner::Mod(0), true);
+    let found = provided(
+        std::slice::from_ref(&root),
+        Owner::Mod(0),
+        true,
+        &BTreeSet::new(),
+    );
     assert_eq!(found["x"].source, Source::Dds);
     let mut files = found["x"].files.clone();
     files.sort();
@@ -112,11 +117,21 @@ fn a_pack_entry_without_a_loose_dds_makes_the_version() {
         &root,
         &[("Textures/x.png.dds", b""), ("Textures/y.png.dds", b"")],
     );
-    let found = provided(std::slice::from_ref(&root), Owner::Mod(0), true);
+    let found = provided(
+        std::slice::from_ref(&root),
+        Owner::Mod(0),
+        true,
+        &BTreeSet::new(),
+    );
     assert!(matches!(found["x"].source, Source::Pack(_)));
     assert!(matches!(found["y"].source, Source::Pack(_)));
     assert!(found["y"].files.is_empty());
-    let before_1_7 = provided(std::slice::from_ref(&root), Owner::Mod(0), false);
+    let before_1_7 = provided(
+        std::slice::from_ref(&root),
+        Owner::Mod(0),
+        false,
+        &BTreeSet::new(),
+    );
     assert_eq!(before_1_7["x"].source, Source::Png);
     assert!(!before_1_7.contains_key("y"));
 }
@@ -128,7 +143,12 @@ fn a_hidden_png_with_its_pack_entry_is_not_hidden() {
         "Textures/z.png.rimstack-hidden",
     ]);
     pack(&root, &[("Textures/x.png.dds", b"")]);
-    let found = provided(std::slice::from_ref(&root), Owner::Mod(0), true);
+    let found = provided(
+        std::slice::from_ref(&root),
+        Owner::Mod(0),
+        true,
+        &BTreeSet::new(),
+    );
     assert!(!found["x"].hidden);
     assert!(found["z"].hidden);
     assert_eq!(
@@ -195,7 +215,10 @@ fn version(owner: Owner, files: &[&str], source: Source, hidden: bool) -> Versio
     Version {
         owner,
         files: files.iter().map(PathBuf::from).collect(),
-        packed: matches!(source, Source::Pack(_)),
+        packed: match &source {
+            Source::Pack(packed) => Some(packed.clone()),
+            _ => None,
+        },
         source,
         hidden,
     }
@@ -265,20 +288,56 @@ fn using_a_hidden_version_shows_it_again() {
 }
 
 #[test]
-fn a_packed_version_after_the_chosen_one_is_refused() {
+fn a_packed_version_after_the_chosen_one_is_covered_with_its_png() {
     let (_t, root) = folder(&[]);
-    pack(&root, &[("Textures/a.png.dds", b"")]);
+    pack(&root, &[("Textures/A.png.dds", b"")]);
     let packed = gametextures::packed_in(&root.join("Assets.zip"))["a"].clone();
     let texture = of(vec![
         version(Owner::Mod(0), &["/m0/a.png"], Source::Png, false),
         version(Owner::Mod(1), &[], Source::Pack(packed.clone()), false),
     ]);
-    assert_eq!(to_use(&texture, 0), Err(Refused::Packed(Owner::Mod(1))));
+    let change = to_use(&texture, 0).unwrap();
+    assert!(change.hide.is_empty());
+    let [plan] = &change.cover[..] else {
+        panic!("{change:?}")
+    };
+    assert_eq!(plan.from, PathBuf::from("/m0/a.png"));
+    assert_eq!(plan.target, root.join("Textures/A.png"));
+    assert_eq!(plan.stamps, root.join("Assets.zip.stamps"));
     let game_first = of(vec![
-        version(Owner::Game, &[], Source::Pack(packed), false),
+        version(Owner::Game, &[], Source::Pack(packed.clone()), false),
         version(Owner::Mod(0), &["/m0/a.png"], Source::Png, false),
     ]);
-    assert_eq!(to_use(&game_first, 1).map(|c| c.hide.len()), Ok(0));
+    assert_eq!(to_use(&game_first, 1), Ok(Change::default()));
+    let dds_chosen = of(vec![
+        version(Owner::Mod(0), &["/m0/a.dds"], Source::Dds, false),
+        version(Owner::Mod(1), &[], Source::Pack(packed), false),
+    ]);
+    assert_eq!(to_use(&dds_chosen, 0), Err(Refused::Packed(Owner::Mod(1))));
+}
+
+#[test]
+fn a_covered_version_chosen_is_uncovered_and_one_after_covered_again() {
+    let (_t, root) = folder(&[]);
+    pack(&root, &[("Textures/a.png.dds", b"")]);
+    let packed = gametextures::packed_in(&root.join("Assets.zip"))["a"].clone();
+    let covered = version(Owner::Mod(1), &[], Source::Pack(packed), true);
+    let texture = of(vec![
+        version(Owner::Mod(0), &["/m0/a.png"], Source::Png, false),
+        covered.clone(),
+    ]);
+    assert_eq!(
+        to_use(&texture, 1).unwrap().uncover,
+        [root.join("Textures/a.png")]
+    );
+    let texture = of(vec![
+        version(Owner::Mod(0), &["/m0/a.png"], Source::Png, false),
+        version(Owner::Mod(2), &["/m2/a.png"], Source::Png, false),
+        covered,
+    ]);
+    let change = to_use(&texture, 0).unwrap();
+    assert_eq!(change.hide, [PathBuf::from("/m2/a.png")]);
+    assert_eq!(change.cover.len(), 1, "covered again with the PNG chosen");
 }
 
 #[test]
@@ -322,7 +381,7 @@ fn a_loose_dds_is_shown_the_right_way_up() {
         files: vec![dds],
         source: Source::Dds,
         hidden: false,
-        packed: false,
+        packed: None,
     };
     let shown = picture_of(&version).unwrap();
     assert_eq!(shown.dimensions(), (8, 8));
@@ -341,20 +400,38 @@ fn a_set_aside_png_is_shown_from_its_new_name() {
         files: vec![file],
         source: Source::Png,
         hidden: true,
-        packed: false,
+        packed: None,
     };
     assert_eq!(picture_of(&version).unwrap(), picture);
 }
 
 #[test]
-fn a_loose_dds_over_its_mod_s_pack_entry_is_refused_too() {
+fn a_loose_dds_over_its_mod_s_pack_entry_is_set_aside_under_the_cover() {
     let (_t, root) = folder(&["Textures/a.dds"]);
     pack(&root, &[("Textures/a.png.dds", b"")]);
-    let later = provided(&[root], Owner::Mod(1), true);
+    let later = provided(
+        std::slice::from_ref(&root),
+        Owner::Mod(1),
+        true,
+        &BTreeSet::new(),
+    );
     let (_e, earlier) = mod_of(&["Textures/a.png"], 0);
     let texture = gather(&BTreeMap::new(), &[earlier, later], Wanted::Mods).remove(0);
     assert!(matches!(texture.versions[1].source, Source::Dds));
-    assert_eq!(to_use(&texture, 0), Err(Refused::Packed(Owner::Mod(1))));
+    let change = to_use(&texture, 0).unwrap();
+    assert_eq!(change.cover[0].set_aside, [root.join("Textures/a.dds")]);
+}
+
+#[test]
+fn a_covered_copy_is_no_version_of_its_own() {
+    let (_t, root) = folder(&["Textures/a.png"]);
+    pack(&root, &[("Textures/a.png.dds", b"")]);
+    let copy = BTreeSet::from([root.join("Textures/a.png")]);
+    let found = provided(std::slice::from_ref(&root), Owner::Mod(1), true, &copy);
+    let version = &found["a"];
+    assert!(version.hidden && version.packed.is_some());
+    assert!(version.files.is_empty());
+    assert!(matches!(version.source, Source::Pack(_)));
 }
 
 #[test]
@@ -364,6 +441,7 @@ fn every_load_folder_s_copy_is_set_aside() {
         &[root.join("Common"), root.join("1.7")],
         Owner::Mod(1),
         true,
+        &BTreeSet::new(),
     );
     let (_e, earlier) = mod_of(&["Textures/a.png"], 0);
     let texture = gather(&BTreeMap::new(), &[earlier, later], Wanted::Mods).remove(0);

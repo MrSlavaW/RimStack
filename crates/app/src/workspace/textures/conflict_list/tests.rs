@@ -607,3 +607,96 @@ fn several_textures_are_kept_at_once_and_undone_at_once() {
     app.undo_textures(&undo).unwrap();
     assert!(gathered(&app).entries.iter().all(|e| e.state == State::New));
 }
+
+/// Mod `b`, after `a`, packs the rock beside its own loose PNG, on 1.7.
+fn a_rock_under_an_archive(tmp: &tempfile::TempDir, app: &App) {
+    fs::write(tmp.path().join("game/Version.txt"), "1.7.5028 rev1100").unwrap();
+    add(tmp, &[("b", &[(ROCK, b"rock b")])]);
+    let packed = crate::workspace::textures::game::packed_square(4, [9, 9, 9, 255]);
+    crate::workspace::textures::game::pack(
+        &file(tmp, "b", "Assets.zip"),
+        &[("Textures/Things/rock.png.dds", &packed)],
+    );
+    mods_sharing(tmp, app, &[("a", &[(ROCK, b"rock a")]), ("b", &[])]);
+}
+
+#[test]
+fn a_texture_in_a_later_mod_s_archive_is_covered_with_the_choice_and_put_back_from_the_history() {
+    let (tmp, app) = installed();
+    a_rock_under_an_archive(&tmp, &app);
+    let list = gathered(&app);
+    assert_eq!(
+        list.owner(list.textures[0].texture.versions[1].owner).key,
+        "ann.b"
+    );
+    app.use_version(&list, 0, "ann.a").unwrap();
+    assert_eq!(fs::read(file(&tmp, "b", ROCK)).unwrap(), b"rock a");
+    let set_aside = file(&tmp, "b", "Textures/Things/rock.png.rimstack-covered");
+    assert_eq!(fs::read(&set_aside).unwrap(), b"rock b");
+    let stamps = fs::read_to_string(file(&tmp, "b", "Assets.zip.stamps")).unwrap();
+    assert!(
+        stamps.contains("Textures/Things/rock.png.dds 0:0"),
+        "{stamps}"
+    );
+    let after = gathered(&app);
+    let rock = &after.textures[0].texture;
+    assert_eq!(rock.in_use, 0, "the covered version counts as set aside");
+    assert!(rock.versions[1].hidden);
+    assert!(matches!(after.entries[0].state, State::Reviewed(_)));
+
+    app.settle_writes();
+    app.undo_kept_textures(&app.history()[0].undo).unwrap();
+    assert_eq!(fs::read(file(&tmp, "b", ROCK)).unwrap(), b"rock b");
+    assert!(!set_aside.exists());
+    assert!(!file(&tmp, "b", "Assets.zip.stamps").exists());
+    assert_eq!(gathered(&app).textures[0].texture.in_use, 1);
+}
+
+#[test]
+fn a_cover_steam_replaced_shows_the_archive_in_use_and_covering_again_mends_it() {
+    let (tmp, app) = installed();
+    a_rock_under_an_archive(&tmp, &app);
+    app.use_version(&gathered(&app), 0, "ann.a").unwrap();
+    fs::write(file(&tmp, "b", ROCK), b"rock b again").unwrap();
+    let broken = gathered(&app);
+    assert_eq!(broken.textures[0].texture.in_use, 1);
+    assert!(matches!(broken.entries[0].state, State::Changed(_)));
+
+    app.use_version(&broken, 0, "ann.a").unwrap();
+    assert_eq!(fs::read(file(&tmp, "b", ROCK)).unwrap(), b"rock a");
+    assert_eq!(gathered(&app).textures[0].texture.in_use, 0);
+    app.use_version(&gathered(&app), 0, "ann.b").unwrap();
+    assert_eq!(fs::read(file(&tmp, "b", ROCK)).unwrap(), b"rock b again");
+    assert!(!file(&tmp, "b", "Assets.zip.stamps").exists());
+}
+
+#[test]
+fn undoing_a_choice_that_set_aside_the_png_a_cover_was_copied_from_puts_both_back() {
+    let (tmp, app) = installed();
+    fs::write(tmp.path().join("game/Version.txt"), "1.7.5028 rev1100").unwrap();
+    add(&tmp, &[("c", &[(ROCK, b"rock c")])]);
+    let packed = crate::workspace::textures::game::packed_square(4, [9, 9, 9, 255]);
+    crate::workspace::textures::game::pack(
+        &file(&tmp, "c", "Assets.zip"),
+        &[("Textures/Things/rock.png.dds", &packed)],
+    );
+    mods_sharing(
+        &tmp,
+        &app,
+        &[
+            ("x", &[(ROCK, b"rock x")]),
+            ("a", &[(ROCK, b"rock a")]),
+            ("c", &[]),
+        ],
+    );
+    app.use_version(&gathered(&app), 0, "ann.a").unwrap();
+    assert_eq!(fs::read(file(&tmp, "c", ROCK)).unwrap(), b"rock a");
+    let undo = app.use_version(&gathered(&app), 0, "ann.x").unwrap();
+    assert!(!file(&tmp, "a", ROCK).exists());
+    assert_eq!(fs::read(file(&tmp, "c", ROCK)).unwrap(), b"rock x");
+
+    app.undo_textures(&undo).unwrap();
+    assert_eq!(fs::read(file(&tmp, "a", ROCK)).unwrap(), b"rock a");
+    assert_eq!(fs::read(file(&tmp, "c", ROCK)).unwrap(), b"rock a");
+    assert_eq!(gathered(&app).textures[0].texture.in_use, 1);
+}

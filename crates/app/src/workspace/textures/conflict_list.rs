@@ -5,6 +5,7 @@ use crate::App;
 use rayon::prelude::*;
 use rimstack_core::kept::digests::Digests;
 use rimstack_core::kept::reviews::{self, Judged, Reviews};
+use rimstack_core::mods::covers::Covers;
 use rimstack_core::mods::hidden::Hidden;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::versions::{self, Item, Owner, Source, Texture, Wanted};
@@ -317,12 +318,13 @@ impl App {
             ));
         }
         let packs = library.engine() == Engine::Waylith;
+        let covered = Covers::read(&self.covers_file()).intact();
         let provided: Vec<_> = owners
             .par_iter()
             .enumerate()
             .map(|(at, (_, root))| {
                 let folders = self.folders_read(library, root, &active);
-                versions::provided(&folders, Owner::Mod(at), packs)
+                versions::provided(&folders, Owner::Mod(at), packs, &covered)
             })
             .collect();
         let wanted = match mode {

@@ -178,7 +178,7 @@ impl ConflictsView {
 
 impl ConflictsView {
     /// The side's name when a version of one side of a set can be used alone: not in use, and
-    /// not under another mod's archive.
+    /// one `to_use` takes.
     pub(super) fn one_side_choice(&self, member: usize, version: usize) -> Option<String> {
         let (entry, list) = self.survey.of.as_ref()?;
         let members = &list.entries[*entry].item.members;

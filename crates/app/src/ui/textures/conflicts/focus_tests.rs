@@ -198,7 +198,7 @@ fn a_preference_planned_before_the_list_was_read_again_is_shown_and_done() {
     draw(&mut opened);
     let seen = crate::ui::widgets::watch::take();
     let said: Vec<&str> = seen.iter().map(|s| s.text.as_ref()).collect();
-    assert!(!said.contains(&"things/item/rocket"), "{said:?}");
+    assert!(said.contains(&"things/item/rocket"), "{said:?}");
     let view = opened.view.clone();
     opened
         .cx
@@ -210,6 +210,11 @@ fn a_preference_planned_before_the_list_was_read_again_is_shown_and_done() {
         .path()
         .join("fx/game/Mods/fixture-035/Textures/Things/Pawn");
     assert!(!pawn.join("Dog_north.png").exists());
+    let archived = opened._tmp.path().join("fx/game/Mods/fixture-036");
+    assert!(
+        archived.join("Assets.zip.stamps").is_file(),
+        "the rocket in 036's archive is covered"
+    );
 }
 
 fn drawn_files(opened: &mut Opened) -> Vec<String> {

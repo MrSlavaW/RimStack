@@ -2,6 +2,7 @@ use super::ConflictList;
 use crate::App;
 use rimstack_core::base::error::Error;
 use rimstack_core::kept::reviews::{Review, Reviews};
+use rimstack_core::mods::covers::{Covers, Plan};
 use rimstack_core::mods::hidden::{self, Hidden};
 use rimstack_core::mods::versions::{self, Change, Refused};
 use rimstack_core::{said, say, say_n};
@@ -15,7 +16,34 @@ pub struct Undo {
     /// Textures by their PNG's name.
     hide: Vec<PathBuf>,
     show: Vec<PathBuf>,
+    /// In the order they were made: undone last first.
+    covers: Vec<Step>,
     reviews: Vec<(String, Option<Review>)>,
+}
+
+/// What puts one cover back as it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Step {
+    Cover(Plan),
+    Uncover(PathBuf),
+}
+
+impl Step {
+    fn to_value(&self) -> Value {
+        match self {
+            Step::Cover(plan) => json!({"cover": plan.to_value()}),
+            Step::Uncover(target) => json!({"uncover": target.to_string_lossy()}),
+        }
+    }
+
+    fn from_value(value: &Value) -> Option<Self> {
+        if let Some(plan) = value.get("cover") {
+            return Plan::from_value(plan).map(Step::Cover);
+        }
+        Some(Step::Uncover(PathBuf::from(
+            value.get("uncover")?.as_str()?,
+        )))
+    }
 }
 
 /// A choice for one entry, before anything is renamed.
@@ -42,7 +70,8 @@ impl Undo {
                 .map(|f| f.to_string_lossy().into_owned())
                 .collect()
         };
-        json!({"hide": text(&self.hide), "show": text(&self.show)}).to_string()
+        let covers: Vec<Value> = self.covers.iter().map(Step::to_value).collect();
+        json!({"hide": text(&self.hide), "show": text(&self.show), "covers": covers}).to_string()
     }
 
     /// The files alone: a review from the history is left as it is now.
@@ -55,11 +84,18 @@ impl Undo {
                 .map(|f| Some(PathBuf::from(f.as_str()?)))
                 .collect()
         };
+        let covers = value.get("covers").and_then(Value::as_array);
+        let covers = covers.into_iter().flatten().map(Step::from_value);
         Some(Undo {
             hide: files("hide")?,
             show: files("show")?,
+            covers: covers.collect::<Option<_>>()?,
             reviews: Vec::new(),
         })
+    }
+
+    fn changes_files(&self) -> bool {
+        !self.hide.is_empty() || !self.show.is_empty() || !self.covers.is_empty()
     }
 }
 
@@ -96,12 +132,14 @@ impl App {
                 Ok(change) => {
                     planned.change.hide.extend(change.hide);
                     planned.change.show.extend(change.show);
+                    planned.change.cover.extend(change.cover);
+                    planned.change.uncover.extend(change.uncover);
                     planned.chosen.push((t, at));
                 }
                 Err(Refused::Packed(packed)) => {
                     let name = &list.owner(packed).name;
                     return Err(Error::refused(said!(
-                        "{} includes this texture in its archive. Move the mod earlier to override it.",
+                        "{} has this texture in its archive. Only a version in a PNG file can replace it.",
                         name
                     )));
                 }
@@ -196,45 +234,54 @@ impl App {
     }
 
     fn revert_of(&self, undo: &Undo) -> String {
-        match undo.hide.is_empty() && undo.show.is_empty() {
-            true => String::new(),
-            false => format!("textures {}", undo.to_kept()),
+        match undo.changes_files() {
+            false => String::new(),
+            true => format!("textures {}", undo.to_kept()),
         }
     }
 
     fn apply(&self, list: &ConflictList, planned: &[Planned]) -> Result<Undo, Error> {
-        let file = self.hidden_file();
+        let (file, covers_file) = (self.hidden_file(), self.covers_file());
         let mut hidden = Hidden::read(&file);
+        let mut covers = Covers::read(&covers_file);
         let mut undo = Undo::default();
-        let show: Vec<PathBuf> = planned.iter().flat_map(|p| p.change.show.clone()).collect();
-        let hide: Vec<PathBuf> = planned.iter().flat_map(|p| p.change.hide.clone()).collect();
-        let mut done = Ok(());
-        for png in pngs(&show) {
-            done = hidden.unhide(&png);
-            if done.is_err() {
-                break;
+        let changes = planned.iter().map(|p| &p.change);
+        let show: Vec<PathBuf> = changes.clone().flat_map(|c| c.show.clone()).collect();
+        let hide: Vec<PathBuf> = changes.clone().flat_map(|c| c.hide.clone()).collect();
+        let uncover: Vec<PathBuf> = changes.clone().flat_map(|c| c.uncover.clone()).collect();
+        let cover: Vec<Plan> = changes.flat_map(|c| c.cover.clone()).collect();
+        let done = (|| -> Result<(), Error> {
+            for png in pngs(&show) {
+                hidden.unhide(&png)?;
+                undo.hide.push(png);
             }
-            undo.hide.push(png);
-        }
-        if done.is_ok() {
-            for png in pngs(&hide) {
-                match hidden.hide(&png) {
-                    Ok(0) => {}
-                    Ok(_) => undo.show.push(png),
-                    Err(problem) => {
-                        done = Err(problem);
-                        break;
-                    }
+            for target in uncover {
+                if let Some(plan) = covers.uncover(&target)? {
+                    undo.covers.push(Step::Cover(plan));
                 }
             }
-        }
+            for png in pngs(&hide) {
+                if hidden.hide(&png)? > 0 {
+                    undo.show.push(png);
+                }
+            }
+            for plan in cover {
+                let target = plan.target.clone();
+                undo.covers.push(match covers.cover(plan)? {
+                    Some(before) => Step::Cover(before),
+                    None => Step::Uncover(target),
+                });
+            }
+            Ok(())
+        })();
         if let Err(problem) = done {
-            let _ = self.put_back(&mut hidden, &undo);
-            let written = hidden.write(&file);
+            let _ = self.put_back(&mut hidden, &mut covers, &undo);
+            let written = hidden.write(&file).and(covers.write(&covers_file));
             self.textures_changed();
             return Err(written.err().unwrap_or(problem));
         }
         hidden.write(&file)?;
+        covers.write(&covers_file)?;
         let reviews_file = self.reviews_file();
         let mut reviews = Reviews::read(&reviews_file);
         for planned in planned {
@@ -259,9 +306,16 @@ impl App {
         Ok(undo)
     }
 
-    fn put_back(&self, hidden: &mut Hidden, undo: &Undo) -> Result<(), Error> {
+    /// A cover put back may copy a PNG the action set aside: those come back first.
+    fn put_back(&self, hidden: &mut Hidden, covers: &mut Covers, undo: &Undo) -> Result<(), Error> {
         for png in &undo.show {
             hidden.unhide(png)?;
+        }
+        for step in undo.covers.iter().rev() {
+            match step {
+                Step::Cover(plan) => covers.cover(plan.clone()).map(|_| ())?,
+                Step::Uncover(target) => covers.uncover(target).map(|_| ())?,
+            }
         }
         for png in &undo.hide {
             hidden.hide(png)?;
@@ -317,11 +371,12 @@ impl App {
     }
 
     pub fn undo_textures(&self, undo: &Undo) -> Result<(), Error> {
-        if !undo.hide.is_empty() || !undo.show.is_empty() {
-            let file = self.hidden_file();
+        if undo.changes_files() {
+            let (file, covers_file) = (self.hidden_file(), self.covers_file());
             let mut hidden = Hidden::read(&file);
-            let done = self.put_back(&mut hidden, undo);
-            let written = hidden.write(&file);
+            let mut covers = Covers::read(&covers_file);
+            let done = self.put_back(&mut hidden, &mut covers, undo);
+            let written = hidden.write(&file).and(covers.write(&covers_file));
             self.textures_changed();
             done.and(written)?;
         }

@@ -331,9 +331,9 @@ impl ConflictsView {
         );
     }
 
-    /// What using the focused version would set aside, or why it cannot be used.
+    /// What using the focused version would set aside or cover, or why it cannot be used.
     fn use_said(&self, list: &ConflictList, entry: usize) -> Result<Option<Sentence>, Sentence> {
-        let mut aside = Vec::new();
+        let (mut aside, mut covered) = (Vec::new(), Vec::new());
         for &t in &list.entries[entry].item.members {
             let texture = &list.textures[t].texture;
             let Some(focus) = self.focused_in(texture) else {
@@ -344,25 +344,37 @@ impl ConflictsView {
                     let later = texture.versions.iter().skip(focus + 1);
                     for v in later.filter(|v| !v.hidden) {
                         let name = list.owner(v.owner).name.clone();
-                        if !aside.contains(&name) {
-                            aside.push(name);
+                        let into = match v.packed {
+                            Some(_) => &mut covered,
+                            None => &mut aside,
+                        };
+                        if !into.contains(&name) {
+                            into.push(name);
                         }
                     }
                 }
                 Err(Refused::Packed(owner)) => {
                     let name = list.owner(owner).name.clone();
                     return Err(say!(
-                        "{} includes this texture in its archive. Move the mod earlier to override it.",
+                        "{} has this texture in its archive. Only a version in a PNG file can replace it.",
                         name
                     ));
                 }
             }
         }
-        if aside.is_empty() {
-            return Ok(None);
+        let names =
+            |all: Vec<String>| Sentence::listed(all.into_iter().map(Sentence::from).collect());
+        let mut said = Vec::new();
+        if !aside.is_empty() {
+            said.push(say!("Hides files from {}", names(aside).inside()));
         }
-        let names = Sentence::listed(aside.into_iter().map(Sentence::from).collect());
-        Ok(Some(say!("Hides files from {}", names.inside())))
+        if !covered.is_empty() {
+            said.push(say!(
+                "Copies it into {} to replace the archived version",
+                names(covered).inside()
+            ));
+        }
+        Ok((!said.is_empty()).then(|| Sentence::joined(". ", said)))
     }
 
     pub(super) fn action_bar(
