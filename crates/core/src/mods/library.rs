@@ -79,6 +79,7 @@ impl Installed {
             (k.patches, named("patches")),
             (k.assemblies, named("code")),
             (k.textures, named("textures")),
+            (k.langs, named("translations")),
         ]
         .iter()
         .filter(|(present, _)| *present)
@@ -111,8 +112,10 @@ fn content_folders(mod_root: &Path) -> Vec<(String, PathBuf)> {
             }
             let name = entry.file_name().to_string_lossy().to_lowercase();
             match name.as_str() {
-                "defs" | "patches" | "assemblies" | "textures" => found.push((name, entry.path())),
-                "about" | "source" | "languages" | "sounds" | ".git" => {}
+                "defs" | "patches" | "assemblies" | "textures" | "languages" => {
+                    found.push((name, entry.path()))
+                }
+                "about" | "source" | "sounds" | ".git" => {}
                 _ => pending.push(entry.path()),
             }
         }
@@ -141,6 +144,7 @@ fn kinds(mod_root: &Path) -> Kinds {
             "defs" => found.defs = true,
             "patches" => found.patches = true,
             "assemblies" => found.assemblies |= !loadfolders::dlls(&dir).is_empty(),
+            "languages" => found.langs = true,
             _ => found.textures = true,
         }
     }
