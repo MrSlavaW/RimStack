@@ -257,7 +257,7 @@ pub const TERMS: [(&str, &str); 13] = [
 ];
 
 /// The category names as `LoadOrder` gives them, in category order.
-pub const CATEGORY_NAMES: [&str; 10] = [
+pub const CATEGORY_NAMES: [&str; 11] = [
     "Loaders",
     "Game and DLC",
     "Libraries",
@@ -268,9 +268,10 @@ pub const CATEGORY_NAMES: [&str; 10] = [
     "Interface",
     "Gameplay & performance",
     "Loads last",
+    "Translations",
 ];
 
-pub const CATEGORY_ICONS: [&str; 10] = [
+pub const CATEGORY_ICONS: [&str; 11] = [
     "plug",
     "gamepad-2",
     "library",
@@ -281,11 +282,12 @@ pub const CATEGORY_ICONS: [&str; 10] = [
     "layout-dashboard",
     "sliders-horizontal",
     "arrow-down-to-line",
+    "languages",
 ];
 
 /// The number of each category in `categoryColours`, and its own swatch: what is kept stays right
 /// when a category is added between others.
-const COLOUR_NUMBERS: [usize; 10] = [0, 1, 2, 3, 4, 5, 9, 6, 7, 8];
+const COLOUR_NUMBERS: [usize; 11] = [0, 1, 2, 3, 4, 5, 9, 6, 7, 8, 10];
 
 pub fn own_swatch(category: usize) -> (&'static str, &'static str, &'static str) {
     SWATCHES[COLOUR_NUMBERS[category.min(COLOUR_NUMBERS.len() - 1)]]
@@ -707,6 +709,14 @@ mod tests {
         kept.category_colours = kept.painted(category("Sound"), "Lime");
         assert_eq!(kept.category_colours, "5=Rose,6=Sky,9=Lime");
         assert_eq!(kept.swatch_of(category("Sound")), Some("Lime"));
+        // Translations was given the next free number, so neither the kept
+        // colours nor Loads last's own shift.
+        assert_eq!(own_swatch(category("Translations")).0, "Coral");
+        assert_eq!(own_swatch(category("Loads last")).0, "Grey");
+        assert_eq!(
+            kept.painted(category("Translations"), "Violet"),
+            "5=Rose,6=Sky,9=Lime,10=Violet"
+        );
     }
 
     fn at(text_scale: f32) -> Theme {

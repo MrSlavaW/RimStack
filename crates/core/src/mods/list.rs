@@ -19,10 +19,11 @@ pub enum Category {
     Interface,
     Tweaks,
     Last,
+    Translations,
 }
 
 impl Category {
-    pub const ALL: [Category; 10] = [
+    pub const ALL: [Category; 11] = [
         Category::Loaders,
         Category::Game,
         Category::Libraries,
@@ -33,6 +34,7 @@ impl Category {
         Category::Interface,
         Category::Tweaks,
         Category::Last,
+        Category::Translations,
     ];
 
     pub fn from_label(label: &str) -> Option<Self> {
@@ -59,6 +61,7 @@ impl Category {
             Category::Interface => "interface",
             Category::Tweaks => "tweaks",
             Category::Last => "last",
+            Category::Translations => "translations",
         }
     }
 
@@ -80,6 +83,7 @@ impl Category {
             Category::Interface => "Interface",
             Category::Tweaks => "Gameplay & performance",
             Category::Last => "Loads last",
+            Category::Translations => "Translations",
         }
     }
 }
