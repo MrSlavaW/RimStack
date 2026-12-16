@@ -20,7 +20,7 @@ mod drawn;
 mod listing;
 pub use act::{Planned, Undo};
 pub use drawn::Drawn;
-pub use listing::{Counts, Faint, Filters, Narrow};
+pub use listing::{ByReview, Counts, Faint, Filters, Narrow};
 pub use reviews::State;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -342,7 +342,7 @@ impl App {
         list.reviewed = list
             .entries
             .iter()
-            .filter(|e| e.state == State::Reviewed)
+            .filter(|e| e.state.is_reviewed())
             .count();
         list.overrides = list.entries.iter().filter(|e| e.overridden).count();
         Some(list)

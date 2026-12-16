@@ -184,7 +184,7 @@ fn texture_row(
         .w(width)
         .h(height)
         .cursor_pointer()
-        .when(shown.state == State::Reviewed && !current, |d| {
+        .when(shown.state.is_reviewed() && !current, |d| {
             d.opacity(theme::DIMMED)
         })
         .child(

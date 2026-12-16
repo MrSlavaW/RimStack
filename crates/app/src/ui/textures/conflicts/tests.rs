@@ -172,7 +172,7 @@ pub(super) fn id_of(opened: &mut Opened, folder: &str) -> rimstack_core::mods::l
 }
 
 #[test]
-fn hide_reviewed_drops_reviewed_rows() {
+fn to_review_drops_reviewed_rows() {
     let mut opened = opened(1.0, &first_window, false);
     assert_eq!(
         listed(&mut opened),
@@ -184,7 +184,9 @@ fn hide_reviewed_drops_reviewed_rows() {
         .update(|cx| opened.view.read(cx).list().unwrap().clone());
     crate::jobs::waiting_here(|| app.keep_current(&list, &[0])).unwrap();
     opened.cx.update(|_| app.textures_changed());
-    filtered(&mut opened, |f| f.hide_reviewed = true);
+    filtered(&mut opened, |f| {
+        f.by_review = crate::workspace::textures::conflict_list::ByReview::ToReview
+    });
     read(&mut opened);
     assert_eq!(listed(&mut opened).len(), 1);
 }

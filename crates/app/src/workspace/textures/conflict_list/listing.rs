@@ -11,6 +11,14 @@ pub enum Narrow {
     Pair(ModId, ModId),
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ByReview {
+    #[default]
+    All,
+    ToReview,
+    Reviewed,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filters {
     pub text: String,
@@ -19,7 +27,7 @@ pub struct Filters {
     /// Three versions or more.
     pub many: bool,
     pub changed: bool,
-    pub hide_reviewed: bool,
+    pub by_review: ByReview,
     pub overrides: bool,
 }
 
@@ -113,7 +121,11 @@ impl ConflictList {
                     && (!filters.faint || self.faint(e, faint) == Some(true))
                     && (!filters.many || self.many(e))
                     && (!filters.changed || matches!(entry.state, State::Changed(_)))
-                    && (!filters.hide_reviewed || entry.state != State::Reviewed)
+                    && match filters.by_review {
+                        ByReview::All => true,
+                        ByReview::ToReview => !entry.state.is_reviewed(),
+                        ByReview::Reviewed => entry.state.is_reviewed(),
+                    }
                     && (!filters.overrides || entry.overridden)
             })
             .collect()
@@ -129,7 +141,7 @@ impl ConflictList {
             faint: faints.map(|all| all.into_iter().filter(|f| *f).count()),
             many: count(&|e| self.many(e)),
             changed: count(&|e| matches!(self.entries[e].state, State::Changed(_))),
-            reviewed: count(&|e| self.entries[e].state == State::Reviewed),
+            reviewed: count(&|e| self.entries[e].state.is_reviewed()),
         }
     }
 }

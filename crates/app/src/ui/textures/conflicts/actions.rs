@@ -6,7 +6,9 @@ use crate::ui::button::Btn;
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{TextSized, label};
 use crate::words::put;
-use crate::workspace::textures::conflict_list::{ConflictList, Filters, Planned, State, Undo};
+use crate::workspace::textures::conflict_list::{
+    ByReview, ConflictList, Filters, Planned, State, Undo,
+};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
@@ -38,12 +40,18 @@ impl ConflictsView {
         let count = self.listed.len();
         (1..count)
             .map(|step| self.listed[(self.chosen + step) % count])
-            .find(|&e| list.entries[e].state != State::Reviewed)
+            .find(|&e| !list.entries[e].state.is_reviewed())
             .map(|e| list.entries[e].item.key.clone())
     }
 
-    /// After an action: the next entry to review, or the list is done.
-    fn move_on(&mut self, list: &ConflictList) {
+    /// After an action: the next entry to review, or the list is done; after one decided again,
+    /// or among the reviewed, the next listed.
+    fn move_on(&mut self, list: &ConflictList, again: bool) {
+        if again || self.filters.by_review == ByReview::Reviewed {
+            let next = self.listed.get(self.chosen + 1);
+            self.want = next.map(|&e| list.entries[e].item.key.clone());
+            return;
+        }
         match self.next_to_review(list) {
             Some(key) => self.want = Some(key),
             None => self.done = true,
@@ -83,7 +91,7 @@ impl ConflictsView {
         };
         let listed = self.listed.iter().copied();
         listed
-            .filter(|&e| list.entries[e].state != State::Reviewed)
+            .filter(|&e| !list.entries[e].state.is_reviewed())
             .collect()
     }
 
@@ -106,6 +114,7 @@ impl ConflictsView {
             return;
         };
         self.acting = true;
+        let again = entries.len() == 1 && list.entries[entries[0]].state.is_reviewed();
         let app = crate::ui::app(cx);
         let held = list.clone();
         let keys: Vec<String> = entries
@@ -119,20 +128,63 @@ impl ConflictsView {
             move |view: &mut Self, kept, cx| {
                 view.acting = false;
                 match kept {
-                    Ok(undo) => {
+                    Ok((undo, marked)) => {
                         let mut list = view.list.clone().unwrap_or(list);
                         let changed = std::sync::Arc::make_mut(&mut list);
                         for now in changed.entries.iter_mut() {
-                            if keys.contains(&now.item.key) && now.state != State::Reviewed {
-                                now.state = State::Reviewed;
+                            let Some(at) = keys.iter().position(|k| *k == now.item.key) else {
+                                continue;
+                            };
+                            if !now.state.is_reviewed() {
                                 changed.reviewed += 1;
                             }
+                            now.state = State::Reviewed(marked[at].clone());
                         }
                         view.list = Some(list.clone());
-                        view.move_on(&list);
+                        view.move_on(&list, again);
                         view.relist();
                         view.follow(cx);
                         view.offer_undo(said, undo, cx);
+                    }
+                    Err(problem) => failed(&problem, cx),
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    /// Marks the texture looked at not reviewed, and stays on it while it is listed.
+    pub fn review_again(&mut self, cx: &mut Context<Self>) {
+        let Some((list, entry)) = self.looked_at().filter(|_| !self.acting) else {
+            return;
+        };
+        if !list.entries[entry].state.is_reviewed() {
+            return;
+        }
+        self.acting = true;
+        let app = crate::ui::app(cx);
+        let held = list.clone();
+        let key = list.entries[entry].item.key.clone();
+        crate::jobs::run(
+            "review texture again",
+            cx,
+            move || app.forget_reviews(&held, &[entry]),
+            move |view: &mut Self, forgot, cx| {
+                view.acting = false;
+                match forgot {
+                    Ok(undo) => {
+                        let mut list = view.list.clone().unwrap_or(list);
+                        let changed = std::sync::Arc::make_mut(&mut list);
+                        let now = changed.entries.iter_mut().find(|e| e.item.key == key);
+                        if let Some(now) = now.filter(|e| e.state.is_reviewed()) {
+                            now.state = State::New;
+                            changed.reviewed = changed.reviewed.saturating_sub(1);
+                        }
+                        view.list = Some(list);
+                        view.done = false;
+                        view.relist();
+                        view.follow(cx);
+                        view.offer_undo(say!("Marked to review again"), undo, cx);
                     }
                     Err(problem) => failed(&problem, cx),
                 }
@@ -148,7 +200,7 @@ impl ConflictsView {
         };
         let owner = list.owner(self.survey.focus).key.clone();
         self.acting = true;
-        self.move_on(&list);
+        self.move_on(&list, list.entries[entry].state.is_reviewed());
         let app = crate::ui::app(cx);
         crate::jobs::run(
             "use texture",
@@ -315,6 +367,14 @@ impl ConflictsView {
             _ => None,
         };
         let mods_differ = !in_use;
+        let review = match &list.entries[entry].state {
+            State::Reviewed(review) => Some(say!(
+                "You chose {} on {}.",
+                chosen_name(list, &review.chose),
+                crate::workspace::logs::day(review.at)
+            )),
+            _ => None,
+        };
         div()
             .flex()
             .flex_none()
@@ -326,7 +386,7 @@ impl ConflictsView {
             .border_t_1()
             .border_color(c.edge)
             .child(
-                Btn::new("conflicts-keep", put(&say!("Keep current")))
+                Btn::new("conflicts-keep", put(&say!("Keep {}", used.clone())))
                     .primary()
                     .enabled(!self.acting)
                     .tip(put(&say!("Mark as reviewed and continue (Space)")))
@@ -359,6 +419,16 @@ impl ConflictsView {
                     .on_click(cx.listener(|view, _, _, cx| view.start_preferring(cx))),
                 )
             })
+            .when(review.is_some(), |d| {
+                d.child(
+                    Btn::new("conflicts-review-again", put(&say!("Review again")))
+                        .enabled(!self.acting)
+                        .on_click(cx.listener(|view, _, _, cx| view.review_again(cx))),
+                )
+            })
+            .when_some(review, |d, review| {
+                d.child(wrapped(theme, theme.small(), c.ink2, put(&review)))
+            })
             .when_some(note, |d, (note, colour)| {
                 d.child(wrapped(theme, theme.small(), colour, note))
             })
@@ -379,14 +449,7 @@ impl ConflictsView {
         let c = &theme.colours;
         let first = list.entries[entry].item.members[0];
         let texture = &list.textures[first].texture;
-        let named = |key: &str| {
-            let owner = list.owners.iter().find(|o| o.key == key);
-            owner.map_or_else(|| key.to_string(), |o| o.name.clone())
-        };
-        let chose = match was.chose.is_empty() {
-            true => list.game.name.clone(),
-            false => named(&was.chose),
-        };
+        let chose = chosen_name(list, &was.chose);
         let now = list
             .owner(texture.versions[texture.in_use].owner)
             .name
@@ -505,13 +568,13 @@ impl ConflictsView {
         let faint = self.faint.clone();
         let faint = move |t: usize, v: usize| faint.as_ref().map(|f| f[t][v]);
         let shown_too = Filters {
-            hide_reviewed: false,
+            by_review: ByReview::All,
             ..f.clone()
         };
         let n = list.listed(self.narrow, &shown_too, &faint).len();
         let said = if list.entries.is_empty() {
             say!("No textures to review")
-        } else if n == 0 {
+        } else if n == 0 || f.by_review == ByReview::Reviewed {
             say!("No texture matches these filters")
         } else if f.sizes {
             say_n!(
@@ -595,7 +658,7 @@ impl ConflictsView {
                                 move |view, _, _, cx| {
                                     let mut filters = Filters {
                                         text: view.filters.text.clone(),
-                                        hide_reviewed: view.filters.hide_reviewed,
+                                        by_review: view.filters.by_review,
                                         ..Filters::default()
                                     };
                                     set(&mut filters);
@@ -604,12 +667,12 @@ impl ConflictsView {
                             )),
                         )
                     })
-                    .when(f.hide_reviewed, |d| {
+                    .when(f.by_review == ByReview::ToReview, |d| {
                         d.child(
                             Btn::new("conflicts-show-reviewed", put(&say!("Show reviewed")))
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     let filters = Filters {
-                                        hide_reviewed: false,
+                                        by_review: ByReview::All,
                                         ..view.filters.clone()
                                     };
                                     view.set_filters(filters, cx);
@@ -631,6 +694,15 @@ impl ConflictsView {
             )
             .into_any_element()
     }
+}
+
+/// The name of the mod a review chose, by its key: the game's when empty.
+fn chosen_name(list: &ConflictList, key: &str) -> String {
+    if key.is_empty() {
+        return list.game.name.clone();
+    }
+    let owner = list.owners.iter().find(|o| o.key == key);
+    owner.map_or_else(|| key.to_string(), |o| o.name.clone())
 }
 
 /// A text that wraps: the layout checks measure a text on one line, so only its overlaps count.

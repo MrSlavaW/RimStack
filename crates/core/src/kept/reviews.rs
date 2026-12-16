@@ -19,9 +19,15 @@ pub struct Review {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
     New,
-    Reviewed,
+    Reviewed(Review),
     /// What it was when reviewed.
     Changed(Review),
+}
+
+impl State {
+    pub fn is_reviewed(&self) -> bool {
+        matches!(self, State::Reviewed(_))
+    }
 }
 
 /// By the item's key: a texture's name, or a set's base with `*`.
@@ -65,7 +71,7 @@ impl Reviews {
     pub fn state(&self, key: &str, fingerprint: u64) -> State {
         match self.by_key.get(key) {
             None => State::New,
-            Some(review) if review.fingerprint == fingerprint => State::Reviewed,
+            Some(review) if review.fingerprint == fingerprint => State::Reviewed(review.clone()),
             Some(review) => State::Changed(review.clone()),
         }
     }
@@ -73,6 +79,11 @@ impl Reviews {
     /// The review it replaces, to put back on Undo.
     pub fn mark(&mut self, key: &str, review: Review) -> Option<Review> {
         self.by_key.insert(key.to_string(), review)
+    }
+
+    /// The review it drops, to put back on Undo.
+    pub fn forget(&mut self, key: &str) -> Option<Review> {
+        self.by_key.remove(key)
     }
 
     pub fn restore(&mut self, key: &str, was: Option<Review>) {
@@ -122,12 +133,24 @@ mod tests {
     fn a_review_matches_only_its_fingerprint() {
         let mut reviews = Reviews::default();
         assert_eq!(reviews.mark("x/dog*", review(7)), None);
-        assert_eq!(reviews.state("x/dog*", 7), State::Reviewed);
+        assert_eq!(reviews.state("x/dog*", 7), State::Reviewed(review(7)));
         assert_eq!(reviews.state("x/dog*", 8), State::Changed(review(7)));
         assert_eq!(reviews.state("x/cat", 7), State::New);
         assert_eq!(reviews.mark("x/dog*", review(9)), Some(review(7)));
         reviews.restore("x/dog*", None);
         assert_eq!(reviews.state("x/dog*", 9), State::New);
+    }
+
+    #[test]
+    fn a_forgotten_review_is_new_and_put_back_as_it_was() {
+        let mut reviews = Reviews::default();
+        reviews.mark("x/dog*", review(7));
+        let was = reviews.forget("x/dog*");
+        assert_eq!(was, Some(review(7)));
+        assert_eq!(reviews.state("x/dog*", 7), State::New);
+        assert_eq!(reviews.forget("x/dog*"), None);
+        reviews.restore("x/dog*", was);
+        assert_eq!(reviews.state("x/dog*", 7), State::Reviewed(review(7)));
     }
 
     #[test]

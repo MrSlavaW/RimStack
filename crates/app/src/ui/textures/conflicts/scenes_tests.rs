@@ -1,7 +1,7 @@
 use super::Narrow;
 use super::tests::{Opened, Shape, first_window, id_of, opened, settle};
 use crate::ui::widgets::watch;
-use crate::workspace::textures::conflict_list::Filters;
+use crate::workspace::textures::conflict_list::{ByReview, Filters};
 
 fn drawn_after(text_scale: f32, window: Shape<'_>, set: fn(&mut Opened)) -> Vec<watch::Seen> {
     let mut opened = opened(text_scale, window, false);
@@ -49,7 +49,7 @@ fn the_conflicts_filtered_and_narrowed_fit() {
                 view.narrow_to(Narrow::Mod(id), cx);
                 let filters = Filters {
                     sizes: true,
-                    hide_reviewed: true,
+                    by_review: ByReview::ToReview,
                     ..Filters::default()
                 };
                 view.set_filters(filters, cx);
@@ -74,6 +74,33 @@ fn the_end_of_the_list_fits() {
         }
         let view = opened.view.clone();
         settle(&mut opened.cx, move |cx| view.read(cx).done());
+    });
+}
+
+#[test]
+fn a_reviewed_texture_fits() {
+    both_windows("Conflicts, one reviewed", 12, |opened| {
+        let view = opened.view.clone();
+        settle(&mut opened.cx, move |cx| {
+            view.read(cx).survey.drawn.is_some()
+        });
+        let view = opened.view.clone();
+        opened
+            .cx
+            .update(|cx| view.update(cx, |view, cx| view.keep_current(cx)));
+        let moved = view.clone();
+        settle(&mut opened.cx, move |cx| moved.read(cx).chosen == 1);
+        opened.cx.update(|cx| {
+            view.update(cx, |view, cx| {
+                view.look_at(0, cx);
+                view.focus_on("fixture.mod038", cx);
+            })
+        });
+        settle(&mut opened.cx, move |cx| {
+            let view = view.read(cx);
+            let looked = view.survey.of.as_ref();
+            looked.is_some_and(|(e, l)| l.entries[*e].state.is_reviewed())
+        });
     });
 }
 

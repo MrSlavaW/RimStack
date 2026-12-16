@@ -5,7 +5,7 @@ use crate::ui::field::Field;
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{TextSized, icon, label, watched};
 use crate::words::put;
-use crate::workspace::textures::conflict_list::{ConflictList, Filters, Mode, Narrow};
+use crate::workspace::textures::conflict_list::{ByReview, ConflictList, Filters, Mode, Narrow};
 use gpui::{
     AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement, Role,
     SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder,
@@ -58,6 +58,7 @@ impl ConflictsView {
                 .render(theme, window, cx),
             )
             .child(self.browse_switch(cx))
+            .child(self.review_switch(cx))
             .child(self.checks(theme, cx))
             .child(div().h(theme::GAP_HAIR).bg(c.edge))
             .into_any_element()
@@ -226,11 +227,27 @@ impl ConflictsView {
             }))
     }
 
+    fn review_switch(&self, cx: &mut Context<Self>) -> Choice {
+        const WAYS: [ByReview; 3] = [ByReview::All, ByReview::ToReview, ByReview::Reviewed];
+        let ways =
+            [say!("All"), say!("To review"), say!("Reviewed")].map(|s| SharedString::from(put(&s)));
+        let at = WAYS.iter().position(|&w| w == self.filters.by_review);
+        Choice::new("conflicts-by-review", ways.to_vec(), at.unwrap_or(0))
+            .title(put(&say!("Show")))
+            .on_pick(crate::ui::act(cx, |view: &mut Self, at: usize, _, cx| {
+                let filters = Filters {
+                    by_review: WAYS[at.min(2)],
+                    ..view.filters.clone()
+                };
+                view.set_filters(filters, cx);
+            }))
+    }
+
     fn checks(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let counts = &self.counts;
         let f = &self.filters;
         let measuring = put(&say!("Measuring…"));
-        let checks: [Check; 5] = [
+        let checks: [Check; 4] = [
             (
                 "sizes",
                 put(&say!("Different sizes")),
@@ -258,13 +275,6 @@ impl ConflictsView {
                 f.changed,
                 counts.changed.to_string(),
                 |f| f.changed = !f.changed,
-            ),
-            (
-                "hide-reviewed",
-                put(&say!("Hide reviewed")),
-                f.hide_reviewed,
-                counts.reviewed.to_string(),
-                |f| f.hide_reviewed = !f.hide_reviewed,
             ),
         ];
         div()

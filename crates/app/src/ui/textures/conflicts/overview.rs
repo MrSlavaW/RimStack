@@ -4,7 +4,7 @@ use super::ConflictsView;
 use crate::ui::rows::{bar, rows};
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{TextSized, icon, label, watched};
-use crate::workspace::textures::conflict_list::{ConflictList, State};
+use crate::workspace::textures::conflict_list::ConflictList;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Pixels,
     StatefulInteractiveElement, Styled, canvas, div, img, prelude::FluentBuilder, px,
@@ -152,7 +152,7 @@ impl ConflictsView {
                                         .w(side)
                                         .gap(theme::GAP_SMALL)
                                         .cursor_pointer()
-                                        .when(shown.state == State::Reviewed && !current, |d| {
+                                        .when(shown.state.is_reviewed() && !current, |d| {
                                             d.opacity(theme::DIMMED)
                                         })
                                         .child(

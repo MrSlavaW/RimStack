@@ -91,7 +91,7 @@ fn using_a_middle_version_sets_aside_only_later_ones_and_undo_restores_them() {
     assert!(!file(&tmp, "c", ROCK).exists());
     let after = gathered(&app);
     assert_eq!(after.textures[0].texture.in_use, 1);
-    assert_eq!(after.entries[0].state, State::Reviewed);
+    assert!(after.entries[0].state.is_reviewed());
     assert!(after.entries[0].overridden);
     assert_eq!((after.reviewed, after.overrides), (1, 1));
 
@@ -107,11 +107,29 @@ fn keep_current_renames_nothing_and_marks_reviewed() {
     let (tmp, app) = installed();
     three_rocks(&tmp, &app);
     let list = gathered(&app);
-    let undo = app.keep_current(&list, &[0]).unwrap();
+    let (undo, _) = app.keep_current(&list, &[0]).unwrap();
     assert!(file(&tmp, "c", ROCK).is_file());
-    assert_eq!(gathered(&app).entries[0].state, State::Reviewed);
+    assert!(gathered(&app).entries[0].state.is_reviewed());
     app.undo_textures(&undo).unwrap();
     assert_eq!(gathered(&app).entries[0].state, State::New);
+}
+
+#[test]
+fn a_review_says_whose_version_was_kept_and_is_forgotten_until_undone() {
+    let (tmp, app) = installed();
+    three_rocks(&tmp, &app);
+    let (_, marked) = app.keep_current(&gathered(&app), &[0]).unwrap();
+    let kept = gathered(&app);
+    assert_eq!(kept.entries[0].state, State::Reviewed(marked[0].clone()));
+    assert_eq!(marked[0].chose, "ann.c");
+    let undo = app.forget_reviews(&kept, &[0]).unwrap();
+    assert!(file(&tmp, "c", ROCK).is_file());
+    assert_eq!(gathered(&app).entries[0].state, State::New);
+    app.undo_textures(&undo).unwrap();
+    assert_eq!(
+        gathered(&app).entries[0].state,
+        State::Reviewed(marked[0].clone())
+    );
 }
 
 #[test]
@@ -123,8 +141,8 @@ fn a_review_with_a_set_aside_version_stays_reviewed() {
         &[("a", &[(ROCK, b"rock a")]), ("b", &[(ROCK, b"rock b")])],
     );
     app.use_version(&gathered(&app), 0, "ann.a").unwrap();
-    assert_eq!(gathered(&app).entries[0].state, State::Reviewed);
-    assert_eq!(gathered(&app).entries[0].state, State::Reviewed);
+    assert!(gathered(&app).entries[0].state.is_reviewed());
+    assert!(gathered(&app).entries[0].state.is_reviewed());
 }
 
 fn rewritten(path: &Path, bytes: &[u8]) {
@@ -144,7 +162,7 @@ fn a_review_survives_identical_files_rewritten() {
     three_rocks(&tmp, &app);
     app.keep_current(&gathered(&app), &[0]).unwrap();
     rewritten(&file(&tmp, "b", ROCK), b"rock b");
-    assert_eq!(gathered(&app).entries[0].state, State::Reviewed);
+    assert!(gathered(&app).entries[0].state.is_reviewed());
 }
 
 #[test]
@@ -377,7 +395,7 @@ fn filters_narrow_the_list_and_count_what_each_would_keep() {
     app.keep_current(&list, &[dog.unwrap()]).unwrap();
     let list = gathered(&app);
     let hide = Filters {
-        hide_reviewed: true,
+        by_review: ByReview::ToReview,
         ..Filters::default()
     };
     let shown: Vec<String> = list
@@ -386,6 +404,13 @@ fn filters_narrow_the_list_and_count_what_each_would_keep() {
         .map(|&e| list.entries[e].item.key.clone())
         .collect();
     assert_eq!(shown, ["things/rock", "things/wall"]);
+    let only = Filters {
+        by_review: ByReview::Reviewed,
+        ..Filters::default()
+    };
+    let reviewed = list.listed(Narrow::Everything, &only, &none);
+    assert_eq!(reviewed.len(), 1);
+    assert_eq!(list.entries[reviewed[0]].item.key, "dog*");
     let faint_rock = |t: usize, _: usize| Some(list.textures[t].texture.name == "things/rock");
     let faint = Filters {
         faint: true,
@@ -534,9 +559,9 @@ fn several_textures_are_kept_at_once_and_undone_at_once() {
     );
     let list = gathered(&app);
     assert_eq!(list.entries.len(), 2);
-    let undo = app.keep_current(&list, &[0, 1]).unwrap();
+    let (undo, _) = app.keep_current(&list, &[0, 1]).unwrap();
     let kept = gathered(&app);
-    assert!(kept.entries.iter().all(|e| e.state == State::Reviewed));
+    assert!(kept.entries.iter().all(|e| e.state.is_reviewed()));
     app.undo_textures(&undo).unwrap();
     assert!(gathered(&app).entries.iter().all(|e| e.state == State::New));
 }

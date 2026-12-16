@@ -173,12 +173,7 @@ fn a_texture_kept_while_the_list_was_read_again_is_the_one_marked() {
         let list = opened.view.read(cx).list().unwrap().clone();
         list.entries
             .iter()
-            .map(|e| {
-                (
-                    e.item.key.clone(),
-                    e.state == crate::workspace::textures::conflict_list::State::Reviewed,
-                )
-            })
+            .map(|e| (e.item.key.clone(), e.state.is_reviewed()))
             .collect()
     });
     for (key, reviewed) in states {

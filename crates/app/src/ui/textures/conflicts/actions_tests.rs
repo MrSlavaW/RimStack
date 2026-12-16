@@ -1,5 +1,5 @@
 use super::tests::{Opened, first_window, opened, settle};
-use crate::workspace::textures::conflict_list::{Filters, State};
+use crate::workspace::textures::conflict_list::{ByReview, Filters, State};
 
 fn key_looked_at(opened: &mut Opened) -> String {
     opened.cx.update(|cx| {
@@ -66,7 +66,7 @@ fn keep_current_marks_reviewed_and_moves_on() {
         .update(|cx| view.update(cx, |view, cx| view.keep_current(cx)));
     let view = opened.view.clone();
     settle(&mut opened.cx, move |cx| view.read(cx).chosen == 1);
-    assert_eq!(state_of(&mut opened, "things/item/rocket"), State::Reviewed);
+    assert!(state_of(&mut opened, "things/item/rocket").is_reviewed());
     assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
 }
 
@@ -213,4 +213,108 @@ fn a_version_is_opened_from_its_menu_and_its_folder_where_it_has_one() {
             false => assert_eq!(texts, [name.as_str(), "Open image", "Open folder"]),
         }
     }
+}
+
+fn keep(opened: &mut Opened) {
+    let view = opened.view.clone();
+    let place = opened.cx.update(|cx| view.read(cx).chosen);
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.keep_current(cx)));
+    settle(&mut opened.cx, move |cx| {
+        let view = view.read(cx);
+        view.chosen != place || view.done()
+    });
+}
+
+#[test]
+fn a_reviewed_texture_says_what_was_chosen_and_is_reviewed_again() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    keep(&mut opened);
+    look_at(&mut opened, "things/item/rocket");
+    let said = texts(&mut opened);
+    assert!(said.iter().any(|t| t.starts_with("You chose ")), "{said:?}");
+    assert!(said.iter().any(|t| t == "Review again"), "{said:?}");
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.review_again(cx)));
+    settle(&mut opened.cx, move |cx| {
+        let list = view.read(cx).list().unwrap().clone();
+        let rocket = list
+            .entries
+            .iter()
+            .find(|e| e.item.key == "things/item/rocket");
+        rocket.unwrap().state == State::New
+    });
+    assert_eq!(key_looked_at(&mut opened), "things/item/rocket");
+    let said = texts(&mut opened);
+    assert!(!said.iter().any(|t| t == "Review again"), "{said:?}");
+}
+
+#[test]
+fn among_the_reviewed_keeping_moves_to_the_next_listed() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    keep(&mut opened);
+    keep(&mut opened);
+    let view = opened.view.clone();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.set_filters(
+                Filters {
+                    by_review: ByReview::Reviewed,
+                    ..Filters::default()
+                },
+                cx,
+            )
+        })
+    });
+    look_at(&mut opened, "things/item/rocket");
+    keep(&mut opened);
+    assert!(!opened.cx.update(|cx| view.read(cx).done()));
+    assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
+}
+
+#[test]
+fn deciding_a_reviewed_texture_again_moves_on_without_ending_the_list() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    keep(&mut opened);
+    keep(&mut opened);
+    look_at(&mut opened, "things/item/rocket");
+    keep(&mut opened);
+    let view = opened.view.clone();
+    assert!(!opened.cx.update(|cx| view.read(cx).done()));
+    assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
+}
+
+#[test]
+fn reviewed_again_among_the_reviewed_leaves_the_list_for_the_next() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    keep(&mut opened);
+    keep(&mut opened);
+    let view = opened.view.clone();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.set_filters(
+                Filters {
+                    by_review: ByReview::Reviewed,
+                    ..Filters::default()
+                },
+                cx,
+            )
+        })
+    });
+    look_at(&mut opened, "things/item/rocket");
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.review_again(cx)));
+    let waited = view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).listed().len() == 1
+    });
+    assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
 }

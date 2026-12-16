@@ -234,8 +234,12 @@ impl App {
     }
 
     /// Marks each entry reviewed with the version in use, renaming nothing: what the view shows
-    /// of them changes in place.
-    pub fn keep_current(&self, list: &ConflictList, entries: &[usize]) -> Result<Undo, Error> {
+    /// of them changes in place, with the reviews given back by entry.
+    pub fn keep_current(
+        &self,
+        list: &ConflictList,
+        entries: &[usize],
+    ) -> Result<(Undo, Vec<Review>), Error> {
         let in_use = |t: usize| {
             let texture = &list.textures[t].texture;
             list.owner(texture.versions[texture.in_use].owner)
@@ -245,6 +249,7 @@ impl App {
         let file = self.reviews_file();
         let mut reviews = Reviews::read(&file);
         let mut undo = Undo::default();
+        let mut marked = Vec::new();
         for &entry in entries {
             let item = &list.entries[entry].item;
             let review = Review {
@@ -252,8 +257,24 @@ impl App {
                 chose: item.members.first().map(|&t| in_use(t)).unwrap_or_default(),
                 at: crate::workspace::now_secs(),
             };
-            let was = reviews.mark(&item.key, review);
+            let was = reviews.mark(&item.key, review.clone());
             undo.reviews.push((item.key.clone(), was));
+            marked.push(review);
+        }
+        reviews.write(&file)?;
+        Ok((undo, marked))
+    }
+
+    /// Marks each entry not reviewed, renaming nothing.
+    pub fn forget_reviews(&self, list: &ConflictList, entries: &[usize]) -> Result<Undo, Error> {
+        let file = self.reviews_file();
+        let mut reviews = Reviews::read(&file);
+        let mut undo = Undo::default();
+        for &entry in entries {
+            let key = &list.entries[entry].item.key;
+            if let Some(was) = reviews.forget(key) {
+                undo.reviews.push((key.clone(), Some(was)));
+            }
         }
         reviews.write(&file)?;
         Ok(undo)
