@@ -1,14 +1,18 @@
-//! One version over the whole comparison, at a whole zoom; a set's sides side by side.
+//! One version over the whole comparison, at a whole zoom, or every mod's side by side; a set's
+//! sides together, or one alone.
+
+mod side_by_side;
 
 use super::ConflictsView;
 use crate::ui::button::Btn;
+use crate::ui::controls::Choice;
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::label;
 use crate::words::put;
 use crate::workspace::textures::conflict_list::{ConflictList, Used};
 use gpui::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels,
-    ScrollEvent, StatefulInteractiveElement, Styled, StyledImage, canvas, div,
+    ScrollEvent, SharedString, StatefulInteractiveElement, Styled, StyledImage, canvas, div,
     prelude::FluentBuilder, px,
 };
 use rimstack_core::mods::versions::Owner;
@@ -54,8 +58,22 @@ impl ConflictsView {
         }
     }
 
+    /// The file drawn for a member's version: raised where it is faint and raising is on.
+    fn full_file(&self, member: usize, version: usize) -> Option<PathBuf> {
+        let drawn = self.survey.drawn.as_ref()?;
+        let raised = drawn.raised.get(member)?.get(version)?.clone();
+        let raised = raised.filter(|_| self.survey.raise);
+        raised.or_else(|| drawn.files.get(member)?.get(version)?.clone())
+    }
+
+    pub(crate) fn set_side_by_side(&mut self, side_by_side: bool, cx: &mut Context<Self>) {
+        self.full_side_by_side = side_by_side;
+        self.full_zoom = None;
+        cx.notify();
+    }
+
     /// For one side shown alone, using the version shown for it alone.
-    fn use_shown_side(
+    pub(super) fn use_shown_side(
         &self,
         list: &ConflictList,
         entry: usize,
@@ -125,10 +143,6 @@ impl ConflictsView {
             Some(texture.versions[texture.in_use].owner)
         });
         let room = self.full_room.get().size;
-        let zoom = self
-            .full_zoom
-            .unwrap_or_else(|| self.whole_zoom(&list, entry, &shown, room));
-        let use_side = self.use_shown_side(&list, entry, cx);
         let key = match self.full_member.and_then(|m| members.get(m)) {
             Some(&t) => list.textures[t].texture.name.clone(),
             None => list.entries[entry]
@@ -137,6 +151,21 @@ impl ConflictsView {
                 .trim_end_matches('*')
                 .to_string(),
         };
+        let pictures = self
+            .survey
+            .pictures
+            .of(&format!("full:{key}:{}", self.survey.raise), cx);
+        let compared = self
+            .full_side_by_side
+            .then(|| self.side_by_side(theme, &list, entry, room, &pictures, cx));
+        let zoom = match &compared {
+            Some((_, zoom)) => *zoom,
+            None => self
+                .full_zoom
+                .unwrap_or_else(|| self.whole_zoom(&list, entry, &shown, room)),
+        };
+        let compared = compared.map(|(grid, _)| grid);
+        let single = compared.is_none();
         let pixels = shown
             .first()
             .and_then(|&(m, v)| list.textures[members[m]].pixels.get(v).copied().flatten());
@@ -151,21 +180,7 @@ impl ConflictsView {
             ))),
             Some(put(&say!("{} of {}", self.chosen + 1, self.listed.len()))),
         ];
-        let pictures = self
-            .survey
-            .pictures
-            .of(&format!("full:{key}:{}", self.survey.raise), cx);
-        let drawn = self.survey.drawn.clone();
-        let file_of = |m: usize, v: usize| -> Option<PathBuf> {
-            let d = drawn.as_ref()?;
-            let raised = d
-                .raised
-                .get(m)?
-                .get(v)?
-                .clone()
-                .filter(|_| self.survey.raise);
-            raised.or_else(|| d.files.get(m)?.get(v)?.clone())
-        };
+        let shown = if single { shown } else { Vec::new() };
         let sides = shown.iter().map(|&(m, v)| {
             let (w, h) = list.textures[members[m]]
                 .pixels
@@ -178,7 +193,7 @@ impl ConflictsView {
                 .flex_none()
                 .w(size.width)
                 .h(size.height)
-                .when_some(file_of(m, v), |d, file| {
+                .when_some(self.full_file(m, v), |d, file| {
                     d.child(pictures.img(file).size_full().object_fit(ObjectFit::Fill))
                 })
         });
@@ -220,6 +235,15 @@ impl ConflictsView {
                 ))
                 .on_click(cx.listener(move |view, _, _, cx| view.focus_mod(column, cx)))
         });
+        let strip: Vec<_> = strip.collect();
+        let looks = [say!("Single"), say!("Side by side")].map(|s| SharedString::from(put(&s)));
+        let look = Choice::new("full-look", looks.to_vec(), usize::from(!single))
+            .title(put(&say!("Show")))
+            .on_pick(crate::ui::act(cx, |view: &mut Self, at: usize, _, cx| {
+                view.set_side_by_side(at == 1, cx)
+            }));
+        let flag = self.flag(theme, &list, entry, cx);
+        let actions = self.action_bar(theme, &list, entry, cx);
         let whole = self.full_bounds.clone();
         let whole_measured = canvas(
             move |bounds: Bounds<Pixels>, _, _| whole.set(bounds),
@@ -254,7 +278,7 @@ impl ConflictsView {
                                 .map(|f| label(theme, theme.small(), c.ink2, f)),
                         )
                         .child(div().flex_1())
-                        .children(use_side)
+                        .child(look)
                         .child(
                             Btn::new("full-back", put(&say!("Back")))
                                 .tip(put(&say!("All versions (Esc)")))
@@ -274,22 +298,27 @@ impl ConflictsView {
                         .overflow_hidden()
                         .child(measured)
                         .children(sides)
+                        .children(compared)
                         .on_scroll(cx.listener(move |view, event: &ScrollEvent, _, cx| {
                             view.scrolled(event, zoom, cx)
                         })),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .flex_wrap()
-                        .gap(theme::GAP)
-                        .px(theme::GAP_LARGE)
-                        .py(theme::GAP)
-                        .border_t_1()
-                        .border_color(c.edge)
-                        .children(strip),
-                )
+                .when(single, |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .flex_wrap()
+                            .gap(theme::GAP)
+                            .px(theme::GAP_LARGE)
+                            .py(theme::GAP)
+                            .border_t_1()
+                            .border_color(c.edge)
+                            .children(strip),
+                    )
+                })
+                .children(flag)
+                .child(actions)
                 .into_any_element(),
         )
     }

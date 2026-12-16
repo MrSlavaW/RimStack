@@ -3,6 +3,7 @@
 
 mod actions;
 mod caption;
+mod finished;
 mod full;
 mod keys;
 mod mods_list;
@@ -90,6 +91,8 @@ pub struct ConflictsView {
     full: bool,
     /// The side of a set full screen shows alone, opened from its tile.
     full_member: Option<usize>,
+    /// Full screen shows every mod's version side by side, not the focused one alone.
+    full_side_by_side: bool,
     /// Chosen by scrolling in full screen; else the largest whole zoom that fits.
     full_zoom: Option<f32>,
     full_room: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
@@ -155,6 +158,7 @@ impl ConflictsView {
             focus: cx.focus_handle(),
             full: false,
             full_member: None,
+            full_side_by_side: false,
             full_zoom: None,
             full_room: std::rc::Rc::default(),
             full_bounds: std::rc::Rc::default(),

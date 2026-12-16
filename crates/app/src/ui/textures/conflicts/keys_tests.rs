@@ -135,6 +135,21 @@ fn drawn_full(
     text_scale: f32,
     window: super::tests::Shape<'_>,
 ) -> Vec<crate::ui::widgets::watch::Seen> {
+    drawn_full_as(text_scale, window, false)
+}
+
+fn drawn_side_by_side(
+    text_scale: f32,
+    window: super::tests::Shape<'_>,
+) -> Vec<crate::ui::widgets::watch::Seen> {
+    drawn_full_as(text_scale, window, true)
+}
+
+fn drawn_full_as(
+    text_scale: f32,
+    window: super::tests::Shape<'_>,
+    side_by_side: bool,
+) -> Vec<crate::ui::widgets::watch::Seen> {
     let mut opened = opened(text_scale, window, false);
     focused(&mut opened);
     press(&mut opened, "down");
@@ -143,6 +158,10 @@ fn drawn_full(
         waited.read(cx).survey.drawn.is_some()
     });
     press(&mut opened, "enter");
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.set_side_by_side(side_by_side, cx)));
     let draw = |opened: &mut Opened| {
         let view = opened.view.clone();
         opened.cx.update(|cx| view.update(cx, |_, cx| cx.notify()));
@@ -164,6 +183,22 @@ fn drawn_full(
     seen.into_iter()
         .filter(|s| full_only.intersects(&s.bounds))
         .collect()
+}
+
+#[test]
+fn full_screen_side_by_side_fits_at_every_text_size() {
+    crate::ui::layout_checks::check_scene(
+        "Full screen side by side, first window",
+        8,
+        &first_window,
+        drawn_side_by_side,
+    );
+    crate::ui::layout_checks::check_scene(
+        "Full screen side by side, smallest window",
+        8,
+        &|theme| gpui::size(theme.sized(1000.), theme.sized(560.)),
+        drawn_side_by_side,
+    );
 }
 
 #[test]

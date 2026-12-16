@@ -363,3 +363,22 @@ fn a_side_clicked_is_shown_alone_and_used_alone() {
     });
     assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
 }
+
+#[test]
+fn full_screen_side_by_side_keeps_and_moves_on_in_full_screen() {
+    let mut opened = opened(1.0, &first_window, false);
+    look_at(&mut opened, "things/item/rocket");
+    let view = opened.view.clone();
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.full_screen_once_drawn(cx);
+            view.set_side_by_side(true, cx);
+        })
+    });
+    let said = texts(&mut opened);
+    assert!(said.iter().any(|t| t.starts_with("Keep ")), "{said:?}");
+    assert!(said.iter().any(|t| t == "Fixture Mod 036"), "{said:?}");
+    keep(&mut opened);
+    assert!(opened.cx.update(|cx| view.read(cx).full_screen()));
+    assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
+}

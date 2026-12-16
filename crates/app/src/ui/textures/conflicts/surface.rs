@@ -474,7 +474,7 @@ impl ConflictsView {
     }
 
     /// Same when the versions' sizes differ, unless chosen.
-    fn size_shown(&self, list: &ConflictList, entry: usize) -> Size {
+    pub(super) fn size_shown(&self, list: &ConflictList, entry: usize) -> Size {
         self.survey.size.unwrap_or(match list.sizes_differ(entry) {
             true => Size::Same,
             false => Size::True,

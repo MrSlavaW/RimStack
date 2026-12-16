@@ -199,7 +199,7 @@ pub(super) fn versions_count(list: &ConflictList, entry: usize) -> usize {
 }
 
 /// Gold corners: the version the game uses.
-fn crop_marks(theme: &Theme, side: Pixels) -> Vec<gpui::Div> {
+pub(super) fn crop_marks(theme: &Theme, side: Pixels) -> Vec<gpui::Div> {
     let (gold, arm, weight) = (
         theme.colours.brand,
         (side / 6.).min(theme.sized(18.)),
