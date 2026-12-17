@@ -236,7 +236,23 @@ impl App {
             true => previews::made_up_to,
             false => previews::fetch_to,
         };
-        previews::keep(library, answered, kept, &folder, &fetch)
+        let bare: Vec<String> = answered
+            .iter()
+            .filter(|d| d.picture().is_empty())
+            .map(|d| d.id.clone())
+            .collect();
+        let keyed = self.keyed_source().filter(|_| !bare.is_empty());
+        let fuller = keyed.map_or_else(Vec::new, |steam| {
+            steam.details(&bare).unwrap_or_else(|problem| {
+                rimstack_core::problem!("{problem}");
+                Vec::new()
+            })
+        });
+        let answered: Vec<&workshop::Details> = answered
+            .iter()
+            .map(|d| fuller.iter().find(|f| f.id == d.id).unwrap_or(d))
+            .collect();
+        previews::keep(library, &answered, kept, &folder, &fetch)
     }
 
     /// Last time's answer stays when Steam is not reached.

@@ -190,7 +190,7 @@ pub fn lend(library: &mut Library, folder: &Path) {
 /// longer wanted. True when a picture came or went.
 pub fn keep(
     library: &Library,
-    answered: &[Details],
+    answered: &[&Details],
     kept: &mut BTreeMap<String, String>,
     folder: &Path,
     fetch: &(dyn Fn(&str, &Path) -> Result<(), Error> + Sync),
@@ -204,7 +204,7 @@ pub fn keep(
     let mut asked = Vec::new();
     for d in answered.iter().filter(|d| wanted.contains(d.id.as_str())) {
         let there = of_workshop(folder, &d.id).is_file();
-        match d.preview_url.as_str() {
+        match d.picture() {
             "" => gone.push(d.id.clone()),
             url if there && kept.get(&d.id).is_some_and(|k| k == url) => {}
             url => asked.push((d.id.clone(), url.to_string())),
@@ -323,7 +323,7 @@ mod tests {
         };
         let answered = ["1", "2"].map(|id| Details {
             id: id.to_string(),
-            preview_url: format!("https://images.steamusercontent.com/ugc/{id}/"),
+            screenshots: vec![format!("https://images.steamusercontent.com/ugc/{id}/")],
             ..Details::default()
         });
         let asked = std::sync::Mutex::new(Vec::new());
@@ -333,15 +333,33 @@ mod tests {
         };
         let mut kept = BTreeMap::new();
 
-        assert!(keep(&read(), &answered, &mut kept, &folder, &fetch));
-        assert!(!keep(&read(), &answered, &mut kept, &folder, &fetch));
-        assert_eq!(*asked.lock().unwrap(), [answered[0].preview_url.clone()]);
+        assert!(keep(
+            &read(),
+            &answered.each_ref(),
+            &mut kept,
+            &folder,
+            &fetch
+        ));
+        assert!(!keep(
+            &read(),
+            &answered.each_ref(),
+            &mut kept,
+            &folder,
+            &fetch
+        ));
+        assert_eq!(*asked.lock().unwrap(), [answered[0].picture()]);
         let library = read();
         assert_eq!(shown(&library, "1"), Some(of_workshop(&folder, "1")));
         assert_eq!(shown(&library, "2"), Some(picture("2")));
 
         std::fs::write(picture("1"), "").unwrap();
-        assert!(keep(&read(), &answered, &mut kept, &folder, &fetch));
+        assert!(keep(
+            &read(),
+            &answered.each_ref(),
+            &mut kept,
+            &folder,
+            &fetch
+        ));
         assert!(kept.is_empty() && !of_workshop(&folder, "1").exists());
         assert_eq!(shown(&read(), "1"), Some(picture("1")));
     }

@@ -166,6 +166,14 @@ pub struct Details {
 }
 
 impl Details {
+    /// Its own picture, else the first of its extra previews; empty when it has neither.
+    pub fn picture(&self) -> &str {
+        match self.screenshots.first() {
+            Some(first) if self.preview_url.is_empty() => first,
+            _ => &self.preview_url,
+        }
+    }
+
     pub fn refusal(&self) -> Option<Sentence> {
         if self.collection {
             Some(say!("Collection. Add its mods instead."))
