@@ -11,10 +11,12 @@ use rimstack_core::rimworld::workshop::{self, Version};
 use rimstack_core::sources::downloads::{
     self, Asked, Behind, Named, OnDisk, Origin, Replaceable, Repository,
 };
+use rimstack_core::sources::previews;
 use rimstack_core::{say, say_n};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -214,8 +216,31 @@ impl App {
         }
     }
 
+    pub(super) fn workshop_pictures_dir(&self) -> PathBuf {
+        self.data_dir().join("workshopPictures")
+    }
+
+    /// Blocks on the network. True when the mods are to be read again to show the change.
+    pub(super) fn keep_pictures(
+        &self,
+        library: &Library,
+        answered: &[workshop::Details],
+        kept: &mut BTreeMap<String, String>,
+    ) -> bool {
+        let folder = self.workshop_pictures_dir();
+        if let Err(e) = std::fs::create_dir_all(&folder) {
+            rimstack_core::problem!("{}", Error::file(&folder, e));
+            return false;
+        }
+        let fetch = match self.fixture {
+            true => previews::made_up_to,
+            false => previews::fetch_to,
+        };
+        previews::keep(library, answered, kept, &folder, &fetch)
+    }
+
     /// Last time's answer stays when Steam is not reached.
-    pub fn check_updates(&self) -> Result<Updates, Error> {
+    pub fn check_updates(self: &Arc<Self>) -> Result<Updates, Error> {
         let loaded = self.library();
         let (library, _) = loaded.as_ref().as_ref().map_err(Clone::clone)?;
         let mut kept = self.last_check();
@@ -243,6 +268,9 @@ impl App {
         }
         if !asked.is_empty() {
             kept.answered(&asked, &now, &unasked, super::now_secs());
+        }
+        if self.keep_pictures(library, &now, &mut kept.pictures) {
+            self.rescan_soon();
         }
         let problem = problem.map(|problem| problem.sentence().clone());
         let before = std::mem::replace(&mut kept.checkouts, self.checkouts_asked(library));

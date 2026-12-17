@@ -49,7 +49,7 @@ impl About {
     }
 }
 
-/// A mod's `About/About.xml` and its preview, `About/Preview.png` or a JPEG of that name,
+/// A mod's `About/About.xml` and its preview, `About/Preview` as a PNG, JPEG, GIF or WebP,
 /// whatever their case; each folder is listed once.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Located {
@@ -65,9 +65,15 @@ pub fn located(mod_root: &Path) -> Located {
     let file = |name: &str| entry_named(&inside, name).filter(|p| p.is_file());
     Located {
         about: file("About.xml"),
-        preview: ["Preview.png", "Preview.jpg", "Preview.jpeg"]
-            .iter()
-            .find_map(|name| file(name)),
+        preview: [
+            "Preview.png",
+            "Preview.jpg",
+            "Preview.jpeg",
+            "Preview.gif",
+            "Preview.webp",
+        ]
+        .iter()
+        .find_map(|name| file(name)),
     }
 }
 
@@ -393,6 +399,10 @@ Second line.</description>
         let about = tmp.path().join("about");
         std::fs::create_dir(&about).unwrap();
         assert_eq!(preview(tmp.path()), None);
+        std::fs::write(about.join("preview.webp"), b"").unwrap();
+        assert_eq!(preview(tmp.path()), Some(about.join("preview.webp")));
+        std::fs::write(about.join("preview.gif"), b"").unwrap();
+        assert_eq!(preview(tmp.path()), Some(about.join("preview.gif")));
         std::fs::write(about.join("preview.jpg"), b"").unwrap();
         assert_eq!(preview(tmp.path()), Some(about.join("preview.jpg")));
         std::fs::write(about.join("PREVIEW.png"), b"").unwrap();

@@ -18,6 +18,8 @@ pub struct LastCheck {
     /// Asked and not answered: unlisted by their authors, which Steam answers only to a login.
     pub unanswered: BTreeSet<String>,
     pub checkouts: BTreeMap<String, Remote>,
+    /// The address of each Workshop picture kept for a mod without one, by Workshop id.
+    pub pictures: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +130,7 @@ mod tests {
                     },
                 ),
             ]),
+            pictures: BTreeMap::from([("100".to_string(), "https://x/p".to_string())]),
         };
         check.write(&file).unwrap();
         assert_eq!(LastCheck::read(&file), check);

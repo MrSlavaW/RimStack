@@ -476,7 +476,7 @@ impl App {
 
     fn install(&self) -> Arc<install::Install> {
         self.install
-            .get(|| install::Install::of(Arc::new(self.find_paths())))
+            .get(|| install::Install::of(Arc::new(self.find_paths()), self.workshop_pictures_dir()))
     }
 
     pub fn paths(&self) -> Arc<paths::Paths> {
@@ -563,7 +563,7 @@ impl App {
     pub fn rescan(&self) {
         loop {
             let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
-            let fresh = install::Install::of(self.paths()).read_all();
+            let fresh = install::Install::of(self.paths(), self.workshop_pictures_dir()).read_all();
             match self.keep_reading(mine, fresh) {
                 Kept::Yes => break,
                 Kept::Older => return,
@@ -601,7 +601,8 @@ impl App {
     /// Everything is in place before anyone is told.
     pub fn reread_folders(&self) {
         let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
-        let fresh = install::Install::of(Arc::new(self.find_paths())).read_all();
+        let fresh = install::Install::of(Arc::new(self.find_paths()), self.workshop_pictures_dir())
+            .read_all();
         let on_disk = fresh.on_disk();
         let mut stored = self.install_stored.held();
         *stored = (*stored).max(mine);
@@ -881,7 +882,7 @@ pub(crate) mod tests {
     fn a_reading_begun_before_the_one_kept_is_dropped_and_one_of_other_folders_read_again() {
         let (_tmp, app) = installed();
         let paths = app.paths();
-        let reading = || install::Install::of(paths.clone());
+        let reading = || install::Install::of(paths.clone(), app.workshop_pictures_dir());
         assert_eq!(app.keep_reading(2, reading()), Kept::Yes);
         assert_eq!(app.keep_reading(1, reading()), Kept::Older);
         app.reread_folders();

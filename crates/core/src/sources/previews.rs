@@ -1,5 +1,10 @@
 use crate::base::error::Error;
+use crate::mods::library::{Installed, Library};
+use crate::rimworld::paths::Source;
+use crate::rimworld::workshop::Details;
 use crate::said;
+use crate::sources::downloads;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 const LARGEST: u64 = 4 << 20;
@@ -79,6 +84,11 @@ fn get(url: &str, folder: &Path, largest: u64) -> Result<PathBuf, Error> {
         }
         return Ok(path);
     }
+    download(url, &path, largest)?;
+    Ok(path)
+}
+
+fn download(url: &str, path: &Path, largest: u64) -> Result<(), Error> {
     let failed = crate::base::web::steam_failed;
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     let mut response = AGENT
@@ -87,8 +97,7 @@ fn get(url: &str, folder: &Path, largest: u64) -> Result<PathBuf, Error> {
         .call()
         .map_err(crate::base::web::failed)?;
     let bytes = crate::base::web::read_bytes(&mut response, largest).map_err(failed)?;
-    crate::base::atomic_file::write(&path, bytes)?;
-    Ok(path)
+    crate::base::atomic_file::write(path, bytes)
 }
 
 /// For the fixture, which never reaches the network: a plain 16 by 9 picture in the colour the
@@ -110,15 +119,19 @@ pub fn made_up_in_text(url: &str, folder: &Path) -> Result<PathBuf, Error> {
 fn painted(url: &str, folder: &Path) -> Result<PathBuf, Error> {
     let path = folder.join(file_name(url));
     if !path.is_file() {
-        let hash = file_name(url).into_bytes();
-        let colour = [hash[0], hash[1], hash[2]].map(|b| 80 + b % 120);
-        let mut bytes = b"P6\n16 9\n255\n".to_vec();
-        for _ in 0..16 * 9 {
-            bytes.extend(colour);
-        }
-        crate::base::atomic_file::write(&path, bytes)?;
+        paint(url, &path)?;
     }
     Ok(path)
+}
+
+fn paint(url: &str, path: &Path) -> Result<(), Error> {
+    let hash = file_name(url).into_bytes();
+    let colour = [hash[0], hash[1], hash[2]].map(|b| 80 + b % 120);
+    let mut bytes = b"P6\n16 9\n255\n".to_vec();
+    for _ in 0..16 * 9 {
+        bytes.extend(colour);
+    }
+    crate::base::atomic_file::write(path, bytes)
 }
 
 pub fn trim(folder: &Path, cap: u64) {
@@ -141,6 +154,95 @@ pub fn trim(folder: &Path, cap: u64) {
             total -= size;
         }
     }
+}
+
+/// Where Steam's picture of a Workshop mod with none of its own is kept, by its Workshop id.
+pub fn of_workshop(folder: &Path, id: &str) -> PathBuf {
+    folder.join(format!("{id}.img"))
+}
+
+/// The Workshop mods, and copies of them, whose folder holds no picture.
+fn pictureless<'a>(library: &'a Library, folder: &Path) -> HashSet<&'a str> {
+    let from_steam = |m: &&Installed| m.source == Source::Workshop || downloads::is_copy(m);
+    let own = |m: &&Installed| m.preview.as_ref().is_some_and(|p| !p.starts_with(folder));
+    let mods = library.installed.iter().filter(from_steam);
+    mods.filter(|m| !own(m))
+        .map(|m| m.folder.as_str())
+        .collect()
+}
+
+/// Each mod without a picture of its own is shown with the one `keep` fetched for it.
+pub fn lend(library: &mut Library, folder: &Path) {
+    let lent: HashSet<String> = pictureless(library, folder)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    for m in &mut library.installed {
+        let kept = of_workshop(folder, &m.folder);
+        if lent.contains(&m.folder) && kept.is_file() {
+            m.preview = Some(kept);
+        }
+    }
+}
+
+/// Fetches Steam's picture of each mod without one of its own that `answered` names, unless
+/// `kept` (Workshop id to the picture's address) holds it already, and lets go of those no
+/// longer wanted. True when a picture came or went.
+pub fn keep(
+    library: &Library,
+    answered: &[Details],
+    kept: &mut BTreeMap<String, String>,
+    folder: &Path,
+    fetch: &(dyn Fn(&str, &Path) -> Result<(), Error> + Sync),
+) -> bool {
+    let wanted = pictureless(library, folder);
+    let mut gone: Vec<String> = kept
+        .keys()
+        .filter(|id| !wanted.contains(id.as_str()))
+        .cloned()
+        .collect();
+    let mut asked = Vec::new();
+    for d in answered.iter().filter(|d| wanted.contains(d.id.as_str())) {
+        let there = of_workshop(folder, &d.id).is_file();
+        match d.preview_url.as_str() {
+            "" => gone.push(d.id.clone()),
+            url if there && kept.get(&d.id).is_some_and(|k| k == url) => {}
+            url => asked.push((d.id.clone(), url.to_string())),
+        }
+    }
+    for id in &gone {
+        kept.remove(id);
+        let _ = std::fs::remove_file(of_workshop(folder, id));
+    }
+    use rayon::prelude::*;
+    let fetched: Vec<(String, String)> = asked
+        .into_par_iter()
+        .filter(|(id, url)| match fetch(url, &of_workshop(folder, id)) {
+            Ok(()) => true,
+            Err(problem) => {
+                crate::problem!("{problem}");
+                false
+            }
+        })
+        .collect();
+    let came = !fetched.is_empty();
+    kept.extend(fetched);
+    came || !gone.is_empty()
+}
+
+/// Downloads anew, from Steam only.
+pub fn fetch_to(url: &str, to: &Path) -> Result<(), Error> {
+    if !is_steam_image(url) {
+        return Err(Error::refused(said!("previews are only loaded from Steam")));
+    }
+    download(url, to, LARGEST)
+}
+
+pub fn made_up_to(url: &str, to: &Path) -> Result<(), Error> {
+    if !is_steam_image(url) {
+        return Err(Error::refused(said!("previews are only loaded from Steam")));
+    }
+    paint(url, to)
 }
 
 #[cfg(test)]
@@ -189,6 +291,59 @@ mod tests {
         ];
         assert!(yes.iter().all(|url| is_steam_image(url)));
         assert!(no.iter().all(|url| !is_steam_image(url)));
+    }
+
+    #[test]
+    fn a_workshop_mod_without_a_picture_is_shown_with_steam_s_until_it_has_its_own() {
+        use crate::mods::library::{build, scan};
+        use crate::rimworld::paths::ModRoot;
+        let tmp = tempfile::tempdir().unwrap();
+        let (workshop, folder) = (tmp.path().join("294100"), tmp.path().join("pictures"));
+        std::fs::create_dir_all(&folder).unwrap();
+        let picture = |id: &str| workshop.join(id).join("About/Preview.png");
+        for id in ["1", "2"] {
+            let about = workshop.join(id).join("About");
+            std::fs::create_dir_all(&about).unwrap();
+            let xml = format!("<ModMetaData><packageId>a.m{id}</packageId></ModMetaData>");
+            std::fs::write(about.join("About.xml"), xml).unwrap();
+        }
+        std::fs::write(picture("2"), "").unwrap();
+        let read = || {
+            let root = ModRoot {
+                path: workshop.clone(),
+                source: Source::Workshop,
+            };
+            let mut library = build(scan(&[root]), &[], "1.6");
+            lend(&mut library, &folder);
+            library
+        };
+        let shown = |library: &Library, id: &str| {
+            let m = library.installed.iter().find(|m| m.folder == id);
+            m.and_then(|m| m.preview.clone())
+        };
+        let answered = ["1", "2"].map(|id| Details {
+            id: id.to_string(),
+            preview_url: format!("https://images.steamusercontent.com/ugc/{id}/"),
+            ..Details::default()
+        });
+        let asked = std::sync::Mutex::new(Vec::new());
+        let fetch = |url: &str, to: &Path| {
+            asked.lock().unwrap().push(url.to_string());
+            made_up_to(url, to)
+        };
+        let mut kept = BTreeMap::new();
+
+        assert!(keep(&read(), &answered, &mut kept, &folder, &fetch));
+        assert!(!keep(&read(), &answered, &mut kept, &folder, &fetch));
+        assert_eq!(*asked.lock().unwrap(), [answered[0].preview_url.clone()]);
+        let library = read();
+        assert_eq!(shown(&library, "1"), Some(of_workshop(&folder, "1")));
+        assert_eq!(shown(&library, "2"), Some(picture("2")));
+
+        std::fs::write(picture("1"), "").unwrap();
+        assert!(keep(&read(), &answered, &mut kept, &folder, &fetch));
+        assert!(kept.is_empty() && !of_workshop(&folder, "1").exists());
+        assert_eq!(shown(&read(), "1"), Some(picture("1")));
     }
 
     #[test]
