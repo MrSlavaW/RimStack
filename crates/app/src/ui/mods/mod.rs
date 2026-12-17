@@ -365,19 +365,22 @@ impl Mods {
             });
     }
 
-    /// How many mods Sort would move, counted off the window's thread once the list is quiet.
+    /// How many mods Sort would move, counted off the window's thread once the files are read;
+    /// the last count stays until then.
     fn count_sort_moves(&mut self, cx: &mut Context<Self>) {
-        const QUIET: std::time::Duration = std::time::Duration::from_millis(400);
         let list = self.list.read(cx);
-        let count = list.order.sort_count().filter(|_| list.files_read);
-        let Some(count) = count else {
+        let files_read = list.files_read;
+        let Some(count) = list.order.sort_count() else {
             self.counting.cancel();
             self.edit_list(cx, |list, _| list.sort_pending = 0);
             return;
         };
+        if !files_read {
+            self.counting.cancel();
+            return;
+        }
         let app = super::app(cx);
-        self.counting.run_after(
-            QUIET,
+        self.counting.run(
             "sort count",
             cx,
             move |_| count.moves(&app),

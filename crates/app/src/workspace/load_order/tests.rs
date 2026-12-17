@@ -810,6 +810,25 @@ fn times_the_mods_tab_on_this_machines_install() {
     time("set_filter a", &mut || order.set_filter("a"));
     time("set_filter ''", &mut || order.set_filter(""));
     time("sync", &mut || order.sync(&app));
+    let read_files = |what: &str, order: &LoadOrder| {
+        let members = order.files_to_read(&app).unwrap_or_default();
+        let started = std::time::Instant::now();
+        app.read_active_files(members);
+        eprintln!("{what}: {:?}", started.elapsed());
+    };
+    read_files("files read, first", &order);
+    let added: Vec<ModId> = order
+        .rows(&app, Side::Inactive)
+        .iter()
+        .filter(|r| !r.is_header)
+        .filter_map(|r| r.mod_id)
+        .take(5)
+        .collect();
+    order.take_all(&app, Side::Inactive, &added, None);
+    read_files("files read, 5 mods added", &order);
+    time("sort count", &mut || {
+        let _ = order.sort_count().map(|count| count.moves(&app));
+    });
 }
 
 #[test]
