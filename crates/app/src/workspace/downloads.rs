@@ -236,23 +236,29 @@ impl App {
             true => previews::made_up_to,
             false => previews::fetch_to,
         };
-        let bare: Vec<String> = answered
-            .iter()
-            .filter(|d| d.picture().is_empty())
-            .map(|d| d.id.clone())
-            .collect();
-        let keyed = self.keyed_source().filter(|_| !bare.is_empty());
-        let fuller = keyed.map_or_else(Vec::new, |steam| {
-            steam.details(&bare).unwrap_or_else(|problem| {
-                rimstack_core::problem!("{problem}");
-                Vec::new()
-            })
-        });
-        let answered: Vec<&workshop::Details> = answered
-            .iter()
-            .map(|d| fuller.iter().find(|f| f.id == d.id).unwrap_or(d))
-            .collect();
-        previews::keep(library, &answered, kept, &folder, &fetch)
+        let elsewhere = |bare: &[String]| match (self.fixture, self.keyed_source()) {
+            (true, _) => Vec::new(),
+            (false, Some(steam)) => match steam.details(bare) {
+                Ok(found) => {
+                    let url = |id: &String| {
+                        let d = found.iter().find(|d| d.id == *id);
+                        d.map(|d| d.picture().to_string())
+                            .filter(|url| !url.is_empty())
+                    };
+                    bare.iter().map(|id| (id.clone(), Ok(url(id)))).collect()
+                }
+                Err(problem) => {
+                    let failed = |id: &String| (id.clone(), Err(problem.clone()));
+                    bare.iter().map(failed).collect()
+                }
+            },
+            (false, None) => {
+                use rayon::prelude::*;
+                let one = |id: &String| (id.clone(), previews::on_workshop_page(id));
+                bare.par_iter().map(one).collect()
+            }
+        };
+        previews::keep(library, answered, kept, &folder, &fetch, &elsewhere)
     }
 
     /// Last time's answer stays when Steam is not reached.

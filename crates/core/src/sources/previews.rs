@@ -185,34 +185,52 @@ pub fn lend(library: &mut Library, folder: &Path) {
     }
 }
 
+/// Asked for the ids Steam answered without a picture: the address of another one of each,
+/// `None` for a mod with none at all.
+pub type Elsewhere<'a> = dyn Fn(&[String]) -> Vec<(String, Result<Option<String>, Error>)> + 'a;
+
 /// Fetches Steam's picture of each mod without one of its own that `answered` names, unless
-/// `kept` (Workshop id to the picture's address) holds it already, and lets go of those no
-/// longer wanted. True when a picture came or went.
+/// `kept` (Workshop id to the picture's address, empty for a mod with none anywhere) holds it
+/// already, and lets go of those no longer wanted. True when a picture came or went.
 pub fn keep(
     library: &Library,
-    answered: &[&Details],
+    answered: &[Details],
     kept: &mut BTreeMap<String, String>,
     folder: &Path,
     fetch: &(dyn Fn(&str, &Path) -> Result<(), Error> + Sync),
+    elsewhere: &Elsewhere,
 ) -> bool {
     let wanted = pictureless(library, folder);
-    let mut gone: Vec<String> = kept
+    let gone: Vec<String> = kept
         .keys()
         .filter(|id| !wanted.contains(id.as_str()))
         .cloned()
         .collect();
-    let mut asked = Vec::new();
-    for d in answered.iter().filter(|d| wanted.contains(d.id.as_str())) {
-        let there = of_workshop(folder, &d.id).is_file();
-        match d.picture() {
-            "" => gone.push(d.id.clone()),
-            url if there && kept.get(&d.id).is_some_and(|k| k == url) => {}
-            url => asked.push((d.id.clone(), url.to_string())),
-        }
-    }
     for id in &gone {
         kept.remove(id);
         let _ = std::fs::remove_file(of_workshop(folder, id));
+    }
+    let held = |id: &str, url: &str| {
+        let there = || of_workshop(folder, id).is_file();
+        kept.get(id)
+            .is_some_and(|k| k == url && (url.is_empty() || there()))
+    };
+    let mut asked = Vec::new();
+    let mut bare = Vec::new();
+    for d in answered.iter().filter(|d| wanted.contains(d.id.as_str())) {
+        match d.picture() {
+            "" if kept.contains_key(&d.id) => {}
+            "" => bare.push(d.id.clone()),
+            url if held(&d.id, url) => {}
+            url => asked.push((d.id.clone(), url.to_string())),
+        }
+    }
+    for (id, found) in elsewhere(&bare) {
+        match found {
+            Ok(Some(url)) => asked.push((id, url)),
+            Ok(None) => drop(kept.insert(id, String::new())),
+            Err(problem) => crate::problem!("{problem}"),
+        }
     }
     use rayon::prelude::*;
     let fetched: Vec<(String, String)> = asked
@@ -228,6 +246,32 @@ pub fn keep(
     let came = !fetched.is_empty();
     kept.extend(fetched);
     came || !gone.is_empty()
+}
+
+/// The first of the extra pictures a Workshop page shows, as Steam keeps it. Only the id is
+/// sent. Blocks on the network.
+pub fn on_workshop_page(id: &str) -> Result<Option<String>, Error> {
+    let page = format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}");
+    let mut answer = crate::base::web::community_agent()
+        .get(&page)
+        .call()
+        .map_err(crate::base::web::failed)?;
+    let status = answer.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(crate::base::web::steam_failed(status));
+    }
+    let text = crate::base::web::read_text(&mut answer, crate::base::web::MOST_STEAM_ANSWER)
+        .map_err(crate::base::web::failed)?;
+    Ok(first_screenshot(&text))
+}
+
+/// The page lists them as `rgFullScreenshotURLs = [ { 'previewid' : '…', 'url': '…' }, … ];`,
+/// each address asking for a size after its `?`.
+fn first_screenshot(page: &str) -> Option<String> {
+    let list = page.split_once("rgFullScreenshotURLs = [")?.1;
+    let list = &list[..list.find("];")?];
+    let url = list.split_once("'url': '")?.1.split(['\'', '?']).next()?;
+    is_steam_image(url).then(|| url.to_string())
 }
 
 /// Downloads anew, from Steam only.
@@ -248,6 +292,7 @@ pub fn made_up_to(url: &str, to: &Path) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
     #[test]
     fn a_picture_of_a_description_may_be_on_any_named_https_host() {
@@ -301,7 +346,7 @@ mod tests {
         let (workshop, folder) = (tmp.path().join("294100"), tmp.path().join("pictures"));
         std::fs::create_dir_all(&folder).unwrap();
         let picture = |id: &str| workshop.join(id).join("About/Preview.png");
-        for id in ["1", "2"] {
+        for id in ["1", "2", "3", "4"] {
             let about = workshop.join(id).join("About");
             std::fs::create_dir_all(&about).unwrap();
             let xml = format!("<ModMetaData><packageId>a.m{id}</packageId></ModMetaData>");
@@ -321,47 +366,56 @@ mod tests {
             let m = library.installed.iter().find(|m| m.folder == id);
             m.and_then(|m| m.preview.clone())
         };
-        let answered = ["1", "2"].map(|id| Details {
+        let url = |id: &str| format!("https://images.steamusercontent.com/ugc/{id}/");
+        let answered = ["1", "2", "3", "4"].map(|id| Details {
             id: id.to_string(),
-            screenshots: vec![format!("https://images.steamusercontent.com/ugc/{id}/")],
+            screenshots: (id != "3" && id != "4")
+                .then(|| url(id))
+                .into_iter()
+                .collect(),
             ..Details::default()
         });
-        let asked = std::sync::Mutex::new(Vec::new());
+        let (fetched, asked) = (Mutex::new(Vec::new()), Mutex::new(Vec::new()));
         let fetch = |url: &str, to: &Path| {
-            asked.lock().unwrap().push(url.to_string());
+            fetched.lock().unwrap().push(url.to_string());
             made_up_to(url, to)
         };
+        let elsewhere = |ids: &[String]| {
+            asked.lock().unwrap().extend_from_slice(ids);
+            let found = |id: &String| (id == "3").then(|| url(id));
+            ids.iter().map(|id| (id.clone(), Ok(found(id)))).collect()
+        };
         let mut kept = BTreeMap::new();
+        let mut keep =
+            |library: &Library| keep(library, &answered, &mut kept, &folder, &fetch, &elsewhere);
 
-        assert!(keep(
-            &read(),
-            &answered.each_ref(),
-            &mut kept,
-            &folder,
-            &fetch
-        ));
-        assert!(!keep(
-            &read(),
-            &answered.each_ref(),
-            &mut kept,
-            &folder,
-            &fetch
-        ));
-        assert_eq!(*asked.lock().unwrap(), [answered[0].picture()]);
+        assert!(keep(&read()));
+        assert!(!keep(&read()));
+        assert_eq!(*fetched.lock().unwrap(), [url("1"), url("3")]);
+        assert_eq!(*asked.lock().unwrap(), ["3", "4"]);
         let library = read();
         assert_eq!(shown(&library, "1"), Some(of_workshop(&folder, "1")));
         assert_eq!(shown(&library, "2"), Some(picture("2")));
+        assert_eq!(shown(&library, "3"), Some(of_workshop(&folder, "3")));
+        assert_eq!(shown(&library, "4"), None);
 
         std::fs::write(picture("1"), "").unwrap();
-        assert!(keep(
-            &read(),
-            &answered.each_ref(),
-            &mut kept,
-            &folder,
-            &fetch
-        ));
-        assert!(kept.is_empty() && !of_workshop(&folder, "1").exists());
+        assert!(keep(&read()));
+        assert!(!of_workshop(&folder, "1").exists());
         assert_eq!(shown(&read(), "1"), Some(picture("1")));
+    }
+
+    #[test]
+    fn the_first_full_size_screenshot_is_read_from_a_workshop_page() {
+        let page = "var rgScreenshotURLs = {\n'7': 'https://images.steamusercontent.com/ugc/1/A/?imw=637'\n};\n\
+            var rgFullScreenshotURLs = [\n{ 'previewid' : '7', 'url': 'https://images.steamusercontent.com/ugc/1/A/?imw=5000&imh=5000' },\n\
+            { 'previewid' : '8', 'url': 'https://images.steamusercontent.com/ugc/2/B/?imw=5000' },\n];";
+        assert_eq!(
+            first_screenshot(page).as_deref(),
+            Some("https://images.steamusercontent.com/ugc/1/A/")
+        );
+        assert_eq!(first_screenshot("var rgFullScreenshotURLs = [\n];"), None);
+        assert_eq!(first_screenshot("<html></html>"), None);
     }
 
     #[test]

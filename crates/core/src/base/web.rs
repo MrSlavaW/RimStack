@@ -20,6 +20,17 @@ pub(crate) fn steam_agent() -> ureq::Agent {
     AGENT.get_or_init(|| agent(FILE)).clone()
 }
 
+/// For steamcommunity.com's pages: a status is answered, not failed.
+pub(crate) fn community_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(ANSWER))
+        .http_status_as_error(false)
+        // Steam's site answers 429 to whatever calls itself "ureq/…" (seen 2026-12-13).
+        .user_agent(ureq::config::AutoHeaderValue::None)
+        .build()
+        .into()
+}
+
 pub(crate) fn read_text(
     response: &mut ureq::http::Response<ureq::Body>,
     limit: u64,

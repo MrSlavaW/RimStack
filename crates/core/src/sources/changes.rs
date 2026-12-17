@@ -169,13 +169,7 @@ pub enum NotesProblem {
 pub fn fetch_steam_notes(workshop_id: &str) -> Result<Vec<Note>, NotesProblem> {
     let url = format!("https://steamcommunity.com/sharedfiles/filedetails/changelog/{workshop_id}");
     let failed = |e: ureq::Error| NotesProblem::Failed(format!("steamcommunity.com: {e}"));
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(crate::base::web::ANSWER))
-        .http_status_as_error(false)
-        // Steam's site answers 429 to whatever calls itself "ureq/…" (seen 2026-12-13).
-        .user_agent(ureq::config::AutoHeaderValue::None)
-        .build()
-        .into();
+    let agent = crate::base::web::community_agent();
     let mut answer = agent.get(&url).call().map_err(failed)?;
     let status = answer.status().as_u16();
     if status == 429 {
