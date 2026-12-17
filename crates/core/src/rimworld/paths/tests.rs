@@ -146,6 +146,31 @@ fn the_folders_of_windows_and_macos_are_found() {
 }
 
 #[test]
+fn macos_local_mods_are_in_the_bundle_up_to_1_6_and_beside_it_from_1_7() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = dunce::canonicalize(tmp.path()).unwrap();
+    let installed = home.join("Library/Application Support/Steam/steamapps/common/RimWorld");
+    let by_hand = Overrides {
+        game: Some(installed.clone()),
+        ..Overrides::default()
+    };
+    for (bundle, version, local) in [
+        ("RimWorldMac.app", "1.6.4871 rev598", "RimWorldMac.app/Mods"),
+        ("RimWorld.app", "1.7.5005 rev1082", "Mods"),
+    ] {
+        let bundle = installed.join(bundle);
+        fs::create_dir_all(bundle.join("Data/Core")).unwrap();
+        fs::write(bundle.join("Version.txt"), version).unwrap();
+        for given in [&Overrides::default(), &by_hand] {
+            let found = detect_on(Os::Mac, &home, &|_| None, given);
+            assert_eq!(found.game.as_ref(), Some(&bundle), "{version}");
+            assert_eq!(found.local_mods(), Some(installed.join(local)), "{version}");
+        }
+        fs::remove_dir_all(&bundle).unwrap();
+    }
+}
+
+#[test]
 fn macos_settings_follow_the_game_s_version_when_both_folders_are_left() {
     let home = tempfile::tempdir().unwrap();
     let support = home.path().join("Library/Application Support");

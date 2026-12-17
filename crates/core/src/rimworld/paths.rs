@@ -14,7 +14,7 @@ const SANDBOXES: [&str; 2] = [".var/app/com.valvesoftware.Steam", "snap/steam/co
 pub enum Source {
     /// `<game>/Data`.
     Official,
-    /// `<game>/Mods`.
+    /// `<game>/Mods`, or beside the Mac bundle from 1.7.
     Local,
     Workshop,
 }
@@ -61,8 +61,16 @@ impl Paths {
         Some(self.config.as_ref()?.join("Config").join("ModsConfig.xml"))
     }
 
+    /// On macOS up to 1.6 the Mods folder is inside the `.app` bundle that holds
+    /// `Data`; from 1.7 it lies beside it.
     pub fn local_mods(&self) -> Option<PathBuf> {
-        Some(self.game.as_ref()?.join("Mods"))
+        let game = self.game.as_ref()?;
+        let bundle = game.extension().is_some_and(|x| x == "app");
+        let holder = match game.parent() {
+            Some(beside) if bundle && !on_unity(self.game_version.as_deref()) => beside,
+            _ => game,
+        };
+        Some(holder.join("Mods"))
     }
 
     /// `<library>/steamapps/workshop/appworkshop_294100.acf`, two folders above the items.
@@ -407,6 +415,7 @@ pub fn detect_on(os: Os, home: &Path, env: Env, overrides: &Overrides) -> Paths 
 
     let given = |path: &Option<PathBuf>| path.as_deref().map(links::through);
     let game = given(&overrides.game)
+        .map(|game| content_root(os, &game))
         .or_else(|| found_game.as_ref().map(|(_, g)| g.clone()))
         .or_else(|| {
             let shops = other_shops(os, home, env);
