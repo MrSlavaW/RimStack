@@ -390,6 +390,31 @@ impl Settings {
                 })))
                 .filled(),
         ));
+        if look.comfortable {
+            let title = put(&say!("Pictures of inactive mods"));
+            rows.push(Row::Line(
+                Line::new(Part::Appearance, "inactive-pictures", title.clone())
+                    .tip(put(&say!(
+                        "A preview beside each inactive mod, when the list has room."
+                    )))
+                    .changed(look.inactive_pictures, |s, _, cx| {
+                        s.keep_look("inactivePictures", "false", cx)
+                    })
+                    .held(
+                        Choice::new(
+                            "inactive-pictures-choice",
+                            said(&[say!("Shown"), say!("Hidden")]),
+                            usize::from(!look.inactive_pictures),
+                        )
+                        .within(Self::choice_room(theme, window))
+                        .title(title)
+                        .on_pick(act(cx, |s, at: usize, _, cx| {
+                            s.keep_look("inactivePictures", ["true", "false"][at], cx)
+                        })),
+                    )
+                    .filled(),
+            ));
+        }
         let dim = report.dim_left_out;
         rows.push(Row::Line(
             Line::new(

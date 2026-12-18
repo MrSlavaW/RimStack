@@ -130,6 +130,7 @@ impl Scroll {
 }
 
 type Draw = Box<dyn Fn(Range<usize>, Pixels, &mut Window, &mut Cx) -> Vec<AnyElement>>;
+type Refit = Box<dyn Fn(Pixels, &mut Window, &mut Cx) -> Option<Rc<[Pixels]>>>;
 
 /// `tops` holds each row's top and, last, the whole height.
 pub fn rows(
@@ -147,6 +148,7 @@ pub fn rows(
         line,
         view,
         draw: Box::new(draw),
+        refit: None,
     }
 }
 
@@ -157,6 +159,19 @@ pub struct Rows {
     line: Pixels,
     view: EntityId,
     draw: Draw,
+    refit: Option<Refit>,
+}
+
+impl Rows {
+    /// Rows whose heights follow their width: `refit` is given it before they are placed, and
+    /// gives their tops anew when they change.
+    pub fn refit(
+        mut self,
+        refit: impl Fn(Pixels, &mut Window, &mut Cx) -> Option<Rc<[Pixels]>> + 'static,
+    ) -> Self {
+        self.refit = Some(Box::new(refit));
+        self
+    }
 }
 
 impl Element for Rows {
@@ -197,6 +212,10 @@ impl Element for Rows {
         window: &mut Window,
         cx: &mut Cx,
     ) -> (Vec<AnyElement>, Hitbox) {
+        let refitted = self.refit.as_ref();
+        if let Some(tops) = refitted.and_then(|refit| refit(bounds.size.width, window, cx)) {
+            self.tops = tops;
+        }
         let total = self.tops.last().copied().unwrap_or_default();
         let gliding = {
             let mut scroll = self.scroll.borrow_mut();

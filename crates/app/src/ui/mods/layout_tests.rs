@@ -289,6 +289,32 @@ fn every_column_fits_in_both_lists() {
     fits("every column", 40, Options::default(), nothing, all, &[]);
 }
 
+#[test]
+fn compact_rows_fit() {
+    let compact: Act = |_, cx| crate::ui::keep_appearance("comfortable", "false", cx);
+    fits(
+        "compact rows",
+        40,
+        Options::default(),
+        nothing,
+        compact,
+        &[],
+    );
+}
+
+#[test]
+fn the_inactive_mods_fit_with_their_pictures() {
+    let pictures: Act = |_, cx| crate::ui::keep_appearance("inactivePictures", "true", cx);
+    fits(
+        "inactive pictures",
+        40,
+        Options::default(),
+        nothing,
+        pictures,
+        &[],
+    );
+}
+
 /// Three Content mods under two tags, one tag split by a mod between its two.
 pub(super) fn tag_apart(mods: &mut Mods, cx: &mut Context<Mods>) {
     let content: Vec<_> = {

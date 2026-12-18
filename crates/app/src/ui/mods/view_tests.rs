@@ -1030,6 +1030,73 @@ fn a_jump_of_the_scroll_bar_finds_the_pictures_decoded_while_idle() {
 }
 
 #[test]
+fn the_inactive_mods_show_their_pictures_once_asked_beside_the_load_orders() {
+    let (_tmp, mut cx, mods) = with_previews();
+    let window = cx.update(|cx| cx.windows()[0]);
+    let settle = |cx: &mut gpui::HeadlessAppContext| {
+        for _ in 0..5 {
+            cx.run_until_parked();
+            cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+    };
+    settle(&mut cx);
+    let thumbs = cx.update(|cx| mods.read(cx).thumbs.clone());
+    let inactive = cx.update(|cx| mods.read(cx).list(Side::Inactive).clone());
+    assert!(!cx.update(|cx| inactive.read(cx).shows_pictures()));
+    let load_orders = thumbs.borrow().decoded();
+    cx.update(|cx| crate::ui::keep_appearance("inactivePictures", "true", cx));
+    settle(&mut cx);
+    assert!(cx.update(|cx| inactive.read(cx).shows_pictures()));
+    assert!(
+        thumbs.borrow().decoded() > load_orders,
+        "the inactive mods' pictures were not decoded"
+    );
+    assert_eq!(thumbs.borrow().awaited_in_view(), 0);
+    let active = cx.update(|cx| mods.read(cx).list(Side::Active).clone());
+    assert!(cx.update(|cx| active.read(cx).shows_pictures()));
+}
+
+#[test]
+fn a_list_too_narrow_for_the_pictures_keeps_its_rows_short() {
+    let (_tmp, mut cx, mods) = with_previews();
+    let window = cx.update(|cx| cx.windows()[0]);
+    let settle = |cx: &mut gpui::HeadlessAppContext| {
+        for _ in 0..5 {
+            cx.run_until_parked();
+            cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+    };
+    cx.update(|cx| crate::ui::keep_appearance("inactivePictures", "true", cx));
+    settle(&mut cx);
+    let inactive = cx.update(|cx| mods.read(cx).list(Side::Inactive).clone());
+    let height =
+        |cx: &mut gpui::HeadlessAppContext| cx.update(|cx| inactive.read(cx).last_row_height());
+    assert!(cx.update(|cx| inactive.read(cx).shows_pictures()));
+    let with_pictures = height(&mut cx);
+    let narrow = |width: f32| {
+        let mods = mods.clone();
+        move |cx: &mut gpui::App| {
+            let width = cx.global::<crate::ui::theme::Theme>().sized(width);
+            mods.update(cx, |mods, cx| {
+                mods.layout.inactive_width = width;
+                cx.notify();
+            })
+        }
+    };
+    cx.update(narrow(200.));
+    settle(&mut cx);
+    assert!(!cx.update(|cx| inactive.read(cx).shows_pictures()));
+    let short = cx.update(|cx| cx.global::<crate::ui::theme::Theme>().row());
+    assert_eq!(height(&mut cx), short);
+    cx.update(narrow(300.));
+    settle(&mut cx);
+    assert!(cx.update(|cx| inactive.read(cx).shows_pictures()));
+    assert_eq!(height(&mut cx), with_pictures);
+}
+
+#[test]
 fn the_pictures_of_the_next_page_are_decoded_before_it_is_scrolled_to() {
     let (_tmp, mut cx, mods) = with_previews();
     let window = cx.update(|cx| cx.windows()[0]);

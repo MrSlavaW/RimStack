@@ -185,10 +185,10 @@ fn ago_widest(window: &Window, theme: &Theme) -> Pixels {
         .fold(px(0.), Pixels::max)
 }
 
-/// What the name gives way to before the list scrolls sideways; `sized` by an edge, it may be
-/// narrower.
-fn name_least(theme: &Theme, sized: bool) -> Pixels {
-    theme.sized(if sized { 90. } else { 160. })
+/// What the name gives way to before the list scrolls sideways; `narrow`, sized by an edge or
+/// beside an inactive mod's picture, it may be narrower.
+fn name_least(theme: &Theme, narrow: bool) -> Pixels {
+    theme.sized(if narrow { 90. } else { 160. })
 }
 
 pub(super) fn columns(
@@ -230,13 +230,6 @@ pub(super) fn columns(
         (true, false) => (theme.sized(28.), view_button.max(theme.sized(44.))),
         (false, _) => (px(0.), px(0.)),
     };
-    let tile = load_order && theme.appearance.comfortable && shown >= theme.sized(420.);
-    let beside_name = theme.sized(13.)
-        + theme::GAP_SMALL * 2.
-        + match tile {
-            true => theme.sized(64.) + theme::GAP_SMALL,
-            false => px(0.),
-        };
     let (around, fixed) = match load_order {
         true => (number + theme::GAP_LARGE, theme::GAP_WIDE + quick),
         false => (px(0.), px(0.)),
@@ -245,16 +238,35 @@ pub(super) fn columns(
         true => shown - fixed - theme::GAP_LARGE,
         false => shown - theme::GAP_WIDE,
     };
-    let beside = theme::GAP_WIDE + around + beside_name + theme::GAP_LARGE * keys.len() as f32;
+    let pictured = super::rows::pictured(theme, side);
+    let name_least = name_least(
+        theme,
+        shared.contains_key("name") || (pictured && !load_order),
+    );
+    let leasts: Vec<Pixels> = keys.iter().map(|key| heading(key)).collect();
+    let icon_room = theme.sized(13.) + theme::GAP_SMALL * 2.;
+    let tile_room = theme.sized(64.) + theme::GAP_SMALL;
+    let gaps = theme::GAP_WIDE + around + theme::GAP_LARGE * keys.len() as f32;
+    let tile = pictured
+        && match load_order {
+            true => shown >= theme.sized(420.),
+            false => {
+                let least = leasts.iter().fold(name_least, |all, width| all + *width);
+                room - gaps - icon_room - tile_room >= least
+            }
+        };
+    let beside_name = match tile {
+        true => icon_room + tile_room,
+        false => icon_room,
+    };
+    let beside = gaps + beside_name;
     let cells = room - beside;
     let as_f64 = |width: Pixels| f64::from(f32::from(width));
-    let name_least = name_least(theme, shared.contains_key("name"));
     let name_natural = widest("name", theme.body()).max(name_least);
     let naturals: Vec<f64> = std::iter::once(name_natural)
         .chain(keys.iter().map(|key| natural(key)))
         .map(as_f64)
         .collect();
-    let leasts: Vec<Pixels> = keys.iter().map(|key| heading(key)).collect();
     let least_all: Vec<f64> = std::iter::once(name_least)
         .chain(leasts.iter().copied())
         .map(as_f64)

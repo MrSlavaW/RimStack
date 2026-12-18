@@ -40,14 +40,20 @@ pub struct Columns {
     pub leasts: Vec<Pixels>,
 }
 
-pub fn height(theme: &Theme, row: &RowView, columns: bool) -> Pixels {
+/// Whether `side`'s rows show a picture when the list has room for it.
+pub fn pictured(theme: &Theme, side: Side) -> bool {
+    let look = &theme.appearance;
+    look.comfortable && (side == Side::Active || look.inactive_pictures)
+}
+
+pub fn height(theme: &Theme, row: &RowView, tiled: bool) -> Pixels {
     if row.is_sub {
         theme.sized(24.)
     } else if row.again {
         theme.sized(22.)
     } else if row.is_header {
         theme.sized(32.)
-    } else if columns && theme.appearance.comfortable {
+    } else if tiled {
         theme.sized(52.).max(theme.row() + theme::GAP_MEDIUM)
     } else {
         theme.row()
@@ -133,13 +139,13 @@ fn hover_buttons(
     side: Side,
     at: usize,
     row: &RowView,
+    tall: Pixels,
     pointed: bool,
     mods: &WeakEntity<Mods>,
 ) -> AnyElement {
     let c = &theme.colours;
     let size = theme.sized(24.);
     let (mod_id, index) = (row.mod_id, row.mod_index);
-    let tall = height(theme, row, side == Side::Active);
     let drawn: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>> = Default::default();
     let placed = drawn.clone();
     let button = |key: &'static str, name: &'static str, tip: String| {
@@ -247,6 +253,7 @@ pub fn ahead(
 pub fn while_idle(
     window: &Window,
     theme: &Theme,
+    side: Side,
     rows: &std::rc::Rc<Vec<RowView>>,
     thumbs: &thumbs::Shared,
     cx: &mut gpui::App,
@@ -256,7 +263,14 @@ pub fn while_idle(
         .filter(|row| !row.is_header && !row.picture.is_empty())
         .map(|row| row.picture.as_str());
     let id = std::rc::Rc::as_ptr(rows) as usize;
-    thumbs::while_idle(thumbs, id, pictures, tile_size(window, theme), cx);
+    thumbs::while_idle(
+        thumbs,
+        side as usize,
+        id,
+        pictures,
+        tile_size(window, theme),
+        cx,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -276,6 +290,7 @@ pub fn row(
     cx: &mut gpui::App,
 ) -> AnyElement {
     let c = &theme.colours;
+    let tall = height(theme, row, columns.is_some_and(|c| c.tile));
     let colour = category_colour(theme, row.category);
     let big_header = row.is_header && !row.is_sub && !row.again;
     let mark = row
@@ -337,7 +352,7 @@ pub fn row(
         .when(!is_header, |d| d.aria_selected(chosen))
         .relative()
         .w_full()
-        .h(height(theme, row, side == Side::Active))
+        .h(tall)
         .child(
             div()
                 .absolute()
@@ -402,7 +417,7 @@ pub fn row(
                 && (pointed || chosen && around.single)
                 && around.buttons
                 && !cx.has_active_drag(),
-            |d| d.child(hover_buttons(theme, side, at, row, pointed, &mods)),
+            |d| d.child(hover_buttons(theme, side, at, row, tall, pointed, &mods)),
         )
         .when_some(
             row.mod_index.filter(|_| around.movable && !is_header),
