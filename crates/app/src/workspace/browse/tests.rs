@@ -177,6 +177,45 @@ fn browse_and_downloads_agree_on_what_is_installed() {
 }
 
 #[test]
+fn browse_hides_subscribed_mods_and_keeps_local_copies_when_asked() {
+    let (tmp, app) = made_up();
+    about(
+        &tmp.path().join("workshop").join(HARMONY),
+        "fixture.harmony",
+        &[],
+    );
+    about(
+        &tmp.path().join("game/Mods").join(STORAGE),
+        "fixture.storage",
+        &[],
+    );
+    app.rescan();
+
+    let mut asked = asked("fixture", Kind::Mod, false);
+    asked.picked.hide_subscribed = true;
+    let found = app.browse_search(&asked, 0, 50).unwrap();
+    assert!(!found.rows.iter().any(|row| row.id == HARMONY));
+    assert!(
+        found
+            .rows
+            .iter()
+            .any(|row| row.id == STORAGE && row.installed)
+    );
+    assert!(found.rows.iter().any(|row| row.id == EXTRAS));
+    let chip = found
+        .sidebar
+        .unwrap()
+        .chips
+        .into_iter()
+        .find(|chip| chip.id == "subscribed")
+        .unwrap();
+    assert_eq!(chip.label.to_string(), "Hiding subscribed mods");
+    asked.picked.clear(&chip.id);
+    let found = app.browse_search(&asked, 0, 50).unwrap();
+    assert!(found.rows.iter().any(|row| row.id == HARMONY));
+}
+
+#[test]
 fn only_what_needs_the_expansions_the_game_has_is_found_when_asked() {
     let (tmp, app) = made_up();
     let royalty = tmp.path().join("game/Data/Royalty");

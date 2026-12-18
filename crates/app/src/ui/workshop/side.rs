@@ -146,6 +146,7 @@ impl Workshop {
                 }))
         };
         let hide_words = put(&say!("Hide mods that need missing DLC"));
+        let hide_subscribed_words = put(&say!("Hide subscribed mods"));
         let content = div()
             .flex()
             .flex_col()
@@ -186,6 +187,26 @@ impl Workshop {
                             .sized_text(theme, theme.small())
                             .text_color(c.ink2)
                             .child(hide_words),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::GAP)
+                    .child(switch(
+                        "hide-subscribed",
+                        facets.hide_subscribed,
+                        hide_subscribed_words.clone(),
+                        |p, on| p.hide_subscribed = on,
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .sized_text(theme, theme.small())
+                            .text_color(c.ink2)
+                            .child(hide_subscribed_words),
                     ),
             )
             .child(

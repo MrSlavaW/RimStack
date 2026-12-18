@@ -198,6 +198,18 @@ impl App {
         ids
     }
 
+    fn subscribed_workshop(&self) -> Vec<String> {
+        let loaded = self.library();
+        let Ok((library, _)) = loaded.as_ref() else {
+            return Vec::new();
+        };
+        library
+            .loadable()
+            .filter(|(_, m)| m.source == Source::Workshop && workshop::is_id(&m.folder))
+            .map(|(_, m)| m.folder.clone())
+            .collect()
+    }
+
     pub(crate) fn marks(&self) -> Marks {
         let recorded = self.steam_record();
         let recorded = recorded.times.keys().map(|id| (id.clone(), None));
@@ -263,9 +275,13 @@ impl App {
         count: usize,
     ) -> Result<Results, Error> {
         let owned = asked.picked.hide_unowned.then(|| self.owned_dlc());
+        let subscribed = asked
+            .picked
+            .hide_subscribed
+            .then(|| self.subscribed_workshop());
         let request = Request {
             query: Query::parse(&asked.text),
-            filters: asked.picked.filters(owned),
+            filters: asked.picked.filters(owned, subscribed),
             sort: asked.sort,
             collections: asked.collections,
             offset,
@@ -332,7 +348,10 @@ impl App {
         ids: Vec<String>,
         picked: &Picked,
     ) -> (Vec<String>, Sidebar) {
-        let filters = picked.filters(picked.hide_unowned.then(|| self.owned_dlc()));
+        let filters = picked.filters(
+            picked.hide_unowned.then(|| self.owned_dlc()),
+            picked.hide_subscribed.then(|| self.subscribed_workshop()),
+        );
         let among = Index::new(ids.iter().filter_map(|id| source.entry(id)).collect());
         let everything = Query::default();
         let kept = among.search(&everything, &filters, Order::Newest, 0, ids.len());

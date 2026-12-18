@@ -259,6 +259,14 @@ impl Steam {
     }
 
     fn allowed(&self, request: &Request, file: &Details) -> bool {
+        if request
+            .filters
+            .subscribed
+            .as_ref()
+            .is_some_and(|subscribed| subscribed.contains(&file.id))
+        {
+            return false;
+        }
         let Some(index) = &self.index else {
             return true;
         };
@@ -576,6 +584,9 @@ mod tests {
             ids(&steam, &request("storage", Sort::Relevance)),
             ["3100000001", "3100000002"]
         );
+        let mut hide_subscribed = request("storage", Sort::Relevance);
+        hide_subscribed.filters.subscribed = Some(vec!["3100000001".into()]);
+        assert_eq!(ids(&steam, &hide_subscribed), ["3100000002"]);
         let mut scenario = request("", Sort::Relevance);
         scenario.filters = Filters {
             include_tags: vec!["Scenario".into(), "1.6".into()],
