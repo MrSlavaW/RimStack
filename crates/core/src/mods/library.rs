@@ -5,6 +5,8 @@ use crate::base::translate::named;
 use crate::base::versions::latest;
 use crate::said;
 
+use crate::base::locks::Held;
+use crate::base::stamp::FolderStamp;
 use crate::mods::conflicts;
 use crate::mods::list::{Category, Mod};
 use crate::rimworld::about::{self, About};
@@ -16,8 +18,9 @@ use crate::rimworld::made;
 use crate::rimworld::paths::{ModRoot, Paths, Source};
 use crate::rimworld::sounds;
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub use crate::mods::classify::Kinds;
 use crate::mods::classify::{Standing, classify};
@@ -238,22 +241,58 @@ pub fn resolve_active<'a>(active: &'a [String], mods: &'a [Installed]) -> Vec<Re
         .collect()
 }
 
-/// Nothing is read without the game's own code to hold it against.
+type CodeStamp = (FolderStamp, u64, String);
+type CodeRead = (CodeStamp, Code, Option<made::Made>);
+
+/// What `read_code` found of each mod, by folder, from the last rescan.
+static CODE_READ: Mutex<BTreeMap<PathBuf, CodeRead>> = Mutex::new(BTreeMap::new());
+
+/// Textures and sounds count only by name; their files are many.
+fn code_stamp(mod_root: &Path, game: u64, game_version: &str) -> CodeStamp {
+    let named =
+        |names: &[&str], name: &std::ffi::OsStr| names.iter().any(|n| name.eq_ignore_ascii_case(n));
+    let stamp = FolderStamp::with_files(
+        mod_root,
+        |name| named(&[".git"], name),
+        |name| named(&["textures", "sounds"], name),
+    );
+    (stamp, game, game_version.to_string())
+}
+
+/// Nothing is read without the game's own code to hold it against. A mod is read again only
+/// once its files or the game changed: a rescan reads every mod otherwise.
 pub fn read_code(mods: &mut [Installed], game: Option<&Game>, game_version: &str) {
     let Some(game) = game else {
         return;
     };
-    mods.par_iter_mut()
+    let kept: Vec<(PathBuf, CodeRead)> = mods
+        .par_iter_mut()
         .filter(|m| (m.kinds.assemblies || m.kinds.defs) && m.source != Source::Official)
-        .for_each(|m| {
-            if m.kinds.assemblies {
-                m.code = crate::rimworld::code::read(&m.path, game_version, game);
+        .filter_map(|m| {
+            let stamp = game.stamp().map(|g| code_stamp(&m.path, g, game_version));
+            let known = stamp.as_ref().and_then(|stamp| {
+                let read = CODE_READ.held();
+                let (was, code, made) = read.get(&m.path)?;
+                (was == stamp).then(|| (code.clone(), *made))
+            });
+            match known {
+                Some((code, made)) => (m.code, m.kinds.made) = (code, made),
+                None => {
+                    if m.kinds.assemblies {
+                        m.code = crate::rimworld::code::read(&m.path, game_version, game);
+                    }
+                    if m.code.facts.types == 0 {
+                        let may_load = loadfolders::every_folder(&m.path, game_version);
+                        m.kinds.made = made::read(&may_load, game);
+                    }
+                }
             }
-            if m.code.facts.types == 0 {
-                let may_load = loadfolders::every_folder(&m.path, game_version);
-                m.kinds.made = made::read(&may_load, game);
-            }
-        });
+            Some((m.path.clone(), (stamp?, m.code.clone(), m.kinds.made)))
+        })
+        .collect();
+    if game.stamp().is_some() {
+        *CODE_READ.held() = kept.into_iter().collect();
+    }
 }
 
 /// `game` is the game's folder: up to 1.6 its textures cannot be read, and none counts.

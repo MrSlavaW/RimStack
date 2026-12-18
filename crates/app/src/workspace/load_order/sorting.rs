@@ -15,14 +15,27 @@ pub struct SortCount {
     reading: std::sync::Arc<crate::workspace::Loaded>,
 }
 
+/// Hand it to `LoadOrder::counted`: the rules found from the files stay for Sort itself.
+pub struct Counted {
+    moves: usize,
+    detected: rules::Detected,
+}
+
 impl SortCount {
-    pub fn moves(mut self, app: &App) -> usize {
+    pub fn count(mut self, app: &App) -> Counted {
         let loaded = self.reading.clone();
-        let Ok((library, _)) = &*loaded else {
-            return 0;
+        let moves = match &*loaded {
+            Ok((library, _)) => {
+                let (_, sorted) =
+                    rules::sorted_by_category(app, &mut self.detected, library, self.mods);
+                sorted.moved().iter().filter(|moved| **moved).count()
+            }
+            Err(_) => 0,
         };
-        let (_, sorted) = rules::sorted_by_category(app, &mut self.detected, library, self.mods);
-        sorted.moved().iter().filter(|moved| **moved).count()
+        Counted {
+            moves,
+            detected: self.detected,
+        }
     }
 }
 
@@ -121,6 +134,13 @@ impl LoadOrder {
     pub(super) fn end_preview(&mut self) {
         self.preview = None;
         self.sort_note.clear();
+    }
+
+    /// The rules are kept with the list they were found for, so ones found for an older list
+    /// are found again.
+    pub fn counted(&mut self, counted: Counted) -> usize {
+        self.detected = counted.detected;
+        counted.moves
     }
 
     /// Off the window's thread. `None` while a sort is on show or the list is made up.

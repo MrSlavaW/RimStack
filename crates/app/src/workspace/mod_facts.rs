@@ -142,6 +142,19 @@ impl App {
         true
     }
 
+    /// Read from the file once, then kept as last written.
+    pub(super) fn facts_record(&self, game: &str) -> ModFacts<Facts> {
+        let mut kept = self.facts_kept().held();
+        match &*kept {
+            Some(record) if record.game() == game => record.clone(),
+            _ => {
+                let read = ModFacts::read(&self.facts_file(), game);
+                *kept = Some(read.clone());
+                read
+            }
+        }
+    }
+
     pub(super) fn keep_record(
         &self,
         run: u64,
@@ -150,13 +163,12 @@ impl App {
     ) {
         static WRITING: Mutex<()> = Mutex::new(());
         let _writing = WRITING.held();
-        let file = self.facts_file();
-        let on_disk = ModFacts::read(&file, record.game());
-        record.fill_from(on_disk);
+        record.fill_from(self.facts_record(record.game()));
         if self.facts_run_current(run) {
             record.keep_only(installed);
         }
-        if let Err(problem) = record.write(&file) {
+        *self.facts_kept().held() = Some(record.clone());
+        if let Err(problem) = record.write(&self.facts_file()) {
             rimstack_core::problem!("what the mods' files hold was not kept: {problem}");
         }
     }
@@ -317,8 +329,9 @@ mod tests {
         let text = std::fs::read_to_string(&file).unwrap();
         let format = format!("\"format\":{}", rimstack_core::kept::mod_facts::FORMAT);
         std::fs::write(&file, text.replacen(&format, "\"format\":0", 1)).unwrap();
-        start(&app);
-        assert_eq!(app.mods_read(), 4);
+        let again = crate::workspace::tests::reopened(&tmp);
+        start(&again);
+        assert_eq!(again.mods_read(), 2);
     }
 
     #[test]

@@ -383,9 +383,11 @@ impl Mods {
         self.counting.run(
             "sort count",
             cx,
-            move |_| count.moves(&app),
-            |mods, moves, cx| {
-                mods.edit_list(cx, |list, _| list.sort_pending = moves);
+            move |_| count.count(&app),
+            |mods, counted, cx| {
+                mods.edit_list(cx, |list, _| {
+                    list.sort_pending = list.order.counted(counted)
+                });
                 cx.notify();
             },
         );

@@ -3,6 +3,7 @@ use crate::rimworld::call_graph::{Graph, NEVER, ancestors};
 use crate::rimworld::defs::{self, Def};
 use crate::rimworld::dotnet::{Assembly, Base, Layout, Type};
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -60,6 +61,8 @@ pub struct Game {
     types: HashMap<String, Known>,
     defs: HashMap<String, Def>,
     ships: HashSet<String>,
+    /// Of the file it was read from and what ships beside it; `None` when not read from one.
+    stamp: Option<u64>,
 }
 
 fn beside(dir: &Path) -> HashSet<String> {
@@ -181,6 +184,7 @@ impl Game {
             draws,
             types,
             ships: HashSet::new(),
+            stamp: None,
         })
     }
 
@@ -209,6 +213,14 @@ impl Game {
             .find(|f| f.is_file())?;
         let mut game = Self::read_once(&dll)?;
         game.ships = beside(dll.parent()?);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        dll.hash(&mut hasher);
+        let meta = std::fs::metadata(&dll).ok()?;
+        (meta.len(), meta.modified().ok()).hash(&mut hasher);
+        let mut ships: Vec<&String> = game.ships.iter().collect();
+        ships.sort();
+        ships.hash(&mut hasher);
+        game.stamp = Some(hasher.finish());
         Some(game)
     }
 
@@ -232,6 +244,11 @@ impl Game {
             *read = Some((dll.to_path_buf(), stamp, game.clone()));
         }
         Some(game)
+    }
+
+    /// Equal for two readings of the same game's files.
+    pub fn stamp(&self) -> Option<u64> {
+        self.stamp
     }
 
     /// By lower-case name.
@@ -304,6 +321,7 @@ impl Game {
             types: types.iter().map(|t| (t.name.clone(), known(t))).collect(),
             defs: HashMap::new(),
             ships: HashSet::new(),
+            stamp: None,
         }
     }
 }

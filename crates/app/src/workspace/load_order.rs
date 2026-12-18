@@ -646,7 +646,6 @@ impl App {
     /// Off the window's thread.
     pub fn read_active_files(&self, members: Vec<ModId>) {
         use rayon::prelude::*;
-        use rimstack_core::kept::mod_facts::ModFacts;
         use rimstack_core::mods::conflicts;
         let generation = self.conflicts_generation();
         let run = self.begin_facts_run();
@@ -674,7 +673,7 @@ impl App {
                 }
             })
             .collect();
-        let mut record = ModFacts::read(&self.facts_file(), &library.game_version);
+        let mut record = self.facts_record(&library.game_version);
         let (facts, read) = super::mod_facts::gather(&mut record, &jobs, &library.game_assemblies);
         self.count_mods_read(read);
         let provided: Vec<Vec<String>> = jobs

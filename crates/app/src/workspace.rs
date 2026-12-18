@@ -184,6 +184,9 @@ pub struct App {
     facts: RwLock<mod_facts::Read>,
     facts_runs: AtomicU64,
     facts_counted: std::sync::atomic::AtomicUsize,
+    /// `mod-facts.json` as last read or written.
+    facts_record:
+        Mutex<Option<rimstack_core::kept::mod_facts::ModFacts<rimstack_core::mods::facts::Facts>>>,
     behind: RwLock<Option<HashSet<String>>>,
     /// Why the community data last failed to download; `None` once one succeeds.
     community_problem: RwLock<Option<rimstack_core::base::sentence::Sentence>>,
@@ -286,6 +289,7 @@ impl App {
             facts: RwLock::default(),
             facts_runs: AtomicU64::new(0),
             facts_counted: Default::default(),
+            facts_record: Mutex::new(None),
             behind: RwLock::new(None),
             community_problem: RwLock::new(None),
             list_on_disk: Mutex::new((0, false)),
@@ -513,6 +517,13 @@ impl App {
 
     fn facts_counted(&self) -> &std::sync::atomic::AtomicUsize {
         &self.facts_counted
+    }
+
+    fn facts_kept(
+        &self,
+    ) -> &Mutex<Option<rimstack_core::kept::mod_facts::ModFacts<rimstack_core::mods::facts::Facts>>>
+    {
+        &self.facts_record
     }
 
     pub fn conflicts(&self) -> &RwLock<Option<Conflicts>> {
@@ -843,18 +854,24 @@ pub(crate) mod tests {
             "<ModsConfigData><activeMods><li>ludeon.rimworld</li></activeMods></ModsConfigData>",
         )
         .unwrap();
+        let app = reopened(&tmp);
+        (tmp, app)
+    }
+
+    /// Another `App` on the folders `installed` made, as the program started again.
+    pub(crate) fn reopened(tmp: &tempfile::TempDir) -> App {
+        let root = tmp.path();
         let given = paths::Overrides {
             game: Some(root.join("game")),
             config: Some(root.join("config")),
             workshop: Some(root.join("workshop")),
         };
-        let app = App::new(
+        App::new(
             root.join("home"),
             &root.join("settings"),
             &root.join("data"),
             given,
-        );
-        (tmp, app)
+        )
     }
 
     #[test]

@@ -275,6 +275,59 @@ fn what_a_mod_is_made_of_is_read_only_where_it_has_no_code() {
 }
 
 #[test]
+fn a_mod_s_code_is_read_again_only_once_its_files_or_the_game_changed() {
+    use crate::rimworld::dotnet::build::Builder;
+    let dir = tempfile::tempdir().unwrap();
+    let (game_dir, mods) = (dir.path().join("game"), dir.path().join("mods"));
+    let mut b = Builder::new();
+    b.type_def("Verse", "Pawn", 0);
+    fs::create_dir_all(&game_dir).unwrap();
+    fs::write(game_dir.join("Assembly-CSharp.dll"), b.finish()).unwrap();
+    let game = Game::find(&game_dir).unwrap();
+    add_mod(
+        &mods,
+        "art",
+        &about("art", "art", &[]),
+        &["Defs", "Patches"],
+    );
+    let patches = mods.join("art/Patches/a.xml");
+    let one = r#"<Patch><Operation Class="PatchOperationRemove"><xpath>Defs/ThingDef[defName="Wall"]</xpath></Operation></Patch>"#;
+    let two = one.replace(
+        "</Patch>",
+        r#"<Operation Class="PatchOperationRemove"><xpath>Defs/ThingDef[defName="Door"]</xpath></Operation></Patch>"#,
+    );
+    let one = format!("{one:<width$}", width = two.len());
+    fs::write(&patches, &one).unwrap();
+    let written = fs::metadata(&patches).unwrap().modified().unwrap();
+    let patched = |game: &Game| {
+        let mut found = scan(&[ModRoot {
+            path: mods.clone(),
+            source: Source::Local,
+        }]);
+        read_code(&mut found, Some(game), "1.7");
+        found[0].kinds.made.map(|made| made.patches)
+    };
+    let rewrite = |text: &str, at: std::time::SystemTime| {
+        fs::write(&patches, text).unwrap();
+        let file = fs::File::options().write(true).open(&patches).unwrap();
+        file.set_modified(at).unwrap();
+    };
+    assert_eq!(patched(&game), Some(1));
+    rewrite(&two, written);
+    assert_eq!(patched(&game), Some(1));
+    let mut b = Builder::new();
+    b.type_def("Verse", "Pawn", 0);
+    b.type_def("Verse", "Thing", 0);
+    fs::write(game_dir.join("Assembly-CSharp.dll"), b.finish()).unwrap();
+    let updated = Game::find(&game_dir).unwrap();
+    assert_eq!(patched(&updated), Some(2));
+    rewrite(&one, written);
+    assert_eq!(patched(&updated), Some(2));
+    rewrite(&one, written + std::time::Duration::from_secs(5));
+    assert_eq!(patched(&updated), Some(1));
+}
+
+#[test]
 fn a_mod_whose_textures_are_mostly_the_game_s_counts_them() {
     let dir = tempfile::tempdir().unwrap();
     let (game, mods) = (dir.path().join("game"), dir.path().join("mods"));

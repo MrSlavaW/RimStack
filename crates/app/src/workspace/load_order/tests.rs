@@ -432,7 +432,8 @@ fn a_sort_of_a_list_in_order_moves_nothing_and_says_so() {
     order.preview_sort(&app);
     assert!(!order.previewing());
     assert!(!order.sort_note.is_empty());
-    assert_eq!(order.sort_count().map(|count| count.moves(&app)), Some(0));
+    let counted = order.sort_count().map(|count| count.count(&app));
+    assert_eq!(counted.map(|counted| order.counted(counted)), Some(0));
 }
 
 fn nothing_found() -> crate::workspace::Conflicts {
@@ -827,8 +828,18 @@ fn times_the_mods_tab_on_this_machines_install() {
     order.take_all(&app, Side::Inactive, &added, None);
     read_files("files read, 5 mods added", &order);
     time("sort count", &mut || {
-        let _ = order.sort_count().map(|count| count.moves(&app));
+        let counted = order.sort_count().map(|count| count.count(&app));
+        let _ = counted.map(|counted| order.counted(counted));
     });
+    let preview = |what: &str, order: &mut LoadOrder| {
+        let started = std::time::Instant::now();
+        order.preview_sort(&app);
+        eprintln!("{what}: {:?}", started.elapsed());
+        order.drop_sort(&app);
+    };
+    preview("sort preview after the count", &mut order);
+    preview("sort preview again", &mut order);
+    time("rescan", &mut || app.rescan());
 }
 
 #[test]
