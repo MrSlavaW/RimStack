@@ -198,16 +198,21 @@ impl App {
         ids
     }
 
+    /// Steam's record knows a subscription before its download ends and the library is read again;
+    /// SteamCMD's local copies are not subscriptions, so the library adds only Workshop folders.
     fn subscribed_workshop(&self) -> Vec<String> {
-        let loaded = self.library();
-        let Ok((library, _)) = loaded.as_ref() else {
-            return Vec::new();
-        };
-        library
-            .loadable()
-            .filter(|(_, m)| m.source == Source::Workshop && workshop::is_id(&m.folder))
-            .map(|(_, m)| m.folder.clone())
-            .collect()
+        let mut ids: HashSet<String> = self.steam_record().times.keys().cloned().collect();
+        if let Ok((library, _)) = self.library().as_ref().as_ref() {
+            ids.extend(
+                library
+                    .loadable()
+                    .filter(|(_, m)| m.source == Source::Workshop && workshop::is_id(&m.folder))
+                    .map(|(_, m)| m.folder.clone()),
+            );
+        }
+        let mut ids: Vec<String> = ids.into_iter().collect();
+        ids.sort();
+        ids
     }
 
     pub(crate) fn marks(&self) -> Marks {
