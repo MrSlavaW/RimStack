@@ -107,14 +107,23 @@ pub struct Process {
     pub command: Vec<std::ffi::OsString>,
 }
 
+/// The table is kept between calls, so a process's program and command are read once: sysinfo
+/// sees a reused process id by its start time, and on Windows holds the old process open.
 pub fn processes() -> Vec<Process> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let Ok(mut system) = System::new() else {
+    static KEPT: std::sync::Mutex<Option<System>> = std::sync::Mutex::new(None);
+    let mut kept = KEPT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if kept.is_none() {
+        *kept = System::new().ok();
+    }
+    let Some(system) = kept.as_mut() else {
         return Vec::new();
     };
     let wanted = ProcessRefreshKind::nothing()
-        .with_exe(UpdateKind::Always)
-        .with_cmd(UpdateKind::Always);
+        .with_exe(UpdateKind::OnlyIfNotSet)
+        .with_cmd(UpdateKind::OnlyIfNotSet);
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, wanted);
     system
         .processes()
@@ -271,6 +280,7 @@ mod tests {
         let game = tmp.path().join("game");
         std::fs::create_dir_all(&game).unwrap();
         std::fs::copy("/bin/sleep", game.join("RimWorld")).unwrap();
+        assert!(!game_running(&game, tmp.path()));
         let mut running = (0..50)
             .find_map(|_| {
                 match std::process::Command::new(game.join("RimWorld"))
