@@ -198,23 +198,6 @@ impl App {
         ids
     }
 
-    /// Steam's record knows a subscription before its download ends and the library is read again;
-    /// SteamCMD's local copies are not subscriptions, so the library adds only Workshop folders.
-    fn subscribed_workshop(&self) -> Vec<String> {
-        let mut ids: HashSet<String> = self.steam_record().times.keys().cloned().collect();
-        if let Ok((library, _)) = self.library().as_ref().as_ref() {
-            ids.extend(
-                library
-                    .loadable()
-                    .filter(|(_, m)| m.source == Source::Workshop && workshop::is_id(&m.folder))
-                    .map(|(_, m)| m.folder.clone()),
-            );
-        }
-        let mut ids: Vec<String> = ids.into_iter().collect();
-        ids.sort();
-        ids
-    }
-
     pub(crate) fn marks(&self) -> Marks {
         let recorded = self.steam_record();
         let recorded = recorded.times.keys().map(|id| (id.clone(), None));
@@ -280,13 +263,13 @@ impl App {
         count: usize,
     ) -> Result<Results, Error> {
         let owned = asked.picked.hide_unowned.then(|| self.owned_dlc());
-        let subscribed = asked
+        let installed = asked
             .picked
-            .hide_subscribed
-            .then(|| self.subscribed_workshop());
+            .hide_installed
+            .then(|| self.installed_workshop().into_iter().collect());
         let request = Request {
             query: Query::parse(&asked.text),
-            filters: asked.picked.filters(owned, subscribed),
+            filters: asked.picked.filters(owned, installed),
             sort: asked.sort,
             collections: asked.collections,
             offset,
@@ -355,7 +338,9 @@ impl App {
     ) -> (Vec<String>, Sidebar) {
         let filters = picked.filters(
             picked.hide_unowned.then(|| self.owned_dlc()),
-            picked.hide_subscribed.then(|| self.subscribed_workshop()),
+            picked
+                .hide_installed
+                .then(|| self.installed_workshop().into_iter().collect()),
         );
         let among = Index::new(ids.iter().filter_map(|id| source.entry(id)).collect());
         let everything = Query::default();
