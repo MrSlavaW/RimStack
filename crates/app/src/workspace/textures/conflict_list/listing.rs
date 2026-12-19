@@ -29,6 +29,8 @@ pub struct Filters {
     pub changed: bool,
     pub by_review: ByReview,
     pub overrides: bool,
+    /// Holds a file Steam put back after it was set aside.
+    pub restored: bool,
 }
 
 /// How many of the entries listed without the checks each check would keep; `faint` is
@@ -61,6 +63,15 @@ impl ConflictList {
             let sizes: BTreeSet<(u32, u32)> =
                 self.textures[t].pixels.iter().flatten().copied().collect();
             sizes.len() > 1
+        })
+    }
+
+    fn restored(&self, entry: usize) -> bool {
+        self.entries[entry].item.members.iter().any(|&t| {
+            let versions = &self.textures[t].texture.versions;
+            versions
+                .iter()
+                .any(|v| v.files.iter().any(|f| self.brought_back.contains(f)))
         })
     }
 
@@ -127,6 +138,7 @@ impl ConflictList {
                         ByReview::Reviewed => entry.state.is_reviewed(),
                     }
                     && (!filters.overrides || entry.overridden)
+                    && (!filters.restored || self.restored(e))
             })
             .collect()
     }

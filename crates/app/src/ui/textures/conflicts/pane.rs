@@ -151,9 +151,21 @@ impl ConflictsView {
                     .child(said),
             )
             .child(
-                Btn::new("conflicts-set-aside", put(&say!("Set aside again")))
-                    .enabled(!self.setting_aside)
-                    .on_click(cx.listener(|view, _, _, cx| view.set_aside_again(cx))),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(theme::GAP)
+                    .child(
+                        Btn::new("conflicts-show-restored", put(&say!("Show")))
+                            .icon("funnel")
+                            .primary_if(self.filters.restored)
+                            .on_click(cx.listener(|view, _, _, cx| view.show_brought_back(cx))),
+                    )
+                    .child(
+                        Btn::new("conflicts-set-aside", put(&say!("Set aside again")))
+                            .enabled(!self.setting_aside)
+                            .on_click(cx.listener(|view, _, _, cx| view.set_aside_again(cx))),
+                    ),
             );
         Some(notice.into_any_element())
     }

@@ -250,6 +250,23 @@ fn the_steam_notice_sets_aside_again_and_goes() {
             .is_some_and(|l| !l.brought_back.is_empty())
     });
     let view = opened.view.clone();
+    let shown = opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.show_brought_back(cx);
+            let list = view.list().unwrap().clone();
+            let keys: Vec<String> = view
+                .listed()
+                .iter()
+                .map(|&e| list.entries[e].item.key.clone())
+                .collect();
+            (
+                keys,
+                list.entries[view.listed()[view.chosen]].item.key.clone(),
+            )
+        })
+    });
+    assert_eq!(shown.0, ["things/pawn/dog*"]);
+    assert_eq!(shown.1, "things/pawn/dog*");
     opened
         .cx
         .update(|cx| view.update(cx, |view, cx| view.set_aside_again(cx)));
@@ -259,6 +276,8 @@ fn the_steam_notice_sets_aside_again_and_goes() {
             .is_some_and(|l| l.brought_back.is_empty())
     });
     assert!(!side.exists());
+    let view = opened.view.clone();
+    assert!(!opened.cx.update(|cx| view.read(cx).filters.restored));
 }
 
 fn drawn(text_scale: f32, window: Shape<'_>) -> Vec<crate::ui::widgets::watch::Seen> {

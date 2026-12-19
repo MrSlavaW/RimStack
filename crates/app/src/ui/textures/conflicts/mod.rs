@@ -301,6 +301,9 @@ impl ConflictsView {
             .as_ref()
             .and_then(|(e, l)| Some(l.entries.get(*e)?.item.key.clone()));
         let looked_at = self.want.take().or(was);
+        if list.brought_back.is_empty() {
+            self.filters.restored = false;
+        }
         self.listed = list.listed(self.narrow, &self.filters, &faint).into();
         self.counts = list.counts(self.narrow, &self.filters, &faint);
         let names: Vec<String> = self
@@ -338,6 +341,19 @@ impl ConflictsView {
         self.done = false;
         self.preferring = None;
         self.filters = filters;
+        self.relist();
+        self.follow(cx);
+        cx.notify();
+    }
+
+    /// Lists only the textures holding a file Steam put back, or all again.
+    pub fn show_brought_back(&mut self, cx: &mut Context<Self>) {
+        self.done = false;
+        self.preferring = None;
+        self.filters.restored = !self.filters.restored;
+        if self.filters.restored {
+            self.narrow = Narrow::Everything;
+        }
         self.relist();
         self.follow(cx);
         cx.notify();

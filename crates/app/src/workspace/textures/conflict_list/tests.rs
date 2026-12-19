@@ -225,6 +225,42 @@ fn preferring_a_mod_lists_every_change_before_renaming() {
 }
 
 #[test]
+fn the_restored_filter_lists_only_textures_steam_put_back() {
+    let (tmp, app) = installed();
+    let wall = "Textures/Things/wall.png";
+    mods_sharing(
+        &tmp,
+        &app,
+        &[
+            ("a", &[(ROCK, b"rock a"), (wall, b"wall a")]),
+            ("b", &[(ROCK, b"rock b"), (wall, b"wall b")]),
+        ],
+    );
+    let list = gathered(&app);
+    let rock = list
+        .entries
+        .iter()
+        .position(|e| e.item.key == "things/rock")
+        .unwrap();
+    app.use_version(&list, rock, "ann.a").unwrap();
+    fs::write(file(&tmp, "b", ROCK), b"rock b, again").unwrap();
+    let list = gathered(&app);
+    let keys = |filters: &Filters| -> Vec<String> {
+        let listed = list.listed(Narrow::Everything, filters, &|_, _| None);
+        listed
+            .iter()
+            .map(|&e| list.entries[e].item.key.clone())
+            .collect()
+    };
+    let restored = Filters {
+        restored: true,
+        ..Filters::default()
+    };
+    assert_eq!(keys(&Filters::default()).len(), 2);
+    assert_eq!(keys(&restored), ["things/rock"]);
+}
+
+#[test]
 fn files_steam_put_back_are_counted_and_set_aside_again() {
     let (tmp, app) = installed();
     three_rocks(&tmp, &app);
