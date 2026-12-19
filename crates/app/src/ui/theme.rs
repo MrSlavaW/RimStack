@@ -356,6 +356,9 @@ pub struct Appearance {
     pub comfortable: bool,
     /// With `comfortable`, a preview beside each inactive mod too.
     pub inactive_pictures: bool,
+    /// Whether a mod's description card shows only the first lines in a box
+    /// the card's chevron opens; off shows the whole description at once.
+    pub short_descriptions: bool,
     pub high_contrast: bool,
     pub reduce_motion: bool,
     /// The user's own colours for this theme, from theme.json, when they are used.
@@ -372,6 +375,7 @@ impl Default for Appearance {
             large_rows: false,
             comfortable: true,
             inactive_pictures: false,
+            short_descriptions: false,
             high_contrast: false,
             reduce_motion: false,
             own: Vec::new(),
@@ -477,6 +481,7 @@ impl Appearance {
             large_rows: flag("largeRows", false),
             comfortable: flag("comfortable", true),
             inactive_pictures: flag("inactivePictures", false),
+            short_descriptions: flag("shortDescriptions", false),
             high_contrast: flag("highContrast", false),
             reduce_motion: flag("reduceMotion", false),
             own: if flag("ownColours", false) {

@@ -273,8 +273,8 @@ pub fn blocks(
 #[cfg(test)]
 mod tests {
     use super::Picked;
+    use super::*;
 
-    #[test]
     fn a_selection_across_blocks_says_each_part_on_its_own_line() {
         let picked = Picked {
             from: (2, 3),
