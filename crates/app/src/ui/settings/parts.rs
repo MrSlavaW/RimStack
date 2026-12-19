@@ -390,6 +390,33 @@ impl Settings {
                 })))
                 .filled(),
         ));
+        let short_descriptions = look.short_descriptions;
+        rows.push(Row::Line(
+            Line::new(
+                Part::Appearance,
+                "short-descriptions",
+                put(&say!("Short descriptions")),
+            )
+                .tip(put(&say!(
+                    "Show a mod's description in a box four lines tall; the chevron in the card's head opens the rest."
+                )))
+                .changed(short_descriptions, |s, _, cx| {
+                    s.keep_look("shortDescriptions", "false", cx)
+                })
+                .held(
+                    Choice::new(
+                        "short-descriptions-choice",
+                        said(&[say!("Shown"), say!("Hidden")]),
+                        usize::from(!short_descriptions),
+                    )
+                    .within(Self::choice_room(theme, window))
+                    .title(put(&say!("Short descriptions")))
+                    .on_pick(act(cx, |s, at: usize, _, cx| {
+                        s.keep_look("shortDescriptions", ["true", "false"][at], cx)
+                    })),
+                )
+                .filled(),
+        ));
         let dim = report.dim_left_out;
         rows.push(Row::Line(
             Line::new(
