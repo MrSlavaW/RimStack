@@ -60,8 +60,8 @@ impl Category {
             Category::Sound => "sound",
             Category::Interface => "interface",
             Category::Tweaks => "tweaks",
-            Category::Last => "last",
             Category::Translations => "translations",
+            Category::Last => "last",
         }
     }
 
@@ -82,8 +82,8 @@ impl Category {
             Category::Sound => "Sound",
             Category::Interface => "Interface",
             Category::Tweaks => "Gameplay & performance",
-            Category::Last => "Loads last",
             Category::Translations => "Translations",
+            Category::Last => "Loads last",
         }
     }
 }

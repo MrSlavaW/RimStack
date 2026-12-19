@@ -79,7 +79,7 @@ impl Installed {
             (k.patches, named("patches")),
             (k.assemblies, named("code")),
             (k.textures, named("textures")),
-            (k.langs, named("translations")),
+            (k.languages, named("languages")),
         ]
         .iter()
         .filter(|(present, _)| *present)
@@ -144,7 +144,7 @@ fn kinds(mod_root: &Path) -> Kinds {
             "defs" => found.defs = true,
             "patches" => found.patches = true,
             "assemblies" => found.assemblies |= !loadfolders::dlls(&dir).is_empty(),
-            "languages" => found.langs = true,
+            "languages" => found.languages = true,
             _ => found.textures = true,
         }
     }
@@ -630,8 +630,6 @@ pub fn build(mods: Vec<Installed>, active: &[String], game_version: &str) -> Lib
         }
     }
     let ahead = before_game(&mods, game_version);
-    // The game and its expansions, by folded id: naming only these is not
-    // translating another mod.
     let official: HashSet<String> = mods
         .iter()
         .filter(|m| m.source == Source::Official)

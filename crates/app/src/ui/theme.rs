@@ -713,8 +713,6 @@ mod tests {
         kept.category_colours = kept.painted(category("Sound"), "Lime");
         assert_eq!(kept.category_colours, "5=Rose,6=Sky,9=Lime");
         assert_eq!(kept.swatch_of(category("Sound")), Some("Lime"));
-        // Translations was given the next free number, so neither the kept
-        // colours nor Loads last's own shift.
         assert_eq!(own_swatch(category("Translations")).0, "Coral");
         assert_eq!(own_swatch(category("Loads last")).0, "Grey");
         assert_eq!(

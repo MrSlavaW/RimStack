@@ -466,8 +466,6 @@ fn a_mod_of_only_language_files_is_a_translation_but_a_font_mod_is_not() {
             "1.6/Languages/Russian/DefInjected",
         ],
     );
-    // Language files that name only the game itself are no translation of
-    // another mod: they recolour the game's own labels, so they stay Content.
     add_mod(
         &local,
         "colours",
@@ -480,8 +478,6 @@ fn a_mod_of_only_language_files_is_a_translation_but_a_font_mod_is_not() {
         &about("Test.Font", "Font", &[]),
         &["1.6/Assemblies", "Common/Languages/Russian/Keyed", "Source"],
     );
-    // An assemblies folder counts only with a dll in it; the source beside
-    // the languages is ignored, as the game ignores it.
     add_dll(&local, "font/1.6/Assemblies/Font.dll");
     let data = tmp.path().join("Data");
     add_mod(

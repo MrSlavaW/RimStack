@@ -10,8 +10,7 @@ pub struct Kinds {
     pub patches: bool,
     pub assemblies: bool,
     pub textures: bool,
-    /// A `Languages` folder, at the root or a version folder down.
-    pub langs: bool,
+    pub languages: bool,
     /// How many of the game's textures it has its own of; 0 unless those are most of its own.
     pub retextured: usize,
     /// How many sounds and songs it brings; 0 unless it is mostly those.
@@ -39,11 +38,7 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if standing.dependents >= 2 {
         return Category::Libraries;
     }
-    // A mod that only translates another: language files, nothing of its own
-    // the game loads beside them, and an About that names the mod it
-    // translates — language files alone could just recolour the game's own
-    // labels. A font mod ships `Languages` too, but also its assemblies.
-    if kinds.langs
+    if kinds.languages
         && standing.translates_another
         && kinds.sounds == 0
         && !kinds.defs
@@ -108,7 +103,7 @@ mod tests {
         patches: false,
         assemblies: true,
         textures: false,
-        langs: false,
+        languages: false,
         retextured: 0,
         sounds: 0,
         made: None,
@@ -303,25 +298,21 @@ mod tests {
             ..Standing::default()
         };
         let none = Facts::default();
-        let langs = |kinds: Kinds| Kinds {
-            langs: true,
+        let languages = |kinds: Kinds| Kinds {
+            languages: true,
             ..kinds
         };
         assert_eq!(
-            classify(langs(Kinds::default()), &none, translating),
+            classify(languages(Kinds::default()), &none, translating),
             Category::Translations
         );
-        // Language files that name no other mod are not a translation of one:
-        // they may only recolour the game's own labels, so they stay Content.
         assert_eq!(
-            classify(langs(Kinds::default()), &none, alone),
+            classify(languages(Kinds::default()), &none, alone),
             Category::Content
         );
-        // Anything of its own beside the language files makes it that thing:
-        // a font mod ships assemblies beside its `Languages`.
         assert_eq!(
             classify(
-                langs(Kinds {
+                languages(Kinds {
                     assemblies: true,
                     ..Default::default()
                 }),
@@ -332,7 +323,7 @@ mod tests {
         );
         assert_eq!(
             classify(
-                langs(Kinds {
+                languages(Kinds {
                     textures: true,
                     ..Default::default()
                 }),
@@ -341,10 +332,9 @@ mod tests {
             ),
             Category::Textures
         );
-        // Its own sounds make it Sound, not Translations.
         assert_eq!(
             classify(
-                langs(Kinds {
+                languages(Kinds {
                     sounds: 5,
                     ..Default::default()
                 }),
@@ -353,13 +343,12 @@ mod tests {
             ),
             Category::Sound
         );
-        // Standing still wins: a translation many mods depend on is a library.
         let needed = Standing {
             dependents: 2,
             ..Standing::default()
         };
         assert_eq!(
-            classify(langs(Kinds::default()), &none, needed),
+            classify(languages(Kinds::default()), &none, needed),
             Category::Libraries
         );
     }
