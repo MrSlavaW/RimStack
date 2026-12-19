@@ -267,8 +267,8 @@ pub const CATEGORY_NAMES: [&str; 11] = [
     "Sound",
     "Interface",
     "Gameplay & performance",
-    "Loads last",
     "Translations",
+    "Loads last",
 ];
 
 pub const CATEGORY_ICONS: [&str; 11] = [
@@ -281,13 +281,13 @@ pub const CATEGORY_ICONS: [&str; 11] = [
     "music",
     "layout-dashboard",
     "sliders-horizontal",
-    "arrow-down-to-line",
     "languages",
+    "arrow-down-to-line",
 ];
 
 /// The number of each category in `categoryColours`, and its own swatch: what is kept stays right
 /// when a category is added between others.
-const COLOUR_NUMBERS: [usize; 11] = [0, 1, 2, 3, 4, 5, 9, 6, 7, 8, 10];
+const COLOUR_NUMBERS: [usize; 11] = [0, 1, 2, 3, 4, 5, 9, 6, 7, 10, 8];
 
 pub fn own_swatch(category: usize) -> (&'static str, &'static str, &'static str) {
     SWATCHES[COLOUR_NUMBERS[category.min(COLOUR_NUMBERS.len() - 1)]]
