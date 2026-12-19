@@ -744,9 +744,19 @@ impl DetailsView {
         shown.extend(self.before_play(theme, details, inner, window));
         if !details.description_blocks.is_empty() {
             let link: Link = Rc::new(|url, _, cx| crate::ui::open_page(url, cx));
-            let text =
-                self.description
-                    .holding(
+            // Short descriptions keep the whole text in a box four lines
+            // tall; the head's chevron opens the rest. The fold starts
+            // folded, which here means the box. Off shows it all at once,
+            // with no chevron.
+            let short = theme.appearance.short_descriptions;
+            let (folded, fold) = self.fold("about-description", true, cx);
+            let text = div()
+                .when(short && folded, |d| {
+                    d.max_h(theme.body() * theme::LEADING * 4.)
+                        .overflow_hidden()
+                })
+                .child(
+                    self.description.holding(
                         div()
                             .flex()
                             .flex_col()
@@ -758,10 +768,16 @@ impl DetailsView {
                                 &link,
                                 Some(&self.description),
                             )),
-                    );
+                    ),
+                );
+            let card = Card::new("about-description", put(&say!("Description")));
+            let card = if short {
+                card.peeks(!folded, fold)
+            } else {
+                card
+            };
             shown.push(
-                Card::new("about-description", put(&say!("Description")))
-                    .body(vec![text.into_any_element()])
+                card.body(vec![text.into_any_element()])
                     .render(theme, None)
                     .into_any_element(),
             );

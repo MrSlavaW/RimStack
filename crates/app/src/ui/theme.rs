@@ -354,6 +354,9 @@ pub struct Appearance {
     pub text_scale: f32,
     pub large_rows: bool,
     pub comfortable: bool,
+    /// Whether a mod's description card shows only the first lines in a box
+    /// the card's chevron opens; off shows the whole description at once.
+    pub short_descriptions: bool,
     pub high_contrast: bool,
     pub reduce_motion: bool,
     /// The user's own colours for this theme, from theme.json, when they are used.
@@ -369,6 +372,7 @@ impl Default for Appearance {
             text_scale: 1.0,
             large_rows: false,
             comfortable: true,
+            short_descriptions: false,
             high_contrast: false,
             reduce_motion: false,
             own: Vec::new(),
@@ -473,6 +477,7 @@ impl Appearance {
             text_scale: prefs.number(group, "textScale").map_or(1.0, |n| n as f32),
             large_rows: flag("largeRows", false),
             comfortable: flag("comfortable", true),
+            short_descriptions: flag("shortDescriptions", false),
             high_contrast: flag("highContrast", false),
             reduce_motion: flag("reduceMotion", false),
             own: if flag("ownColours", false) {
