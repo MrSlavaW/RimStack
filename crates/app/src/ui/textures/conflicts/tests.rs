@@ -267,6 +267,36 @@ fn the_steam_notice_sets_aside_again_and_goes() {
     });
     assert_eq!(shown.0, ["things/pawn/dog*"]);
     assert_eq!(shown.1, "things/pawn/dog*");
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.show_brought_back(cx);
+            view.show(Mode::Vanilla, Narrow::Everything, cx);
+        })
+    });
+    let looked = view.clone();
+    settle(&mut opened.cx, move |cx| {
+        looked
+            .read(cx)
+            .list()
+            .is_some_and(|l| l.mode == Mode::Vanilla)
+    });
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.show_brought_back(cx)));
+    let looked = view.clone();
+    settle(&mut opened.cx, move |cx| {
+        let view = looked.read(cx);
+        view.list().is_some_and(|l| l.mode == Mode::Mods) && !view.listed().is_empty()
+    });
+    let listed = opened.cx.update(|cx| {
+        let view = view.read(cx);
+        let list = view.list().unwrap();
+        view.listed()
+            .iter()
+            .map(|&e| list.entries[e].item.key.clone())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(listed, ["things/pawn/dog*"]);
     opened
         .cx
         .update(|cx| view.update(cx, |view, cx| view.set_aside_again(cx)));

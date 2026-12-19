@@ -258,6 +258,13 @@ fn the_restored_filter_lists_only_textures_steam_put_back() {
     };
     assert_eq!(keys(&Filters::default()).len(), 2);
     assert_eq!(keys(&restored), ["things/rock"]);
+    assert_eq!(list.brought_back_here, 1);
+    assert_eq!(
+        app.texture_conflicts(Mode::Vanilla)
+            .unwrap()
+            .brought_back_here,
+        0
+    );
 }
 
 #[test]

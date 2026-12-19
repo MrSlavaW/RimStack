@@ -94,6 +94,8 @@ pub struct ConflictList {
     pub overrides: usize,
     pub brought_back: Vec<PathBuf>,
     pub brought_back_mods: usize,
+    /// The entries holding one of `brought_back`: none when they are listed in the other mode.
+    pub brought_back_here: usize,
     pub vanilla_possible: bool,
 }
 
@@ -362,6 +364,7 @@ impl App {
             overrides: 0,
             brought_back,
             brought_back_mods,
+            brought_back_here: 0,
             vanilla_possible: packs,
         };
         let plain: Vec<Texture> = list.textures.iter().map(|s| s.texture.clone()).collect();
@@ -387,6 +390,9 @@ impl App {
             .filter(|e| e.state.is_reviewed())
             .count();
         list.overrides = list.entries.iter().filter(|e| e.overridden).count();
+        list.brought_back_here = (0..list.entries.len())
+            .filter(|&e| list.restored(e))
+            .count();
         Some(list)
     }
 }

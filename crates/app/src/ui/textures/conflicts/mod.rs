@@ -346,11 +346,21 @@ impl ConflictsView {
         cx.notify();
     }
 
-    /// Lists only the textures holding a file Steam put back, or all again.
+    /// Lists only the textures holding a file Steam put back, in the mode that lists them, or all
+    /// again.
     pub fn show_brought_back(&mut self, cx: &mut Context<Self>) {
         self.done = false;
         self.preferring = None;
         self.filters.restored = !self.filters.restored;
+        let elsewhere = self.list.as_ref().is_some_and(|l| l.brought_back_here == 0);
+        if self.filters.restored && elsewhere {
+            let other = match self.mode {
+                Mode::Vanilla => Mode::Mods,
+                Mode::Mods => Mode::Vanilla,
+            };
+            self.show(other, Narrow::Everything, cx);
+            return;
+        }
         if self.filters.restored {
             self.narrow = Narrow::Everything;
         }

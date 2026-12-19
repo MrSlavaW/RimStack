@@ -66,7 +66,7 @@ impl ConflictList {
         })
     }
 
-    fn restored(&self, entry: usize) -> bool {
+    pub(super) fn restored(&self, entry: usize) -> bool {
         self.entries[entry].item.members.iter().any(|&t| {
             let versions = &self.textures[t].texture.versions;
             versions
