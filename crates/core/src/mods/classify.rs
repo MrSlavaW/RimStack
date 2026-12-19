@@ -25,6 +25,8 @@ pub struct Standing {
     pub official: bool,
     pub before_game: bool,
     pub dependents: usize,
+    /// Its About names another mod — not the game or a DLC — it depends on or loads after.
+    pub translates_another: bool,
 }
 
 pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
@@ -37,10 +39,12 @@ pub fn classify(kinds: Kinds, facts: &Facts, standing: Standing) -> Category {
     if standing.dependents >= 2 {
         return Category::Libraries;
     }
-    // A mod that only translates another: language files, and nothing of its
-    // own the game loads beside them. A font mod ships `Languages` too, but
-    // also its assemblies.
+    // A mod that only translates another: language files, nothing of its own
+    // the game loads beside them, and an About that names the mod it
+    // translates — language files alone could just recolour the game's own
+    // labels. A font mod ships `Languages` too, but also its assemblies.
     if kinds.langs
+        && standing.translates_another
         && kinds.sounds == 0
         && !kinds.defs
         && !kinds.assemblies
@@ -125,6 +129,7 @@ mod tests {
             official: true,
             before_game: true,
             dependents: 9,
+            ..Standing::default()
         };
         assert_eq!(classify(CODE, &draws(), official), Category::Game);
         let loader = Standing {
@@ -293,14 +298,24 @@ mod tests {
     #[test]
     fn a_mod_of_only_language_files_is_a_translation() {
         let alone = Standing::default();
+        let translating = Standing {
+            translates_another: true,
+            ..Standing::default()
+        };
         let none = Facts::default();
         let langs = |kinds: Kinds| Kinds {
             langs: true,
             ..kinds
         };
         assert_eq!(
-            classify(langs(Kinds::default()), &none, alone),
+            classify(langs(Kinds::default()), &none, translating),
             Category::Translations
+        );
+        // Language files that name no other mod are not a translation of one:
+        // they may only recolour the game's own labels, so they stay Content.
+        assert_eq!(
+            classify(langs(Kinds::default()), &none, alone),
+            Category::Content
         );
         // Anything of its own beside the language files makes it that thing:
         // a font mod ships assemblies beside its `Languages`.
@@ -311,7 +326,7 @@ mod tests {
                     ..Default::default()
                 }),
                 &none,
-                alone
+                translating
             ),
             Category::Content
         );
@@ -322,7 +337,7 @@ mod tests {
                     ..Default::default()
                 }),
                 &none,
-                alone
+                translating
             ),
             Category::Textures
         );
@@ -334,7 +349,7 @@ mod tests {
                     ..Default::default()
                 }),
                 &none,
-                alone
+                translating
             ),
             Category::Sound
         );

@@ -18,8 +18,8 @@ pub enum Category {
     Sound,
     Interface,
     Tweaks,
-    Last,
     Translations,
+    Last,
 }
 
 impl Category {
@@ -33,8 +33,8 @@ impl Category {
         Category::Sound,
         Category::Interface,
         Category::Tweaks,
-        Category::Last,
         Category::Translations,
+        Category::Last,
     ];
 
     pub fn from_label(label: &str) -> Option<Self> {

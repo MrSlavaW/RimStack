@@ -466,6 +466,14 @@ fn a_mod_of_only_language_files_is_a_translation_but_a_font_mod_is_not() {
             "1.6/Languages/Russian/DefInjected",
         ],
     );
+    // Language files that name only the game itself are no translation of
+    // another mod: they recolour the game's own labels, so they stay Content.
+    add_mod(
+        &local,
+        "colours",
+        &about("Test.Colours", "Colours", &["Ludeon.RimWorld"]),
+        &["Languages/Russian/Keyed"],
+    );
     add_mod(
         &local,
         "font",
@@ -475,10 +483,23 @@ fn a_mod_of_only_language_files_is_a_translation_but_a_font_mod_is_not() {
     // An assemblies folder counts only with a dll in it; the source beside
     // the languages is ignored, as the game ignores it.
     add_dll(&local, "font/1.6/Assemblies/Font.dll");
-    let roots = [ModRoot {
-        path: local,
-        source: Source::Local,
-    }];
+    let data = tmp.path().join("Data");
+    add_mod(
+        &data,
+        "Core",
+        &about("Ludeon.RimWorld", "Core", &[]),
+        &["Defs"],
+    );
+    let roots = [
+        ModRoot {
+            path: data,
+            source: Source::Official,
+        },
+        ModRoot {
+            path: local,
+            source: Source::Local,
+        },
+    ];
     let library = build(scan(&roots), &[], "1.6");
     let category = |name: &str| {
         library
@@ -489,6 +510,7 @@ fn a_mod_of_only_language_files_is_a_translation_but_a_font_mod_is_not() {
             .category
     };
     assert_eq!(category("Base Rus"), Category::Translations);
+    assert_eq!(category("Colours"), Category::Content);
     assert_eq!(category("Font"), Category::Content);
 }
 
