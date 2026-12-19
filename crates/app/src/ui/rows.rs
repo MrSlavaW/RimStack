@@ -127,6 +127,24 @@ impl Scroll {
     pub fn rest_at(&mut self, top: Pixels) {
         self.asked = Some(Asked::RestAt(top));
     }
+
+    /// The rows placed anew: where the list is, is going and was asked to go, `moved` there.
+    fn remap(&mut self, moved: impl Fn(Pixels) -> Pixels) {
+        self.top = moved(self.top);
+        self.goal = moved(self.goal);
+        self.asked = self.asked.take().map(|asked| match asked {
+            Asked::Centre(top, bottom) => Asked::Centre(moved(top), moved(bottom)),
+            Asked::Contain(top, bottom) => Asked::Contain(moved(top), moved(bottom)),
+            Asked::RestAt(top) => Asked::RestAt(moved(top)),
+        });
+    }
+}
+
+/// `at` among rows placed at `old`, the same rows now at `new`: as far into the same row.
+fn moved(old: &[Pixels], new: &[Pixels], at: Pixels) -> Pixels {
+    let row = old.partition_point(|top| *top <= at).saturating_sub(1);
+    let row = row.min(new.len() - 2);
+    new[row] + (at - old[row]).min(new[row + 1] - new[row])
 }
 
 type Draw = Box<dyn Fn(Range<usize>, Pixels, &mut Window, &mut Cx) -> Vec<AnyElement>>;
@@ -214,6 +232,10 @@ impl Element for Rows {
     ) -> (Vec<AnyElement>, Hitbox) {
         let refitted = self.refit.as_ref();
         if let Some(tops) = refitted.and_then(|refit| refit(bounds.size.width, window, cx)) {
+            if tops.len() == self.tops.len() && tops.len() > 1 {
+                let (old, new) = (self.tops.clone(), tops.clone());
+                self.scroll.borrow_mut().remap(|at| moved(&old, &new, at));
+            }
             self.tops = tops;
         }
         let total = self.tops.last().copied().unwrap_or_default();

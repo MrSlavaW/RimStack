@@ -379,6 +379,68 @@ fn the_inactive_mods_header_is_one_line_at_any_width() {
     }
 }
 
+fn pictured_at<const WIDE: u32>(mods: &mut Mods, cx: &mut Context<Mods>) {
+    crate::ui::keep_appearance("inactivePictures", "true", cx);
+    mods.toggle_column(Side::Inactive, "updated", cx);
+    mods.layout.inactive_width = cx.global::<Theme>().sized(WIDE as f32);
+}
+
+#[test]
+fn the_inactive_mods_fit_with_their_pictures_at_any_width() {
+    let widths: [(u32, Act); 4] = [
+        (200, pictured_at::<200>),
+        (260, pictured_at::<260>),
+        (340, pictured_at::<340>),
+        (500, pictured_at::<500>),
+    ];
+    let shape = |theme: &Theme| size(theme.sized(1300.), theme.sized(600.));
+    for scale in TEXT_SIZES {
+        for (wide, act) in widths {
+            let seen = drawn(scale, &shape, &Options::default(), nothing, act);
+            let faults = faults(&seen);
+            assert!(faults.is_empty(), "{wide} at {scale}: {faults:?}");
+        }
+    }
+}
+
+fn long_names(root: &std::path::Path) {
+    for n in (2..=100).step_by(2) {
+        let about = root.join(format!("fx/game/Mods/fixture-{n:03}/About/About.xml"));
+        let xml = std::fs::read_to_string(&about).unwrap();
+        let named = "<name>Fixture Mod with a name too long for one line";
+        std::fs::write(&about, xml.replace("<name>Fixture Mod", named)).unwrap();
+    }
+    for n in [1, 3, 5, 51] {
+        let about = root.join(format!("fx/game/Mods/fixture-{n:03}/About/About.xml"));
+        let xml = std::fs::read_to_string(&about).unwrap();
+        let named = "<name>Fixture Mod Onewordfartoolongforanylineitisdrawnon";
+        std::fs::write(&about, xml.replace("<name>Fixture Mod", named)).unwrap();
+    }
+}
+
+#[test]
+fn a_name_too_long_beside_its_picture_takes_a_second_line() {
+    let shape = |theme: &Theme| size(theme.sized(1300.), theme.sized(600.));
+    let seen = drawn(
+        1.,
+        &shape,
+        &Options::default(),
+        long_names,
+        pictured_at::<300>,
+    );
+    let tallest = |long: bool| {
+        let names = seen
+            .iter()
+            .filter(|one| one.text.starts_with("Fixture Mod"));
+        let names = names.filter(|one| one.text.contains("too long") == long);
+        names
+            .map(|one| one.bounds.size.height)
+            .fold(gpui::px(0.), Pixels::max)
+    };
+    let (tallest, line) = (tallest(true), tallest(false));
+    assert!(tallest > line * 1.5, "{tallest:?} for a line of {line:?}");
+}
+
 #[test]
 fn several_workshop_mods_chosen_fit_with_unsubscribe() {
     let choose: Act = |mods, cx| mods.select_all(Side::Inactive, cx);

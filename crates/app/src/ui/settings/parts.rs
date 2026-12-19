@@ -394,9 +394,7 @@ impl Settings {
             let title = put(&say!("Pictures of inactive mods"));
             rows.push(Row::Line(
                 Line::new(Part::Appearance, "inactive-pictures", title.clone())
-                    .tip(put(&say!(
-                        "A preview beside each inactive mod, when the list has room."
-                    )))
+                    .tip(put(&say!("A preview beside each inactive mod.")))
                     .changed(look.inactive_pictures, |s, _, cx| {
                         s.keep_look("inactivePictures", "false", cx)
                     })

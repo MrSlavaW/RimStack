@@ -1,10 +1,10 @@
 //! One list of rows, a view of its own so that scrolling it draws
 //! nothing else, with its bar always shown and its thumb held to scroll.
 
+mod tops;
+
 use super::Mods;
-use super::columns::{chosen, columns};
 use super::rows;
-use super::rows::Columns;
 use crate::ui::rows::{Scroll, Scrolling};
 use crate::ui::theme::{self, Theme};
 use crate::ui::thumbs;
@@ -19,6 +19,7 @@ use rimstack_core::mods::list::{Category, SortKey};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
+use tops::{Made, MadeFor, spacer};
 
 #[derive(Clone, PartialEq)]
 pub struct Shown {
@@ -37,13 +38,6 @@ pub struct Shown {
     pub count: usize,
 }
 
-#[derive(Default)]
-struct Made {
-    width: Pixels,
-    view: Rc<crate::workspace::ModsView>,
-    columns: Option<Rc<Columns>>,
-}
-
 pub struct ModList {
     side: Side,
     shown: Shown,
@@ -51,8 +45,9 @@ pub struct ModList {
     tops: Rc<[Pixels]>,
     /// Whether `tops` were made for rows holding a picture, which the list's width decides
     /// while it is drawn; tops made again then are taken at the next render.
-    tops_tiled: Rc<std::cell::Cell<bool>>,
+    made_for: Rc<std::cell::Cell<MadeFor>>,
     refitted: Rc<RefCell<Option<Rc<[Pixels]>>>>,
+    widths: Rc<RefCell<rows::Widths>>,
     scroll: Scrolling,
     thumbs: thumbs::Shared,
     sideways: gpui::Entity<super::sideways::Sideways>,
@@ -91,58 +86,6 @@ const PULL_EVERY: std::time::Duration = std::time::Duration::from_millis(16);
 
 pub use crate::ui::rows::bar_room;
 
-fn spacer(theme: &Theme, side: Side) -> (Pixels, Pixels) {
-    let footer = theme.sized(30.);
-    match side {
-        Side::Active => (theme::GAP_TINY, footer + theme::GAP_TINY),
-        Side::Inactive => (px(0.), footer),
-    }
-}
-
-/// The columns for `width`, made again when it or the view changed.
-fn lay_out(
-    made: &mut Made,
-    theme: &Theme,
-    shown: &Shown,
-    side: Side,
-    width: Pixels,
-    window: &Window,
-) {
-    if made.width == width && Rc::ptr_eq(&made.view, &shown.view) {
-        return;
-    }
-    let shows = side == Side::Active
-        || rows::pictured(theme, side)
-        || !chosen(&shown.view, &shown.orders, side).is_empty();
-    let columns = shows.then(|| {
-        Rc::new(columns(
-            theme,
-            &shown.orders,
-            &shown.view,
-            side,
-            width,
-            window,
-        ))
-    });
-    *made = Made {
-        width,
-        view: shown.view.clone(),
-        columns,
-    };
-}
-
-fn tops_of(theme: &Theme, side: Side, rows: &[RowView], tiled: bool) -> Rc<[Pixels]> {
-    let (above, below) = spacer(theme, side);
-    let mut tops = Vec::with_capacity(rows.len() + 1);
-    let mut at = above;
-    for row in rows {
-        tops.push(at);
-        at += rows::height(theme, row, tiled);
-    }
-    tops.push(at + below);
-    tops.into()
-}
-
 impl ModList {
     pub fn new(
         side: Side,
@@ -157,7 +100,7 @@ impl ModList {
         scroll.set_reduce_motion(theme.appearance.reduce_motion);
         cx.observe_global::<Theme>(|list, cx| {
             let theme = cx.global::<Theme>().clone();
-            list.tops_tiled.set(rows::pictured(&theme, list.side));
+            *list.widths.borrow_mut() = rows::Widths::default();
             list.make_tops(&theme);
             list.scroll
                 .borrow_mut()
@@ -166,12 +109,12 @@ impl ModList {
             cx.notify();
         })
         .detach();
-        let tiled = rows::pictured(&theme, side);
         Self {
             side,
-            tops: tops_of(&theme, side, &shown.rows, tiled),
-            tops_tiled: Rc::new(std::cell::Cell::new(tiled)),
+            tops: tops::guessed(&theme, side, &shown.rows),
+            made_for: Rc::default(),
             refitted: Rc::default(),
+            widths: Rc::default(),
             shown,
             scroll: Rc::new(std::cell::RefCell::new(scroll)),
             thumbs,
@@ -211,7 +154,8 @@ impl ModList {
 
     fn make_tops(&mut self, theme: &Theme) {
         self.refitted.borrow_mut().take();
-        self.tops = tops_of(theme, self.side, &self.shown.rows, self.tops_tiled.get());
+        self.made_for.set(None);
+        self.tops = tops::guessed(theme, self.side, &self.shown.rows);
     }
 
     pub fn scroll(&self) -> &Scrolling {
@@ -281,7 +225,27 @@ impl ModList {
     #[cfg(test)]
     pub fn shows_pictures(&self) -> bool {
         let made = self.made.borrow();
-        made.columns.as_ref().is_some_and(|columns| columns.tile)
+        made.columns
+            .as_ref()
+            .is_some_and(|columns| columns.tile.is_some())
+    }
+
+    #[cfg(test)]
+    pub fn picture(&self) -> Option<gpui::Size<Pixels>> {
+        self.made
+            .borrow()
+            .columns
+            .as_ref()
+            .and_then(|columns| columns.tile)
+    }
+
+    #[cfg(test)]
+    pub fn short_dates(&self) -> (Vec<&'static str>, Vec<&'static str>) {
+        let made = self.made.borrow();
+        made.columns
+            .as_ref()
+            .map(|columns| (columns.short.clone(), columns.shortest.clone()))
+            .unwrap_or_default()
     }
 
     #[cfg(test)]
@@ -447,22 +411,17 @@ impl Render for ModList {
             self.mods.clone(),
         );
         let (made, list_id) = (self.made.clone(), cx.entity_id());
-        let refit = {
-            let (made, shown, theme) = (made.clone(), shown.clone(), theme.clone());
-            let (tops_tiled, refitted) = (self.tops_tiled.clone(), self.refitted.clone());
-            move |width, window: &mut Window, cx: &mut gpui::App| {
-                let mut made = made.borrow_mut();
-                lay_out(&mut made, &theme, &shown, side, width, window);
-                let tiles = made.columns.as_ref().is_some_and(|columns| columns.tile);
-                if tops_tiled.replace(tiles) == tiles {
-                    return None;
-                }
-                let tops = tops_of(&theme, side, &shown.rows, tiles);
-                *refitted.borrow_mut() = Some(tops.clone());
-                crate::ui::redraw_after(list_id, cx);
-                Some(tops)
-            }
+        let refit = tops::Refit {
+            made: made.clone(),
+            shown: shown.clone(),
+            theme: theme.clone(),
+            side,
+            made_for: self.made_for.clone(),
+            refitted: self.refitted.clone(),
+            widths: self.widths.clone(),
+            list: list_id,
         };
+        let widths = self.widths.clone();
         let pointed = self.pointed_row(self.pointer);
         let (slides, slide_turn) = (self.slides.clone(), self.slide_turn);
         let drawn_top = self.drawn_top.clone();
@@ -482,22 +441,13 @@ impl Render for ModList {
             move |range, width, window, cx| {
                 let theme = &drawn_theme;
                 let mut made = made.borrow_mut();
-                lay_out(&mut made, theme, &shown, side, width, window);
+                tops::lay_out(&mut made, theme, &shown, side, width, window);
                 let past = made
                     .columns
                     .as_ref()
                     .map_or(px(0.), |columns| columns.across - columns.room);
                 reach.set(past.max(px(0.)));
-                let name_room = match &made.columns {
-                    Some(columns) => columns.name_room,
-                    None => {
-                        width
-                            - room
-                            - theme::GAP_WIDE * 2.
-                            - theme.sized(13.)
-                            - theme::GAP_SMALL * 2.
-                    }
-                };
+                let name_room = tops::name_room(made.columns.as_deref(), width, theme);
                 let chosen_ids: Vec<ModId> = shown.chosen.iter().copied().collect();
                 let around = rows::Around {
                     x,
@@ -513,14 +463,10 @@ impl Render for ModList {
                             "" => shown.view.headings,
                             key => key == SortKey::Group.key(),
                         },
-                    order_shown: made.columns.as_ref().is_some_and(|columns| {
-                        columns
-                            .fitting
-                            .iter()
-                            .any(|(key, _)| *key == shown.orders.key(side))
-                    }),
+                    order_shown: tops::order_shown(made.columns.as_deref(), &shown, side),
+                    widths: &widths,
                 };
-                let tiles = made.columns.as_ref().is_some_and(|columns| columns.tile);
+                let tile = made.columns.as_ref().and_then(|columns| columns.tile);
                 let drawn = range
                     .clone()
                     .map(|at| {
@@ -545,7 +491,7 @@ impl Render for ModList {
                         match row.mod_id.and_then(|id| slides.get(&id)) {
                             Some(&places) if !row.is_header => {
                                 let most = theme.sized(400.);
-                                let from = (rows::height(theme, row, tiles) * places as f32)
+                                let from = (rows::height(theme, row, tile, 1) * places as f32)
                                     .clamp(-most, most);
                                 div()
                                     .size_full()
@@ -563,7 +509,7 @@ impl Render for ModList {
                         }
                     })
                     .collect();
-                match tiles {
+                match tile.is_some() {
                     true => {
                         rows::ahead(window, theme, &shown.rows, &range, &thumbs, cx);
                         rows::while_idle(window, theme, side, &shown.rows, &thumbs, cx);
@@ -573,7 +519,7 @@ impl Render for ModList {
                 drawn
             },
         )
-        .refit(refit);
+        .refit(move |width, window, cx| refit.tops(width, window, cx));
         let focused = self.focus.is_focused(window);
         let (keyed, focus) = (self.mods.clone(), self.focus.clone());
         let heading = self

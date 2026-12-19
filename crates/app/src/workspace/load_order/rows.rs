@@ -92,6 +92,14 @@ pub struct RowView {
     pub downloaded_ago: Sentence,
     /// Empty in the inactive list and for a mod not saved in the load order yet.
     pub activated_ago: Sentence,
+    /// The three times above as `elapsed::ago_short` words them.
+    pub updated_short: Sentence,
+    pub downloaded_short: Sentence,
+    pub activated_short: Sentence,
+    /// As `elapsed::ago_shortest` words them.
+    pub updated_shortest: Sentence,
+    pub downloaded_shortest: Sentence,
+    pub activated_shortest: Sentence,
     /// Empty in the inactive list and without a size from Steam.
     pub size_text: Sentence,
     pub accessible_name: Sentence,
@@ -142,6 +150,12 @@ impl RowView {
             updated_ago: Sentence::default(),
             downloaded_ago: Sentence::default(),
             activated_ago: Sentence::default(),
+            updated_short: Sentence::default(),
+            downloaded_short: Sentence::default(),
+            activated_short: Sentence::default(),
+            updated_shortest: Sentence::default(),
+            downloaded_shortest: Sentence::default(),
+            activated_shortest: Sentence::default(),
             size_text: Sentence::default(),
             accessible_name: Sentence::default(),
             slow_load: false,
@@ -181,6 +195,16 @@ pub(super) fn load_time_text(m: &Mod) -> String {
 
 fn ago(at: Option<u64>, now: u64) -> Sentence {
     let ago = |at| elapsed::ago(now.saturating_sub(at));
+    at.map(ago).unwrap_or_default()
+}
+
+fn ago_shortest(at: Option<u64>, now: u64) -> Sentence {
+    let ago = |at| elapsed::ago_shortest(now.saturating_sub(at));
+    at.map(ago).unwrap_or_default()
+}
+
+fn ago_short(at: Option<u64>, now: u64) -> Sentence {
+    let ago = |at| elapsed::ago_short(now.saturating_sub(at));
     at.map(ago).unwrap_or_default()
 }
 
@@ -406,6 +430,12 @@ impl LoadOrder {
             updated_ago: ago(m.updated, now),
             downloaded_ago: ago(m.downloaded, now),
             activated_ago: ago(m.activated, now),
+            updated_short: ago_short(m.updated, now),
+            downloaded_short: ago_short(m.downloaded, now),
+            activated_short: ago_short(m.activated, now),
+            updated_shortest: ago_shortest(m.updated, now),
+            downloaded_shortest: ago_shortest(m.downloaded, now),
+            activated_shortest: ago_shortest(m.activated, now),
             size_text: size_text(m),
             accessible_name,
             slow_load: took.is_some_and(|micros| {
