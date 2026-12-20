@@ -129,7 +129,7 @@ impl Scroll {
     }
 
     /// The rows placed anew: where the list is, is going and was asked to go, `moved` there.
-    fn remap(&mut self, moved: impl Fn(Pixels) -> Pixels) {
+    pub(crate) fn remap(&mut self, moved: impl Fn(Pixels) -> Pixels) {
         self.top = moved(self.top);
         self.goal = moved(self.goal);
         self.asked = self.asked.take().map(|asked| match asked {

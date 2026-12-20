@@ -93,3 +93,48 @@ fn a_mod_asked_for_is_shown_though_the_filter_hid_it() {
     let list_top = top(&mut cx, &mods, Side::Active);
     assert!(list_top > px(0.), "not back at the top, where it was");
 }
+
+/// The mod at the top of `side` and how far into it the list's top is.
+fn place(cx: &mut HeadlessAppContext, mods: &Entity<Mods>, side: Side) -> (Option<ModId>, Pixels) {
+    cx.update(|cx| {
+        let list = mods.read(cx).list(side).read(cx);
+        let at = list.top_row();
+        let within = list.scroll().borrow().top() - list.row_top(at);
+        (list.shown().rows[at].mod_id, within)
+    })
+}
+
+fn moving_a_mod_across_keeps_both_lists_in_place(text_scale: Option<f32>, pictures: bool) {
+    for from in [Side::Inactive, Side::Active] {
+        let (_tmp, mut cx, mods) = super::edit_tests::opened_at(text_scale, |_| {});
+        if pictures {
+            cx.update(|cx| crate::ui::keep_appearance("inactivePictures", "true", cx));
+        }
+        draw(&mut cx);
+        draw(&mut cx);
+        let sides = [Side::Active, Side::Inactive];
+        let moved = scroll_to(&mut cx, &mods, from, 26);
+        let then = scroll_to(&mut cx, &mods, from, 28);
+        for side in sides {
+            scroll_to(&mut cx, &mods, side, 24);
+        }
+        let before = sides.map(|side| place(&mut cx, &mods, side));
+        cx.update(|cx| mods.update(cx, |mods, cx| mods.toggle_mod(from, moved, cx)));
+        draw(&mut cx);
+        cx.update(|cx| mods.update(cx, |mods, cx| mods.toggle_mod(from, then, cx)));
+        draw(&mut cx);
+        draw(&mut cx);
+        let after = sides.map(|side| place(&mut cx, &mods, side));
+        assert_eq!(after, before, "moved from {from:?}");
+    }
+}
+
+#[test]
+fn moving_a_mod_across_keeps_both_lists_in_place_with_large_text() {
+    moving_a_mod_across_keeps_both_lists_in_place(Some(1.6), false);
+}
+
+#[test]
+fn moving_a_mod_across_keeps_both_lists_in_place_with_inactive_previews() {
+    moving_a_mod_across_keeps_both_lists_in_place(None, true);
+}

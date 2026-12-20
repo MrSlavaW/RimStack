@@ -134,19 +134,22 @@ impl ModList {
         }
     }
 
-    /// New rows: the list stays where it was, as far down as it can.
     /// What the list shows now: compared before `show`, since an update that changes nothing
     /// still draws the list again when the Mods tab around it is drawn.
     pub fn shown(&self) -> &Shown {
         &self.shown
     }
 
+    /// New rows: the list stays at the mods it showed, as far down as it can.
     pub fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
         let new_rows = !Rc::ptr_eq(&shown.rows, &self.shown.rows);
-        self.shown = shown;
+        let old = std::mem::replace(&mut self.shown, shown);
         if new_rows {
+            let refitted = self.refitted.borrow_mut().take();
+            let old_tops = refitted.unwrap_or_else(|| self.tops.clone());
             let theme = cx.global::<Theme>().clone();
             self.make_tops(&theme);
+            self.carry_places(&old.rows, &old_tops);
         }
         *self.made.borrow_mut() = Made::default();
         cx.notify();
