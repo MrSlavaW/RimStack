@@ -58,6 +58,10 @@ impl LoadOrder {
 
     fn put(&mut self, app: &App, into: Side, mut m: Mod, to: Option<usize>) {
         if into == Side::Inactive {
+            let still_active = |id| self.active.position_of(id).is_some();
+            if m.installed.is_some_and(still_active) {
+                return;
+            }
             m.category = m.filed;
             m.held_by.clear();
         }

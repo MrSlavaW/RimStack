@@ -887,3 +887,28 @@ fn only_the_settings_the_lists_read_count_as_read() {
         .unwrap();
     assert_ne!(LoadOrder::settings_read(&app), before);
 }
+
+#[test]
+fn the_second_place_of_a_mod_active_twice_is_removed_and_the_mod_stays_active() {
+    let (tmp, app) = installed();
+    let file = tmp.path().join("config/Config/ModsConfig.xml");
+    let twice = "<ModsConfigData><activeMods><li>ludeon.rimworld</li><li>ann.roads</li><li>ann.roads</li></activeMods></ModsConfigData>";
+    std::fs::write(&file, twice).unwrap();
+    app.rescan();
+    let mut order = LoadOrder::read(&app, true, None);
+    let ids = |order: &LoadOrder, side| -> Vec<String> {
+        order
+            .list(side)
+            .mods()
+            .iter()
+            .map(|m| m.id.clone())
+            .collect()
+    };
+    assert_eq!(ids(&order, Side::Active).len(), 3);
+    let fix = order.troubles()[1][0].fix.clone();
+    assert_eq!((fix.action(), fix.target().as_str()), ("deactivate", "2"));
+    order.take(&app, Side::Active, 2, None);
+    assert_eq!(ids(&order, Side::Active), ["ludeon.rimworld", "ann.roads"]);
+    assert!(ids(&order, Side::Inactive).is_empty());
+    assert!(order.troubles().iter().all(Vec::is_empty));
+}
