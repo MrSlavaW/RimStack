@@ -196,7 +196,18 @@ pub fn troubles(
         ignored.collect()
     };
     let workshop = app.workshop_names();
-    let mut found = describe::troubles(library, mods, trust.versions(&trust.trusted), &workshop);
+    let replacements = app.replacements();
+    let replaced = replacements
+        .iter()
+        .map(|(old, new)| (old.as_str(), new.workshop_id.as_str()))
+        .collect();
+    let mut found = describe::troubles(
+        library,
+        mods,
+        trust.versions(&trust.trusted),
+        &workshop,
+        &replaced,
+    );
     describe::without_ignored(&mut found, mods, &ignored);
     let by_you = trust.versions(&trust.excused);
     (found, describe::version_ignored(library, mods, by_you))

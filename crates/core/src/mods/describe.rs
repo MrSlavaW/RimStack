@@ -196,6 +196,42 @@ pub fn missing(workshop: &Names, id: &str) -> (String, Fix) {
     }
 }
 
+/// A mod's Workshop id to the id of the one said to replace it.
+pub type Replaced<'a> = HashMap<&'a str, &'a str>;
+
+/// The active mod in the place of the one `dependency` names: said to replace it, or a fork,
+/// known by shipping the very same assemblies.
+fn stand_in<'a>(
+    library: &Library,
+    mods: &'a [Mod],
+    workshop: &Names,
+    replaced: &Replaced,
+    dependency: &str,
+) -> Option<&'a Mod> {
+    let key = crate::rimworld::id::split_steam(dependency).0;
+    let copies = || {
+        let own = library.installed.iter();
+        own.filter(|m| m.key().is_some_and(|k| k == key))
+    };
+    let new: Vec<&str> = copies()
+        .filter(|m| m.source == Source::Workshop)
+        .map(|m| m.folder.as_str())
+        .chain(workshop.get(&key).map(|item| item.workshop_id.as_str()))
+        .filter_map(|old| replaced.get(old).copied())
+        .collect();
+    let forked = |m: &Installed| {
+        let mut same = copies().filter(|c| !c.assemblies.is_empty());
+        same.any(|c| c.assemblies == m.assemblies)
+    };
+    mods.iter().find(|m| {
+        let active = m.installed.and_then(|i| library.get(i));
+        active.is_some_and(|a| {
+            let replaces = a.source == Source::Workshop && new.contains(&a.folder.as_str());
+            replaces || forked(a)
+        })
+    })
+}
+
 /// Each mod active twice with the place it is at again; a mod there three times is twice in this.
 fn repeated(library: &Library, mods: &[Mod]) -> Vec<(usize, usize)> {
     let mut last: HashMap<String, usize> = HashMap::new();
@@ -216,6 +252,7 @@ pub fn troubles(
     mods: &[Mod],
     versions: Versions,
     workshop: &Names,
+    replaced: &Replaced,
 ) -> Vec<Vec<Trouble>> {
     let abouts = library.abouts(mods);
     let mut found = checks::check(&abouts, &library.game_version, |key| library.name_of(key));
@@ -238,7 +275,20 @@ pub fn troubles(
             }
             Problem::GameVersion { .. } => String::new(),
         };
+        let instead = match &problem {
+            Problem::Requires { id, .. } => stand_in(library, mods, workshop, replaced, id),
+            _ => None,
+        };
         let (words, short, fix) = match &problem {
+            Problem::Requires { id, name } if instead.is_some() => {
+                let name = name.clone().unwrap_or_else(|| missing(id).0);
+                let other = instead.map(|m| m.name.as_str()).unwrap_or_default();
+                (
+                    say!("Requires {}. {} is active instead.", name, other),
+                    say!("Uses {}", other),
+                    Fix::None,
+                )
+            }
             Problem::Requires {
                 id,
                 name: Some(name),
@@ -273,7 +323,7 @@ pub fn troubles(
             ),
         };
         Trouble {
-            error: problem.is_error(),
+            error: problem.is_error() && instead.is_none(),
             words,
             short,
             fix,

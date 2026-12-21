@@ -352,8 +352,8 @@ impl App {
         let active = library.arrange(&list).active;
         let mut assemblies: HashMap<String, ModId> = HashMap::new();
         for i in active.iter().filter_map(|m| m.installed) {
-            for name in library.get(i).into_iter().flat_map(|m| m.assemblies()) {
-                assemblies.entry(name).or_insert(i);
+            for name in library.get(i).into_iter().flat_map(|m| &m.assemblies) {
+                assemblies.entry(name.clone()).or_insert(i);
             }
         }
         let ids: Vec<(String, ModId)> = library

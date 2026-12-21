@@ -66,6 +66,7 @@ fn each_mod_s_problems_are_put_in_words_errors_marked() {
         &library.active,
         Versions::CheckedBut(&HashSet::new()),
         &Names::new(),
+        &Replaced::new(),
     );
     let said: Vec<(String, String)> = found[0]
         .iter()
@@ -123,7 +124,13 @@ fn a_mod_loaded_against_its_own_rules_is_warned_with_sort_as_the_fix() {
     let check = |order: [&str; 2]| {
         let active = order.map(String::from);
         let library = build(scan(&roots), &active, "1.6");
-        troubles(&library, &library.active, Versions::Ignored, &Names::new())
+        troubles(
+            &library,
+            &library.active,
+            Versions::Ignored,
+            &Names::new(),
+            &Replaced::new(),
+        )
     };
     let wrong = check(["a.switch", "a.frame"]);
     let said: Vec<(bool, String, String, &Fix, &str)> = wrong[0]
@@ -160,6 +167,7 @@ fn an_ignored_problem_is_taken_out_and_an_incompatibility_from_both_sides() {
         &library.active,
         Versions::CheckedBut(&HashSet::new()),
         &Names::new(),
+        &Replaced::new(),
     );
     assert_eq!(found[0][0].key, "needs:gone.lib");
     assert_eq!(found[2][0].key, "missing");
@@ -210,6 +218,7 @@ fn the_game_s_own_parts_are_not_warned_about_for_the_version_they_list() {
         &library.active,
         Versions::CheckedBut(&nobody),
         &Names::new(),
+        &Replaced::new(),
     );
     assert!(found[0].is_empty());
     assert_eq!(found[1].len(), 1);
@@ -268,10 +277,17 @@ fn a_trusted_mod_gets_no_version_warning_and_keeps_its_other_problems() {
         &library.active,
         Versions::CheckedBut(&trusted),
         &none,
+        &Replaced::new(),
     );
     assert_eq!(found[0].len(), 1);
     assert!(found[0][0].error && found[0][0].short.to_string() == "Missing gone.lib");
-    let found = troubles(&library, &library.active, Versions::Ignored, &none);
+    let found = troubles(
+        &library,
+        &library.active,
+        Versions::Ignored,
+        &none,
+        &Replaced::new(),
+    );
     assert_eq!(found[0].len(), 1);
     let ignored = version_ignored(&library, &library.active, Versions::Ignored);
     assert_eq!(ignored[..2], [true, false]);
@@ -283,7 +299,13 @@ fn a_trusted_mod_gets_no_version_warning_and_keeps_its_other_problems() {
         name: "Gone Library".into(),
     };
     let known: Names = [("gone.lib".to_string(), item)].into();
-    let found = troubles(&library, &library.active, Versions::Ignored, &known);
+    let found = troubles(
+        &library,
+        &library.active,
+        Versions::Ignored,
+        &known,
+        &Replaced::new(),
+    );
     assert_eq!(
         found[0][0].words.to_string(),
         "Requires Gone Library (not installed)"
@@ -448,6 +470,61 @@ fn library_of(
 const NEEDS_HAUL: &str =
     "<modDependencies><li><packageId>old.haul</packageId></li></modDependencies>";
 
+fn first_said(library: &Library, replaced: &Replaced) -> (bool, String, Fix) {
+    let none = Names::new();
+    let found = troubles(library, &library.active, Versions::Ignored, &none, replaced);
+    let first = &found[0][0];
+    (first.error, first.words.to_string(), first.fix.clone())
+}
+
+#[test]
+fn a_need_met_by_an_active_fork_is_a_warning_and_offers_not_the_old_one() {
+    let (_tmp, library) = library_of(
+        &[
+            ("1", "a.waste", NEEDS_HAUL, &["Waste.dll"]),
+            ("2", "old.haul", "", &["Haul.dll", "0Harmony.dll"]),
+            ("3", "new.haul", "", &["haul.dll", "0Harmony.dll"]),
+        ],
+        &["a.waste", "new.haul"],
+    );
+    let said = "Requires 2. 3 is active instead.".to_string();
+    assert_eq!(
+        first_said(&library, &Replaced::new()),
+        (false, said, Fix::None)
+    );
+}
+
+#[test]
+fn a_shared_library_does_not_make_a_mod_a_fork() {
+    let (_tmp, library) = library_of(
+        &[
+            ("1", "a.waste", NEEDS_HAUL, &["Waste.dll", "0Harmony.dll"]),
+            ("2", "old.haul", "", &["0Harmony.dll"]),
+            ("3", "b.none", "", &[]),
+        ],
+        &["a.waste", "b.none"],
+    );
+    let (error, _, fix) = first_said(&library, &Replaced::new());
+    assert_eq!((error, fix), (true, Fix::Activate("old.haul".into())));
+}
+
+#[test]
+fn a_need_met_by_the_mod_said_to_replace_it_offers_not_the_old_one() {
+    let mods: &[(&str, &str, &str, &[&str])] = &[
+        ("1", "a.waste", NEEDS_HAUL, &[]),
+        ("2", "old.haul", "", &[]),
+        ("3", "new.haul", "", &[]),
+    ];
+    let replaced = Replaced::from([("2", "3")]);
+    let (_tmp, library) = library_of(mods, &["a.waste", "new.haul"]);
+    assert_eq!(first_said(&library, &replaced).2, Fix::None);
+    let (_tmp, library) = library_of(mods, &["a.waste"]);
+    assert_eq!(
+        first_said(&library, &replaced).2,
+        Fix::Activate("old.haul".into())
+    );
+}
+
 #[test]
 fn a_mod_active_twice_is_said_once_with_the_second_to_remove() {
     let (_tmp, library) = library_of(
@@ -455,7 +532,13 @@ fn a_mod_active_twice_is_said_once_with_the_second_to_remove() {
         &["a.waste", "b.fine", "A.Waste"],
     );
     let none = Names::new();
-    let found = troubles(&library, &library.active, Versions::Ignored, &none);
+    let found = troubles(
+        &library,
+        &library.active,
+        Versions::Ignored,
+        &none,
+        &Replaced::new(),
+    );
     let fixes = |at: usize| -> Vec<Fix> { found[at].iter().map(|t| t.fix.clone()).collect() };
     assert_eq!(fixes(0), [Fix::Search("old.haul".into()), Fix::Repeated(2)]);
     assert!(found[0][1].error);

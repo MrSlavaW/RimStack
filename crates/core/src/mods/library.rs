@@ -18,7 +18,7 @@ use crate::rimworld::made;
 use crate::rimworld::paths::{ModRoot, Paths, Source};
 use crate::rimworld::sounds;
 use rayon::prelude::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -36,6 +36,8 @@ pub struct Installed {
     pub folder: String,
     pub about: Result<About, Error>,
     pub kinds: Kinds,
+    /// The names of its DLLs, in lower case, sorted, whatever the game version.
+    pub assemblies: Vec<String>,
     /// Empty until `read_code`.
     pub code: Code,
     pub preview: Option<PathBuf>,
@@ -50,18 +52,6 @@ pub struct Installed {
 impl Installed {
     pub fn key(&self) -> Option<String> {
         self.about.as_ref().ok().map(|a| id::fold(&a.package_id))
-    }
-
-    pub fn assemblies(&self) -> Vec<String> {
-        let mut names: Vec<String> = content_folders(&self.path)
-            .into_iter()
-            .filter(|(name, _)| name == "assemblies")
-            .flat_map(|(_, dir)| loadfolders::dlls(&dir))
-            .filter_map(|p| Some(p.file_stem()?.to_string_lossy().to_lowercase()))
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        names
     }
 
     pub fn source_label(&self) -> &'static str {
@@ -137,18 +127,24 @@ fn is_checkout(mod_root: &Path) -> bool {
     repository.join("HEAD").is_file()
 }
 
-fn kinds(mod_root: &Path) -> Kinds {
+fn kinds(mod_root: &Path) -> (Kinds, Vec<String>) {
     let mut found = Kinds::default();
+    let mut dlls = BTreeSet::new();
     for (name, dir) in content_folders(mod_root) {
         match name.as_str() {
             "defs" => found.defs = true,
             "patches" => found.patches = true,
-            "assemblies" => found.assemblies |= !loadfolders::dlls(&dir).is_empty(),
+            "assemblies" => dlls.extend(
+                loadfolders::dlls(&dir)
+                    .iter()
+                    .filter_map(|p| Some(p.file_stem()?.to_string_lossy().to_lowercase())),
+            ),
             "languages" => found.languages = true,
             _ => found.textures = true,
         }
     }
-    found
+    found.assemblies = !dlls.is_empty();
+    (found, dlls.into_iter().collect())
 }
 
 fn created(path: &Path) -> Option<u64> {
@@ -169,13 +165,15 @@ fn read_mod(path: PathBuf, source: Source) -> Installed {
             .map_err(|e| Error::file(&file, e))
             .and_then(|bytes| about::parse(&bytes)),
     };
+    let (kinds, assemblies) = kinds(&path);
     Installed {
         folder: path
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned(),
-        kinds: kinds(&path),
+        kinds,
+        assemblies,
         code: Code::default(),
         preview,
         git: is_checkout(&path),

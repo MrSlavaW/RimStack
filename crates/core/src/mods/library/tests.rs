@@ -207,7 +207,7 @@ fn content_folders_are_found_at_any_depth_but_not_in_its_source() {
     let found = &scan(&roots)[0];
     let k = found.kinds;
     assert!(k.assemblies && k.defs && k.textures && !k.patches);
-    assert_eq!(found.assemblies(), ["declutter ui"]);
+    assert_eq!(found.assemblies, ["declutter ui"]);
 }
 
 #[test]
@@ -383,6 +383,7 @@ fn active_ids_resolve_in_order_whatever_their_case() {
         folder: "Royalty".into(),
         about: about::parse(b"<a><packageId>Ludeon.RimWorld.Royalty</packageId></a>"),
         kinds: Kinds::default(),
+        assemblies: Vec::new(),
         code: Code::default(),
         preview: None,
         git: false,
@@ -619,7 +620,7 @@ fn assemblies_are_found_at_the_root_and_one_folder_down() {
         path: dir.path().to_path_buf(),
         source: Source::Local,
     }];
-    assert_eq!(scan(&roots)[0].assemblies(), ["deep", "main", "other"]);
+    assert_eq!(scan(&roots)[0].assemblies, ["deep", "main", "other"]);
 }
 
 #[test]

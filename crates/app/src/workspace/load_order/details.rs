@@ -409,7 +409,7 @@ impl LoadOrder {
                 .into_iter()
                 .map(|(folder, files)| Branch { folder, files })
                 .collect(),
-            assemblies: m.assemblies().join(", "),
+            assemblies: m.assemblies.join(", "),
         }
     }
 
