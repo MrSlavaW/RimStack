@@ -228,7 +228,7 @@ impl DetailsView {
         Some(
             Card::new("about-conflicts", put(&say!("Texture conflicts")))
                 .tone(c.warn)
-                .note(count.to_string())
+                .note(crate::words::count(count))
                 .spacing(theme::GAP)
                 .folds(folded, fold)
                 .body(lines)

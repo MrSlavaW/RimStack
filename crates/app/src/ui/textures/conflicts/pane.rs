@@ -260,7 +260,7 @@ impl ConflictsView {
         let f = &self.filters;
         let read = self.list.is_some();
         let counted = |n: Option<usize>| match n.filter(|_| read) {
-            Some(n) => n.to_string(),
+            Some(n) => crate::words::count(n),
             None => put(&say!("Measuring…")),
         };
         let checks: [Check; 4] = [

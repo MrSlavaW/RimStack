@@ -103,7 +103,7 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
         }
     };
     let badge = (behind > 0).then(|| {
-        let said = behind.to_string();
+        let said = count(behind);
         let wide = measure(window, &theme, &said, theme.caption(), theme.semibold);
         (said, theme.tag().max(wide + theme::GAP_SMALL * 2.))
     });

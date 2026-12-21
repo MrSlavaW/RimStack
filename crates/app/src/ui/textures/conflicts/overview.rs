@@ -121,7 +121,12 @@ impl ConflictsView {
                                     label(theme, theme.body(), c.ink, folder.clone())
                                         .font_weight(theme.semibold),
                                 )
-                                .child(label(theme, theme.small(), c.ink3, count.to_string()))
+                                .child(label(
+                                    theme,
+                                    theme.small(),
+                                    c.ink3,
+                                    crate::words::count(*count),
+                                ))
                                 .into_any_element(),
                             Line::Tiles(places) => {
                                 let pixels =

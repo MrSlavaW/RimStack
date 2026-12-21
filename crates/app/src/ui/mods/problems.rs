@@ -145,7 +145,7 @@ impl DetailsView {
                     put(&Sentence::said(group.name, Vec::new())),
                 )
                 .tone(tone)
-                .note(group.lines.len().to_string())
+                .note(crate::words::count(group.lines.len()))
                 .spacing(theme::GAP)
                 .body(body)
                 .render(theme, None)

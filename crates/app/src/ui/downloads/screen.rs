@@ -428,7 +428,7 @@ impl Downloads {
                             theme,
                             theme.small(),
                             c.ink3,
-                            shown.inactive.len().to_string(),
+                            crate::words::count(shown.inactive.len()),
                         ))
                         .into_any_element(),
                 );

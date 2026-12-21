@@ -127,7 +127,7 @@ impl DetailsView {
                                 theme,
                                 theme.small(),
                                 c.ink3,
-                                group.moves.len().to_string(),
+                                crate::words::count(group.moves.len()),
                             )),
                     )
                     .children(moves),
