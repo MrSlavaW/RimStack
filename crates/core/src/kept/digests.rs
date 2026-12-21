@@ -3,20 +3,22 @@
 
 use crate::base::digest;
 use crate::base::error::Error;
+use crate::base::locks::Held as _;
 use crate::base::path_text;
 use crate::base::zips;
 use crate::rimworld::gametextures::Packed;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 /// Size, modification time in nanoseconds, digest.
 type Held = (u64, u64, u64);
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub struct Digests {
-    by_key: BTreeMap<String, Held>,
+    by_key: Mutex<BTreeMap<String, Held>>,
 }
 
 fn stamp(path: &Path) -> std::io::Result<(u64, u64)> {
@@ -44,12 +46,15 @@ impl Digests {
             .iter()
             .filter_map(|(k, v)| Some((k.clone(), held(v)?)))
             .collect();
-        Self { by_key }
+        Self {
+            by_key: Mutex::new(by_key),
+        }
     }
 
     pub fn write(&self, file: &Path) -> Result<(), Error> {
         let entries: serde_json::Map<String, Value> = self
             .by_key
+            .held()
             .iter()
             .map(|(k, (len, time, digest))| (k.clone(), json!([len, time, digest])))
             .collect();
@@ -57,28 +62,31 @@ impl Digests {
     }
 
     fn known(
-        &mut self,
+        &self,
         key: String,
         stamped: (u64, u64),
         read: impl FnOnce() -> std::io::Result<u64>,
     ) -> std::io::Result<u64> {
-        if let Some(&(len, time, digest)) = self.by_key.get(&key)
+        let held = self.by_key.held().get(&key).copied();
+        if let Some((len, time, digest)) = held
             && (len, time) == stamped
         {
             return Ok(digest);
         }
         let digest = read()?;
-        self.by_key.insert(key, (stamped.0, stamped.1, digest));
+        self.by_key
+            .held()
+            .insert(key, (stamped.0, stamped.1, digest));
         Ok(digest)
     }
 
-    pub fn of(&mut self, path: &Path) -> std::io::Result<u64> {
+    pub fn of(&self, path: &Path) -> std::io::Result<u64> {
         let stamped = stamp(path)?;
         self.known(path_text::to_text(path), stamped, || digest::of_file(path))
     }
 
     /// Kept against the pack's own size and time.
-    pub fn of_packed(&mut self, packed: &Packed) -> std::io::Result<u64> {
+    pub fn of_packed(&self, packed: &Packed) -> std::io::Result<u64> {
         let stamped = stamp(&packed.pack)?;
         let key = format!("{}#{}", path_text::to_text(&packed.pack), packed.entry.name);
         self.known(key, stamped, || {
@@ -111,7 +119,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("a.png");
         touched(&file, b"same", 0);
-        let mut digests = Digests::default();
+        let digests = Digests::default();
         let first = digests.of(&file).unwrap();
         touched(&file, b"same", 60);
         assert_eq!(digests.of(&file).unwrap(), first);
@@ -122,7 +130,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("a.png");
         touched(&file, b"one", 0);
-        let mut digests = Digests::default();
+        let digests = Digests::default();
         let first = digests.of(&file).unwrap();
         touched(&file, b"two", 60);
         assert_ne!(digests.of(&file).unwrap(), first);
@@ -133,7 +141,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("a.png");
         touched(&file, b"one", 0);
-        let mut digests = Digests::default();
+        let digests = Digests::default();
         let first = digests.of(&file).unwrap();
         touched(&file, b"two", 0);
         assert_eq!(digests.of(&file).unwrap(), first);
@@ -144,13 +152,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("a.png");
         touched(&file, b"one", 0);
-        let mut digests = Digests::default();
+        let digests = Digests::default();
         let first = digests.of(&file).unwrap();
         let kept = tmp.path().join("digests.json");
         digests.write(&kept).unwrap();
-        let mut again = Digests::read(&kept);
+        let again = Digests::read(&kept);
         touched(&file, b"two", 0);
         assert_eq!(again.of(&file).unwrap(), first);
-        assert_eq!(Digests::read(&tmp.path().join("none")), Digests::default());
+        let none = Digests::read(&tmp.path().join("none"));
+        assert!(none.by_key.held().is_empty());
     }
 }

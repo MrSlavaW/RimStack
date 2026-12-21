@@ -213,7 +213,7 @@ fn viewable_of(version: &versions::Version) -> Option<PathBuf> {
     }
 }
 
-fn digest_of(digests: &mut Digests, version: &versions::Version) -> u64 {
+fn digest_of(digests: &Digests, version: &versions::Version) -> u64 {
     let read = match (&version.source, version.picture()) {
         (Source::Pack(packed), _) => digests.of_packed(packed),
         (_, Some(file)) => digests.of(file),
@@ -222,7 +222,7 @@ fn digest_of(digests: &mut Digests, version: &versions::Version) -> u64 {
     read.unwrap_or_default()
 }
 
-fn shown(texture: Texture, digests: &mut Digests) -> Shown {
+fn shown(texture: Texture, digests: &Digests) -> Shown {
     let held: Vec<u64> = texture
         .versions
         .iter()
@@ -335,8 +335,8 @@ impl App {
         };
         let found = versions::gather(&self.game_textures(), &provided, wanted);
         let digests_file = self.digests_file();
-        let mut digests = Digests::read(&digests_file);
-        let textures: Vec<Shown> = found.into_iter().map(|t| shown(t, &mut digests)).collect();
+        let digests = Digests::read(&digests_file);
+        let textures: Vec<Shown> = found.into_par_iter().map(|t| shown(t, &digests)).collect();
         if let Err(problem) = digests.write(&digests_file) {
             rimstack_core::problem!("{problem}");
         }

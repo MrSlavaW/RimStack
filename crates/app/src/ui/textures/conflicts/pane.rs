@@ -258,34 +258,38 @@ impl ConflictsView {
     fn checks(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let counts = &self.counts;
         let f = &self.filters;
-        let measuring = put(&say!("Measuring…"));
+        let read = self.list.is_some();
+        let counted = |n: Option<usize>| match n.filter(|_| read) {
+            Some(n) => n.to_string(),
+            None => put(&say!("Measuring…")),
+        };
         let checks: [Check; 4] = [
             (
                 "sizes",
                 put(&say!("Different sizes")),
                 f.sizes,
-                counts.sizes.to_string(),
+                counted(Some(counts.sizes)),
                 |f| f.sizes = !f.sizes,
             ),
             (
                 "faint",
                 put(&say!("Low opacity")),
                 f.faint,
-                counts.faint.map_or(measuring, |n| n.to_string()),
+                counted(counts.faint),
                 |f| f.faint = !f.faint,
             ),
             (
                 "many",
                 put(&say!("3+ versions")),
                 f.many,
-                counts.many.to_string(),
+                counted(Some(counts.many)),
                 |f| f.many = !f.many,
             ),
             (
                 "changed",
                 put(&say!("Changed since last review")),
                 f.changed,
-                counts.changed.to_string(),
+                counted(Some(counts.changed)),
                 |f| f.changed = !f.changed,
             ),
         ];
