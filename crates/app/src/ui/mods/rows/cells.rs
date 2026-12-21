@@ -30,9 +30,55 @@ pub(super) struct Fitted {
     pub ordered_by: Option<String>,
     /// Half the name's cell, the most the value the list is ordered by takes.
     pub half: Pixels,
-    pub lines: usize,
+    pub lines: Lines,
+    pub note: Option<Note>,
     /// The name's own room, beside what goes with it.
     pub room: Pixels,
+}
+
+/// The lines a mod's name takes and, under it, those of its `Note`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui::mods) struct Lines {
+    pub name: usize,
+    pub note: usize,
+}
+
+impl Lines {
+    pub const ONE: Self = Self { name: 1, note: 0 };
+}
+
+/// What a row of the load order says under the name: its trouble, else the rule that keeps it
+/// out of its category.
+pub(super) struct Note {
+    said: String,
+    tip: String,
+    icon: &'static str,
+    trouble: Level,
+}
+
+fn note(row: &RowView) -> Option<Note> {
+    if row.trouble > Level::None {
+        return Some(Note {
+            said: put(&row.trouble_text),
+            tip: String::new(),
+            icon: match row.trouble {
+                Level::Error => "circle-alert",
+                _ => "triangle-alert",
+            },
+            trouble: row.trouble,
+        });
+    }
+    let away = row.away.as_ref()?;
+    Some(Note {
+        said: put(&away.short),
+        tip: put(&away.why),
+        icon: category_icon(away.own),
+        trouble: Level::None,
+    })
+}
+
+fn note_icon(theme: &Theme) -> Pixels {
+    theme.sized(11.)
 }
 
 pub(super) struct Shown<'a> {
@@ -84,8 +130,8 @@ fn beside(
     (room, ordered_by)
 }
 
-/// The lines a mod's name takes: two beside a picture when one is too short for it and each of
-/// its words fits a line.
+/// A name takes two lines beside a picture when one is too short for it and each of its words
+/// fits a line; a note, as many as show it whole.
 pub(in crate::ui::mods) fn lines(
     window: &Window,
     theme: &Theme,
@@ -94,17 +140,28 @@ pub(in crate::ui::mods) fn lines(
     columns: Option<&Columns>,
     order_shown: bool,
     widths: &mut Widths,
-) -> usize {
-    if row.is_header || columns.and_then(|c| c.tile).is_none() {
-        return 1;
+) -> Lines {
+    if row.is_header {
+        return Lines::ONE;
+    }
+    let note = note(row).map_or(0, |note| {
+        let room = room - note_icon(theme) - theme::GAP_TINY;
+        match widths.text(window, theme, &note.said, theme.caption()) <= room {
+            true => 1,
+            false => lines_at(window, theme, &note.said, theme.caption(), room),
+        }
+    });
+    if columns.and_then(|c| c.tile).is_none() {
+        return Lines { name: 1, note };
     }
     let (room, _) = beside(window, theme, row, room, columns, order_shown, widths);
     let name = put(&row.name);
     let mut fits = |text: &str| widths.text(window, theme, text, theme.body()) <= room;
-    match fits(&name) || !name.split_whitespace().all(fits) {
+    let name = match fits(&name) || !name.split_whitespace().all(fits) {
         true => 1,
         false => 2,
-    }
+    };
+    Lines { name, note }
 }
 
 /// How a name fits the row: what is beside it takes its room first, the tags only while
@@ -138,7 +195,7 @@ pub(super) fn fit(
         widths,
     );
     let full = put(&row.name);
-    if lines == 2 {
+    if lines.name == 2 {
         let cut = lines_at(window, theme, &full, theme.body(), room) > 2;
         return Fitted {
             name: full,
@@ -147,6 +204,7 @@ pub(super) fn fit(
             ordered_by,
             half,
             lines,
+            note: note(row),
             room,
         };
     }
@@ -182,6 +240,7 @@ pub(super) fn fit(
         ordered_by,
         half,
         lines,
+        note: note(row),
         room,
     }
 }
@@ -265,7 +324,7 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
         .overflow_hidden()
         .sized_text(theme, theme.body())
         .text_color(ink);
-    let name_box = match fitted.lines {
+    let name_box = match fitted.lines.name {
         1 => name_box
             .whitespace_nowrap()
             .text_overflow(TextOverflow::TruncateMiddle("…".into())),
@@ -307,7 +366,13 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
         })
         .when_some(columns.and_then(|c| c.tile), |d, size| {
             d.child(tile(theme, row, colour, picture, size))
-        })
+        });
+    let line = div()
+        .flex()
+        .w_full()
+        .min_w_0()
+        .items_center()
+        .gap(theme::GAP_SMALL)
         .when(row.version_ignored, |d| {
             d.child(tipped_label(
                 format!("ignored-{}", row.number),
@@ -385,6 +450,15 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
                 put(&say!("A Git checkout")),
             ))
         });
+    let name = name.child(
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .child(line)
+            .children(fitted.note.map(|note| note_line(theme, row, note, chosen))),
+    );
     let Some(columns) = columns else {
         return div()
             .absolute()
@@ -416,11 +490,10 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
         }
     };
     let margin = match alone {
-        true => theme.sized(26.),
+        true => super::menu_room(theme),
         false => px(0.),
     };
-    let quick = quick_chip(theme, row, columns.wide, chosen, mark)
-        .map(|chip| chip.max_width(columns.quick - margin));
+    let quick = quick_chip(theme, row, columns.wide, chosen, mark);
     let scrolled = div()
         .absolute()
         .top_0()
@@ -529,6 +602,50 @@ pub(super) fn cells(theme: &Theme, row: &RowView, fitted: Fitted, shown: Shown<'
         .into_any_element()
 }
 
+fn note_line(theme: &Theme, row: &RowView, note: Note, chosen: bool) -> AnyElement {
+    let c = &theme.colours;
+    let ink = match (chosen, note.trouble) {
+        (true, _) => c.on_selected,
+        (false, Level::Error) => c.err,
+        (false, Level::None) => c.ink3,
+        (false, _) => c.warn,
+    };
+    let size = theme.caption();
+    let text = div()
+        .flex_1()
+        .min_w_0()
+        .sized_text(theme, size)
+        .text_color(ink);
+    let line = div()
+        .id(SharedString::from(format!("note-{}", row.number)))
+        .flex()
+        .w_full()
+        .gap(theme::GAP_TINY)
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(theme.line(size))
+                .child(icon(note.icon, note_icon(theme), ink)),
+        )
+        .child(crate::ui::widgets::watched(
+            text,
+            note.said.clone().into(),
+            note.said,
+            true,
+        ));
+    crate::ui::tip::tipped(line, note.tip.into()).into_any_element()
+}
+
+pub(in crate::ui::mods) fn loses_said() -> Sentence {
+    say!("loses textures")
+}
+
+pub(in crate::ui::mods) fn wins_said() -> Sentence {
+    say!("wins textures")
+}
+
 fn quick_chip(
     theme: &Theme,
     row: &RowView,
@@ -552,14 +669,15 @@ fn quick_chip(
             .tone(c.moved)
             .icon(if up { "arrow-up" } else { "arrow-down" })
             .tip(put(&tip))
-    } else if let Some(mark) = mark {
+    } else {
+        let mark = mark?;
         let (said, tip) = match mark.loses {
             true => (
-                say!("loses textures"),
+                loses_said(),
                 say!("The selected mod loads later, so RimWorld uses its textures"),
             ),
             false => (
-                say!("wins textures"),
+                wins_said(),
                 say!("This mod loads after the selected mod, so RimWorld uses its textures"),
             ),
         };
@@ -567,29 +685,6 @@ fn quick_chip(
             .tone(c.warn)
             .icon("image")
             .tip(put(&tip))
-    } else if row.trouble > Level::None {
-        let error = row.trouble == Level::Error;
-        Chip::new(if wide {
-            put(&row.trouble_text)
-        } else {
-            String::new()
-        })
-        .tip(put(&row.trouble_text))
-        .tone(if error { c.err } else { c.warn })
-        .icon(if error {
-            "circle-alert"
-        } else {
-            "triangle-alert"
-        })
-    } else {
-        let away = row.away.as_ref()?;
-        Chip::new(if wide {
-            put(&away.short)
-        } else {
-            String::new()
-        })
-        .icon(category_icon(away.own))
-        .tip(put(&away.why))
     };
     Some(chip.on_accent(chosen))
 }

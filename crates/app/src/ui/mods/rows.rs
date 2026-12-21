@@ -1,7 +1,7 @@
 mod cells;
 mod headings;
 
-pub(super) use cells::lines;
+pub(super) use cells::{Lines, lines, loses_said, wins_said};
 
 use super::Mods;
 use crate::ui::theme::{self, CATEGORY_ICONS, Theme};
@@ -38,8 +38,8 @@ pub struct Columns {
     /// list scrolls sideways.
     pub across: Pixels,
     pub room: Pixels,
-    /// What stays at the row's right as the rest scrolls: the quick chip under the View
-    /// button, with the row's padding.
+    /// What stays at the row's right as the rest scrolls: the quick chip, with the row's
+    /// padding.
     pub fixed: Pixels,
     /// The room the name and the columns share, and the least each column but the name may be
     /// dragged to.
@@ -58,9 +58,13 @@ pub fn full_tile(theme: &Theme) -> Size<Pixels> {
     size(theme.sized(64.), theme.sized(40.))
 }
 
-/// A row's height: a mod's holds its picture and its name's `lines`, the name wrapping only
-/// beside a picture.
-pub fn height(theme: &Theme, row: &RowView, tile: Option<Size<Pixels>>, lines: usize) -> Pixels {
+/// The room at a row's right for the menu button a chosen or pointed row shows.
+pub fn menu_room(theme: &Theme) -> Pixels {
+    theme.sized(26.)
+}
+
+/// A row's height: a mod's holds its picture and the `lines` of its name and note.
+pub fn height(theme: &Theme, row: &RowView, tile: Option<Size<Pixels>>, lines: Lines) -> Pixels {
     if row.is_sub {
         theme.sized(24.)
     } else if row.again {
@@ -68,12 +72,13 @@ pub fn height(theme: &Theme, row: &RowView, tile: Option<Size<Pixels>>, lines: u
     } else if row.is_header {
         theme.sized(32.)
     } else {
+        let note = theme.line(theme.caption()) * lines.note as f32;
         match tile {
             Some(tile) => {
-                let text = theme.line(theme.body()) * lines as f32;
+                let text = theme.line(theme.body()) * lines.name as f32 + note;
                 (tile.height.max(text) + theme.sized(12.)).max(theme.row())
             }
-            None => theme.row(),
+            None => theme.row() + note,
         }
     }
 }
@@ -351,7 +356,7 @@ pub fn row(
         .and_then(|id| around.marks.get(&id))
         .filter(|_| columns.is_some() && !row.is_header);
     let pointed = around.pointed == Some(at);
-    let mut lines = 1;
+    let mut lines = Lines::ONE;
     let body = if row.is_sub {
         headings::sub(theme, row, side, row.list_row, pointed, mods.clone())
     } else if row.again {

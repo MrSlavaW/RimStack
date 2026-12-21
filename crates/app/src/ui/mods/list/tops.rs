@@ -84,7 +84,7 @@ pub(super) fn order_shown(columns: Option<&Columns>, shown: &Shown, side: Side) 
 /// Tops before the list is drawn at a width: as tall as a whole picture, each name on a line.
 pub(super) fn guessed(theme: &Theme, side: Side, rows: &[RowView]) -> Rc<[Pixels]> {
     let tile = rows::pictured(theme, side).then(|| rows::full_tile(theme));
-    tops_of(theme, side, rows, tile, |_| 1)
+    tops_of(theme, side, rows, tile, |_| rows::Lines::ONE)
 }
 
 fn tops_of(
@@ -92,7 +92,7 @@ fn tops_of(
     side: Side,
     rows: &[RowView],
     tile: Option<gpui::Size<Pixels>>,
-    mut lines: impl FnMut(&RowView) -> usize,
+    mut lines: impl FnMut(&RowView) -> rows::Lines,
 ) -> Rc<[Pixels]> {
     let (above, below) = spacer(theme, side);
     let mut tops = Vec::with_capacity(rows.len() + 1);

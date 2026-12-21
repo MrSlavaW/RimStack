@@ -224,13 +224,16 @@ pub(super) fn columns(
     let keys = chosen(view, orders, side);
     let shown = width - bar_room(theme);
     let wide = load_order && width >= theme.sized(620.);
-    let moved = theme.sized(11.)
-        + theme::GAP_TINY
-        + measure(window, theme, &count(9999), theme.caption(), theme.medium)
-        + theme::GAP_CARD;
+    let chip = |text: &str| crate::ui::widgets::chip_width(window, theme, text, true);
+    let moved = chip(&count(9999));
+    let menu = super::rows::menu_room(theme);
+    let marked = |said: Sentence| chip(&put(&said)) + menu;
     let (number, quick) = match (load_order, wide) {
-        (true, true) => (theme.sized(28.), theme.sized(124.)),
-        (true, false) => (theme.sized(28.), moved.max(theme.sized(44.))),
+        (true, true) => {
+            let marks = marked(super::rows::loses_said()).max(marked(super::rows::wins_said()));
+            (theme.sized(28.), moved.max(marks))
+        }
+        (true, false) => (theme.sized(28.), moved.max(chip("") + menu)),
         (false, _) => (px(0.), px(0.)),
     };
     let (around, fixed) = match load_order {

@@ -143,6 +143,13 @@ fn fits_beside(
 
 fn nothing(_: &std::path::Path) {}
 
+/// A look is read again from the settings, which do not hold the text size the scene is drawn at.
+fn keep_look(key: &str, value: &str, cx: &mut Context<Mods>) {
+    let scale = cx.global::<Theme>().appearance.text_scale.to_string();
+    crate::ui::keep_appearance("textScale", &scale, cx);
+    crate::ui::keep_appearance(key, value, cx);
+}
+
 fn none(_: &mut Mods, _: &mut Context<Mods>) {}
 
 #[test]
@@ -291,7 +298,7 @@ fn every_column_fits_in_both_lists() {
 
 #[test]
 fn compact_rows_fit() {
-    let compact: Act = |_, cx| crate::ui::keep_appearance("comfortable", "false", cx);
+    let compact: Act = |_, cx| keep_look("comfortable", "false", cx);
     fits(
         "compact rows",
         40,
@@ -304,7 +311,7 @@ fn compact_rows_fit() {
 
 #[test]
 fn the_inactive_mods_fit_with_their_pictures() {
-    let pictures: Act = |_, cx| crate::ui::keep_appearance("inactivePictures", "true", cx);
+    let pictures: Act = |_, cx| keep_look("inactivePictures", "true", cx);
     fits(
         "inactive pictures",
         40,
@@ -380,7 +387,7 @@ fn the_inactive_mods_header_is_one_line_at_any_width() {
 }
 
 fn pictured_at<const WIDE: u32>(mods: &mut Mods, cx: &mut Context<Mods>) {
-    crate::ui::keep_appearance("inactivePictures", "true", cx);
+    keep_look("inactivePictures", "true", cx);
     mods.toggle_column(Side::Inactive, "updated", cx);
     mods.layout.inactive_width = cx.global::<Theme>().sized(WIDE as f32);
 }
@@ -488,4 +495,34 @@ fn the_view_button_is_over_no_heading() {
     };
     let (view, heading) = (at("View"), at("Name"));
     assert!(view.bottom() <= heading.top(), "{view:?} {heading:?}");
+}
+
+#[test]
+fn a_mods_warning_is_shown_whole_under_its_name() {
+    let pictured: Act = |mods, cx| mods.filter_by("is:warning", cx);
+    let compact: Act = |mods, cx| {
+        keep_look("comfortable", "false", cx);
+        mods.filter_by("is:warning", cx);
+    };
+    let smallest = |theme: &Theme| size(theme.sized(1000.), theme.sized(560.));
+    for act in [pictured, compact] {
+        for scale in [1., 1.6] {
+            let seen = drawn(scale, &smallest, &Options::default(), nothing, act);
+            // A line of the caption's 11 px is at least 1.2 of them tall. A row half under the
+            // list's edge shows less.
+            let whole = |one: &&Seen| {
+                let lines = (f32::from(one.bounds.size.height) / (11. * 1.2 * scale)).floor();
+                one.whole <= one.bounds.size.width * lines
+            };
+            let mut warnings = seen
+                .iter()
+                .filter(|one| one.text.starts_with("Load after Fixture"));
+            assert!(
+                warnings.any(|one| whole(&one)),
+                "no warning whole at {scale}"
+            );
+            let faults = faults(&seen);
+            assert!(faults.is_empty(), "at {scale}: {faults:?}");
+        }
+    }
 }

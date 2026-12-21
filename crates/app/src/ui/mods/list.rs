@@ -494,7 +494,8 @@ impl Render for ModList {
                         match row.mod_id.and_then(|id| slides.get(&id)) {
                             Some(&places) if !row.is_header => {
                                 let most = theme.sized(400.);
-                                let from = (rows::height(theme, row, tile, 1) * places as f32)
+                                let from = (rows::height(theme, row, tile, rows::Lines::ONE)
+                                    * places as f32)
                                     .clamp(-most, most);
                                 div()
                                     .size_full()
