@@ -391,6 +391,7 @@ mod tests {
 
         assert!(keep(&read()));
         assert!(!keep(&read()));
+        fetched.lock().unwrap().sort();
         assert_eq!(*fetched.lock().unwrap(), [url("1"), url("3")]);
         assert_eq!(*asked.lock().unwrap(), ["3", "4"]);
         let library = read();
