@@ -59,13 +59,13 @@ fn pick_section(
     super::menu::open(below, entries, window, cx);
 }
 
-/// `in_the_way`: what Play warns of, as `Mods::in_the_way` counts it.
 /// The section whose tab counts the active mods with a newer Workshop version.
 const DOWNLOADS: usize = Section::Downloads as usize;
 
 pub struct TopState {
     pub section: super::section::Section,
     pub demo: bool,
+    /// What Play warns of, as `Mods::in_the_way` counts it.
     pub in_the_way: (usize, bool),
     /// The kept list the load order came from, empty when none, and whether it changed since.
     pub list_name: String,

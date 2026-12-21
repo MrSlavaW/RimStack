@@ -69,7 +69,7 @@ pub fn ago_short(seconds: u64) -> Sentence {
 /// As `ago_short`, its units cut to a few letters, for a column too narrow for their words.
 pub fn ago_shortest(seconds: u64) -> Sentence {
     let count = |unit: u64| (seconds / unit) as usize;
-    if seconds < MONTHS_FROM && seconds >= DAYS_FROM || seconds < MINUTE {
+    if (DAYS_FROM..MONTHS_FROM).contains(&seconds) || seconds < MINUTE {
         return ago_short(seconds);
     }
     if seconds < HOURS_FROM {
