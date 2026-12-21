@@ -65,17 +65,13 @@ impl Mods {
         to: Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        let Some(name) = self
-            .list
-            .read(cx)
-            .order
-            .list(from)
-            .mods()
-            .get(index)
-            .map(|m| m.name.clone())
-        else {
+        let taken = self.list.read(cx).order.list(from).mods().get(index);
+        let Some((name, id)) = taken.map(|m| (m.name.clone(), m.installed)) else {
             return;
         };
+        if from == Side::Inactive && self.say_kept_out(id.as_slice(), cx) > 0 {
+            return;
+        }
         let app = super::super::app(cx);
         self.edit_list(cx, |list, _| list.order.take(&app, from, index, to));
         self.changed(cx);
@@ -86,16 +82,38 @@ impl Mods {
         self.done_said(said, cx);
     }
 
+    /// How many of these inactive mods another of their package id keeps out.
+    fn say_kept_out(&self, ids: &[ModId], cx: &mut Context<Self>) -> usize {
+        let kept_out = self.list.read(cx).order.kept_out(ids);
+        let count = kept_out.len();
+        let said = kept_out.first().map(|(_, m, active)| {
+            put(&say!(
+                "{} was not activated. It has the same package ID as {}, and RimWorld loads only one of them.",
+                m.name.clone(),
+                active.name.clone()
+            ))
+        });
+        if let Some(said) = said {
+            notices::say(said, notices::Tone::Err, cx);
+        }
+        count
+    }
+
     fn take_ids(&mut self, from: Side, ids: &[ModId], to: Option<usize>, cx: &mut Context<Self>) {
-        if ids.is_empty() {
+        let kept_out = match from {
+            Side::Inactive => self.say_kept_out(ids, cx),
+            Side::Active => 0,
+        };
+        let taken = ids.len() - kept_out;
+        if taken == 0 {
             return;
         }
         let app = super::super::app(cx);
         self.edit_list(cx, |list, _| list.order.take_all(&app, from, ids, to));
         self.changed(cx);
         let said = match from {
-            Side::Inactive => say_n!(ids.len(), "Activated {} mod", "Activated {} mods"),
-            Side::Active => say_n!(ids.len(), "Deactivated {} mod", "Deactivated {} mods"),
+            Side::Inactive => say_n!(taken, "Activated {} mod", "Activated {} mods"),
+            Side::Active => say_n!(taken, "Deactivated {} mod", "Deactivated {} mods"),
         };
         self.done_said(said, cx);
     }

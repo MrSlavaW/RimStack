@@ -731,3 +731,29 @@ fn the_second_place_of_a_mod_active_twice_is_removed_and_the_mod_stays_active() 
     assert!(ids(&order, Side::Inactive).is_empty());
     assert!(order.troubles().iter().all(Vec::is_empty));
 }
+
+#[test]
+fn a_second_mod_of_an_active_package_id_stays_inactive() {
+    let (tmp, app) = installed();
+    let about = tmp.path().join("game/Mods/roads-again/About");
+    std::fs::create_dir_all(&about).unwrap();
+    let xml = "<ModMetaData><packageId>ann.roads</packageId><name>Roads again</name></ModMetaData>";
+    std::fs::write(about.join("About.xml"), xml).unwrap();
+    app.rescan();
+    let mut order = LoadOrder::read(&app, true, None);
+    let ids: Vec<ModId> = order
+        .inactive
+        .mods()
+        .iter()
+        .filter_map(|m| m.installed)
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(order.kept_out(&ids).is_empty());
+    order.take_all(&app, Side::Inactive, &ids, None);
+    assert_eq!(app.session().current(), ["ludeon.rimworld", "ann.roads"]);
+    let left = order.inactive.mods()[0].installed.unwrap();
+    assert_eq!(order.kept_out(&[left]).len(), 1);
+    order.take(&app, Side::Inactive, 0, None);
+    assert_eq!(app.session().current(), ["ludeon.rimworld", "ann.roads"]);
+    assert_eq!(order.inactive.mods().len(), 1);
+}

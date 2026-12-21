@@ -247,6 +247,24 @@ fn repeated(library: &Library, mods: &[Mod]) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The other mod of each active one's package id in the same place: the game writes both the same
+/// way in its list, and loads whichever it meets first.
+fn namesakes<'a>(library: &'a Library, mods: &[Mod]) -> Vec<(usize, &'a Installed)> {
+    let mut alike: HashMap<(String, Source), Vec<&Installed>> = HashMap::new();
+    for m in &library.installed {
+        if let Some(key) = m.key() {
+            alike.entry((key, m.source)).or_default().push(m);
+        }
+    }
+    let other = |m: &Mod| {
+        let own = library.get(m.installed?)?;
+        let same = alike.get(&(own.key()?, own.source))?;
+        same.iter().find(|other| other.path != own.path).copied()
+    };
+    let places = mods.iter().enumerate();
+    places.filter_map(|(at, m)| Some((at, other(m)?))).collect()
+}
+
 pub fn troubles(
     library: &Library,
     mods: &[Mod],
@@ -366,11 +384,24 @@ pub fn troubles(
             key,
         });
     }
+    for (at, other) in namesakes(library, mods) {
+        let name = other.display_name();
+        all[at].push(Trouble {
+            error: false,
+            words: say!(
+                "Same package ID as {}. RimWorld loads only one of them: uninstall the one you don't want.",
+                name
+            ),
+            short: say!("Same ID as {}", name),
+            fix: Fix::None,
+            key: "same-id".to_string(),
+        });
+    }
     for (first, second) in repeated(library, mods) {
         if mods[first].installed == mods[second].installed {
             all[second].clear();
         }
-        all[first].push(Trouble {
+        let twice = Trouble {
             error: true,
             words: match mods[first].name == mods[second].name {
                 true => say!("Active twice"),
@@ -379,7 +410,8 @@ pub fn troubles(
             short: say!("Active twice"),
             fix: Fix::Repeated(second),
             key: "twice".to_string(),
-        });
+        };
+        all[first].insert(0, twice);
     }
     for (m, own) in mods.iter().zip(&mut all) {
         if m.installed.is_none() {

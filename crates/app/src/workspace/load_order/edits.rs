@@ -6,6 +6,7 @@ use rimstack_core::kept::activated;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::list::{Category, Mod, Row, edge_of_run};
 use rimstack_core::mods::rules::Rule;
+use rimstack_core::rimworld::id::fold;
 use rimstack_core::say_n;
 use std::collections::{HashMap, HashSet};
 
@@ -20,9 +21,32 @@ impl LoadOrder {
         self.settle(app);
     }
 
-    /// `None` for `to`: where its category and rules put it.
+    /// The active mod written as `id` in the game's list, which holds ids alone: another mod of
+    /// that id activated would only write it twice.
+    fn written_as(&self, id: &str) -> Option<&Mod> {
+        let id = fold(id);
+        let mut active = self.active.mods().iter();
+        active.find(|m| !id.is_empty() && fold(&m.id) == id)
+    }
+
+    /// Of inactive mods, those kept from being activated, each with the active mod of its id.
+    pub fn kept_out(&self, ids: &[ModId]) -> Vec<(ModId, &Mod, &Mod)> {
+        let inactive = |id| Some(&self.inactive.mods()[self.inactive.position_of(id)?]);
+        let ids = ids.iter();
+        ids.filter_map(|&id| {
+            let m = inactive(id)?;
+            Some((id, m, self.written_as(&m.id)?))
+        })
+        .collect()
+    }
+
+    /// `None` for `to`: where its category and rules put it. A mod `kept_out` stays.
     pub fn take(&mut self, app: &App, from: Side, index: usize, to: Option<usize>) {
         self.end_preview();
+        let taken = self.list(from).mods().get(index);
+        if from == Side::Inactive && taken.is_some_and(|m| self.written_as(&m.id).is_some()) {
+            return;
+        }
         let Some(m) = self.list_mut(from).remove(index) else {
             return;
         };
@@ -104,6 +128,10 @@ impl LoadOrder {
             let Some(at) = self.list(from).position_of(id) else {
                 continue;
             };
+            let written = &self.list(from).mods()[at].id;
+            if from == Side::Inactive && self.written_as(written).is_some() {
+                continue;
+            }
             let Some(m) = self.list_mut(from).remove(at) else {
                 continue;
             };

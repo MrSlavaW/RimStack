@@ -540,7 +540,32 @@ fn a_mod_active_twice_is_said_once_with_the_second_to_remove() {
         &Replaced::new(),
     );
     let fixes = |at: usize| -> Vec<Fix> { found[at].iter().map(|t| t.fix.clone()).collect() };
-    assert_eq!(fixes(0), [Fix::Search("old.haul".into()), Fix::Repeated(2)]);
-    assert!(found[0][1].error);
+    assert_eq!(fixes(0), [Fix::Repeated(2), Fix::Search("old.haul".into())]);
+    assert!(found[0][0].error);
     assert!(found[1].is_empty() && found[2].is_empty());
+}
+
+#[test]
+fn an_active_mod_says_which_other_installed_one_has_its_package_id() {
+    let (_tmp, library) = library_of(
+        &[
+            ("1", "a.patch", "", &[]),
+            ("2", "A.Patch", "", &[]),
+            ("3", "b.fine", "", &[]),
+        ],
+        &["a.patch", "b.fine"],
+    );
+    let none = Names::new();
+    let replaced = Replaced::new();
+    let found = troubles(
+        &library,
+        &library.active,
+        Versions::Ignored,
+        &none,
+        &replaced,
+    );
+    assert_eq!(found[0].len(), 1);
+    assert!(!found[0][0].error);
+    assert_eq!(found[0][0].short.to_string(), "Same ID as 2");
+    assert!(found[1].is_empty());
 }
