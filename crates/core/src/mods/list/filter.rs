@@ -1,3 +1,4 @@
+use super::offers::{split_terms, unquoted};
 use super::{Mod, Side, flag};
 use crate::mods::facts::{Facts, Has};
 
@@ -39,7 +40,7 @@ pub(super) struct Filter {
 impl Filter {
     pub(super) fn parse(text: &str) -> Self {
         let mut filter = Self::default();
-        for term in text.to_lowercase().split_whitespace() {
+        for term in split_terms(&text.to_lowercase()).filter(|t| !t.is_empty()) {
             match term.strip_prefix('!').filter(|rest| !rest.is_empty()) {
                 Some("is:active") => filter.ask(Side::Inactive),
                 Some("is:inactive") => filter.ask(Side::Active),
@@ -55,7 +56,7 @@ impl Filter {
     }
 
     fn take(&mut self, term: &str) {
-        match term.split_once(':') {
+        match term.split_once(':').map(|(kind, of)| (kind, unquoted(of))) {
             Some(("author", name)) if !name.is_empty() => self.authors.push(name.to_string()),
             Some(("tag", label)) if !label.is_empty() => self.tags.push(label.to_string()),
             Some(("version", game)) if !game.is_empty() => self.versions.push(game.to_string()),
@@ -219,6 +220,23 @@ mod tests {
         assert_eq!(names(&list), ["Core", "Royalty", "HugsLib", "Rimefeller"]);
         list.set_filter("tag:big !tag:hud");
         assert_eq!(names(&list), ["Rimefeller"]);
+    }
+
+    #[test]
+    fn a_tag_or_author_with_a_space_is_asked_for_in_quotes() {
+        let mut mods = sample().mods().to_vec();
+        mods[0].tags = vec!["Group 1".into()];
+        mods[4].tags = vec!["Group 2".into()];
+        mods[5].tags = vec!["Group 1".into(), "Big".into()];
+        let mut list = GroupedList::flat(mods);
+        list.set_filter("tag:\"group 1\"");
+        assert_eq!(names(&list), ["Harmony", "Rimefeller"]);
+        list.set_filter("tag:\"Group 1\" !tag:big");
+        assert_eq!(names(&list), ["Harmony"]);
+        list.set_filter("!tag:\"group 1\" tag:group");
+        assert_eq!(names(&list), ["Dubs Bad Hygiene"]);
+        list.set_filter("tag:\"group 2");
+        assert_eq!(names(&list), ["Dubs Bad Hygiene"], "while it is typed");
     }
 
     #[test]

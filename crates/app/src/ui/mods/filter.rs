@@ -11,7 +11,7 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use rimstack_core::mods::list::flag;
-use rimstack_core::mods::list::offers::{Counted, Offers, is_term};
+use rimstack_core::mods::list::offers::{Counted, Offers, is_term, split_terms};
 use rimstack_core::say;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -78,7 +78,8 @@ impl Filter {
     }
 
     pub fn set(&mut self, text: &str, cx: &mut Context<Self>) {
-        let words: Vec<&str> = text.split(' ').filter(|w| !w.is_empty()).collect();
+        let words = split_terms(text).filter(|w| !w.is_empty());
+        let words: Vec<&str> = words.collect();
         self.terms = words
             .iter()
             .filter(|w| is_term(w))
@@ -91,7 +92,7 @@ impl Filter {
 
     fn edited(&mut self, field: &Entity<TextField>, cx: &mut Context<Self>) {
         let text = field.read(cx).text().to_string();
-        let words: Vec<&str> = text.split(' ').collect();
+        let words: Vec<&str> = split_terms(&text).collect();
         let last = words.len().saturating_sub(1);
         let done: Vec<String> = words[..last]
             .iter()
@@ -131,7 +132,7 @@ impl Filter {
 
     fn take_offer(&mut self, term: String, field: Entity<TextField>, cx: &mut Context<Self>) {
         let text = field.read(cx).text().to_string();
-        let mut words: Vec<&str> = text.split(' ').collect();
+        let mut words: Vec<&str> = split_terms(&text).collect();
         words.pop();
         if term.ends_with(':') {
             words.push(&term);
@@ -180,7 +181,7 @@ impl Mods {
 
     fn offers(&self, field: &Entity<TextField>, cx: &gpui::App) -> Offers {
         let typed = field.read(cx).text().to_string();
-        let partial = typed.rsplit(' ').next().unwrap_or_default().to_string();
+        let partial = split_terms(&typed).last().unwrap_or_default().to_string();
         let order = &self.list.read(cx).order;
         let (errors, warnings) = order.errors_and_warnings();
         let counted = Counted {
