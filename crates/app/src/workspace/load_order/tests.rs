@@ -3,6 +3,15 @@ use crate::workspace::tests::installed;
 
 mod together;
 
+fn keys(order: &LoadOrder, side: Side) -> Vec<String> {
+    order
+        .list(side)
+        .mods()
+        .iter()
+        .map(|m| m.id.clone())
+        .collect()
+}
+
 fn roads_made_for_an_older_game(tmp: &tempfile::TempDir) {
     let about = "<ModMetaData><packageId>Ann.Roads</packageId><name>Ann.Roads</name><supportedVersions><li>1.5</li></supportedVersions></ModMetaData>";
     std::fs::write(tmp.path().join("game/Mods/roads/About/About.xml"), about).unwrap();
@@ -708,28 +717,21 @@ fn only_the_settings_the_lists_read_count_as_read() {
 }
 
 #[test]
-fn the_second_place_of_a_mod_active_twice_is_removed_and_the_mod_stays_active() {
+fn a_mod_the_games_list_has_twice_is_read_once_and_saved_once() {
     let (tmp, app) = installed();
     let file = tmp.path().join("config/Config/ModsConfig.xml");
     let twice = "<ModsConfigData><activeMods><li>ludeon.rimworld</li><li>ann.roads</li><li>ann.roads</li></activeMods></ModsConfigData>";
     std::fs::write(&file, twice).unwrap();
     app.rescan();
     let mut order = LoadOrder::read(&app, true, None);
-    let ids = |order: &LoadOrder, side| -> Vec<String> {
-        order
-            .list(side)
-            .mods()
-            .iter()
-            .map(|m| m.id.clone())
-            .collect()
-    };
-    assert_eq!(ids(&order, Side::Active).len(), 3);
-    let fix = order.troubles()[1][0].fix.clone();
-    assert_eq!((fix.action(), fix.target().as_str()), ("deactivate", "2"));
-    order.take(&app, Side::Active, 2, None);
-    assert_eq!(ids(&order, Side::Active), ["ludeon.rimworld", "ann.roads"]);
-    assert!(ids(&order, Side::Inactive).is_empty());
+    assert_eq!(keys(&order, Side::Active), ["ludeon.rimworld", "ann.roads"]);
+    assert!(order.inactive.mods().is_empty());
     assert!(order.troubles().iter().all(Vec::is_empty));
+    assert!(app.session().is_dirty());
+    order.save(&app).unwrap();
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(written.matches("ann.roads").count(), 1);
+    assert!(!app.session().is_dirty());
 }
 
 #[test]

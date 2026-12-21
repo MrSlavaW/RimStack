@@ -1717,6 +1717,7 @@
  "{} line, showing the first {}": "{} ligne, {} affichée",
  "{} lines": "{} lignes",
  "{} lines, showing the first {}": "{} lignes, les {} premières affichées",
+ "{} listed twice": "{} en double dans la liste",
  "{} match": "{} correspondance",
  "{} matches": "{} correspondances",
  "{} min": "{} min",

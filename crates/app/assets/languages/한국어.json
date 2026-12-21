@@ -1717,6 +1717,7 @@
  "{} line, showing the first {}": "{}줄, 처음 {}줄 표시",
  "{} lines": "{}줄",
  "{} lines, showing the first {}": "{}줄, 처음 {}줄 표시",
+ "{} listed twice": "{}개 목록에 중복됨",
  "{} match": "일치 {}개",
  "{} matches": "일치 {}개",
  "{} min": "{}분",

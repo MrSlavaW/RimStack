@@ -18,15 +18,6 @@ fn ids_of(order: &LoadOrder, side: Side, keys: &[&str]) -> Vec<ModId> {
     keys.iter().filter_map(id_of).collect()
 }
 
-fn keys(order: &LoadOrder, side: Side) -> Vec<String> {
-    order
-        .list(side)
-        .mods()
-        .iter()
-        .map(|m| m.id.clone())
-        .collect()
-}
-
 #[test]
 fn mods_dropped_in_together_land_side_by_side_where_dropped_in_one_step() {
     let (tmp, app) = installed();

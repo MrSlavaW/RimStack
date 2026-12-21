@@ -1717,6 +1717,7 @@
  "{} line, showing the first {}": "{} wiersz, pokazano pierwsze {}",
  "{} lines": "wierszy: {}",
  "{} lines, showing the first {}": "{} wiersze, pokazano pierwsze {}|{} wierszy, pokazano pierwsze {}",
+ "{} listed twice": "{} powtórzone na liście",
  "{} match": "{} trafienie",
  "{} matches": "trafienia: {}",
  "{} min": "{} min",
