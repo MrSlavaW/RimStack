@@ -4,8 +4,8 @@ use super::rows::Columns;
 use crate::ui::menu::{self, Entry};
 use crate::ui::notices;
 use crate::ui::theme::{self, Theme};
-use crate::ui::widgets::{btn_width, measure};
-use crate::words::put;
+use crate::ui::widgets::measure;
+use crate::words::{count, put};
 use crate::workspace::ModsView;
 use crate::workspace::load_order::{OrderEntry, Orders, Side};
 use gpui::{
@@ -224,10 +224,13 @@ pub(super) fn columns(
     let keys = chosen(view, orders, side);
     let shown = width - bar_room(theme);
     let wide = load_order && width >= theme.sized(620.);
-    let view_button = btn_width(window, theme, &put(&say!("View")), false, true);
+    let moved = theme.sized(11.)
+        + theme::GAP_TINY
+        + measure(window, theme, &count(9999), theme.caption(), theme.medium)
+        + theme::GAP_CARD;
     let (number, quick) = match (load_order, wide) {
-        (true, true) => (theme.sized(28.), view_button.max(theme.sized(124.))),
-        (true, false) => (theme.sized(28.), view_button.max(theme.sized(44.))),
+        (true, true) => (theme.sized(28.), theme.sized(124.)),
+        (true, false) => (theme.sized(28.), moved.max(theme.sized(44.))),
         (false, _) => (px(0.), px(0.)),
     };
     let (around, fixed) = match load_order {

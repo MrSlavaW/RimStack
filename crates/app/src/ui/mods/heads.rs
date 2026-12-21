@@ -21,8 +21,17 @@ impl Mods {
             .unwrap_or_default()
     }
 
-    /// A list's headings over its columns; the load order's begin with its numbers and end with
-    /// the View menu.
+    pub(super) fn view_button(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let me = cx.entity().downgrade();
+        let button = Btn::new("view", put(&say!("View")))
+            .spoken(put(&say!("View options")))
+            .opens(move |below, window, cx| {
+                let _ = me.update(cx, |mods, cx| mods.view_menu(below, window, cx));
+            });
+        placed(button, self.layout.menu_buttons.view.clone())
+    }
+
+    /// A list's headings over its columns; the load order's begin with its numbers.
     pub(super) fn heads(
         &mut self,
         theme: &Theme,
@@ -95,7 +104,6 @@ impl Mods {
             )
         };
         let on = |key: &str| self.orders.by(side).get(key).is_some_and(|e| e.on);
-        let view_menu = cx.entity().downgrade();
         let cells = columns
             .fitting
             .iter()
@@ -126,24 +134,6 @@ impl Mods {
                     })
             })
             .collect::<Vec<_>>();
-        let view_button = Btn::new("view", put(&say!("View")))
-            .spoken(put(&say!("View options")))
-            .opens(move |below, window, cx| {
-                let _ = view_menu.update(cx, |mods, cx| mods.view_menu(below, window, cx));
-            });
-        let view_button = placed(view_button, self.layout.menu_buttons.view.clone());
-        let view_fixed = columns.load_order.then(|| {
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .right(theme::GAP_WIDE + bar_room(theme))
-                .w(columns.quick)
-                .flex()
-                .items_center()
-                .justify_end()
-                .child(view_button)
-        });
         let number = columns.load_order.then(|| {
             div()
                 .flex()
@@ -214,7 +204,6 @@ impl Mods {
                             .children(cells),
                     ),
             )
-            .children(view_fixed)
             .child(
                 div()
                     .absolute()

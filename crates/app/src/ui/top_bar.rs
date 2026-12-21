@@ -164,14 +164,11 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
         + play_width
         + theme::GAP_CARD
         > width;
-    let tab_width = |at: usize| {
-        natural[at]
-            + if folded {
-                theme.sized(12.) + theme::GAP_TINY
-            } else {
-                px(0.)
-            }
+    let arrow_room = match folded {
+        true => theme.sized(12.) + theme::GAP_TINY,
+        false => px(0.),
     };
+    let tab_width = |at: usize| natural[at] + arrow_room;
     let shown: Vec<usize> = (0..names.len())
         .filter(|at| !folded || *at == section)
         .collect();
@@ -260,7 +257,7 @@ pub fn top_bar(state: TopState, window: &Window, cx: &mut Context<Shell>) -> imp
                     d.child(
                         div()
                             .absolute()
-                            .right(theme::GAP)
+                            .right(theme::GAP + arrow_room)
                             .top_0()
                             .bottom_0()
                             .flex()

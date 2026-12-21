@@ -477,3 +477,15 @@ fn a_mod_with_a_replacement_fits_with_subscribe() {
         &[],
     );
 }
+
+#[test]
+fn the_view_button_is_over_no_heading() {
+    let smallest = |theme: &Theme| size(theme.sized(1000.), theme.sized(560.));
+    let seen = drawn(1.6, &smallest, &Options::default(), nothing, none);
+    let at = |text: &str| {
+        let one = seen.iter().find(|one| one.text == text);
+        one.unwrap_or_else(|| panic!("no {text} drawn")).bounds
+    };
+    let (view, heading) = (at("View"), at("Name"));
+    assert!(view.bottom() <= heading.top(), "{view:?} {heading:?}");
+}

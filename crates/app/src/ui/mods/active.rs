@@ -21,6 +21,7 @@ impl Mods {
         let columns =
             super::columns::columns(theme, &self.orders, &self.view, Side::Active, width, window);
         let headings = self.heads(theme, Side::Active, &columns, window, cx);
+        let view_wide = btn_width(window, theme, &put(&say!("View")), false, true);
         div()
             .flex()
             .flex_col()
@@ -33,14 +34,18 @@ impl Mods {
                     .flex_none()
                     .px(theme::GAP_LARGE)
                     .pb(theme::GAP)
-                    .child(self.filter_field(
+                    .flex()
+                    .items_center()
+                    .gap(theme::GAP)
+                    .child(div().flex_1().min_w_0().child(self.filter_field(
                         &self.filter.clone(),
                         "filter",
-                        width - theme::GAP_LARGE * 2.,
+                        width - theme::GAP_LARGE * 2. - theme::GAP - view_wide,
                         theme,
                         window,
                         cx,
-                    )),
+                    )))
+                    .child(self.view_button(cx)),
             )
             .child(headings)
             .child(
