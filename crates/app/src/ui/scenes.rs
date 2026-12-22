@@ -81,6 +81,13 @@ fn conflicts(shell: &mut Shell, full: bool, cx: &mut Context<Shell>) {
     }
 }
 
+fn texture_files(shell: &mut Shell, cx: &mut Context<Shell>) {
+    use crate::ui::textures::{Pane, Textures};
+    shell.go(super::section::Section::Textures, cx);
+    let textures: Entity<Textures> = shell.sections.get(cx);
+    textures.update(cx, |textures, cx| textures.choose_pane(Pane::Files, cx));
+}
+
 fn once(
     mods: &Entity<Mods>,
     ready: impl Fn(&ListState) -> bool + 'static,
@@ -128,6 +135,7 @@ fn open(shell: &mut Shell, open: Option<&str>, window: &mut Window, cx: &mut Con
             .update(cx, |mods, cx| mods.open_problems(cx)),
         Some("keys") => shell.open_keys(window, cx),
         Some("conflicts") => conflicts(shell, false, cx),
+        Some("files") => texture_files(shell, cx),
         Some("commands") => shell.open_commands(window, cx),
         Some("lists") => shell.open_popup(super::lists::Which::Lists, window, cx),
         Some("history") => shell.open_popup(super::lists::Which::History, window, cx),
