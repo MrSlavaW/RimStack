@@ -647,11 +647,11 @@ footer { margin: 72px 0 40px; padding-top: 22px; border-top: 1px solid var(--lin
 <figure><img src="img/workshop.webp" alt="The Workshop section: the search box, categories and game versions with counts on the left, results in the middle, the download list on the right" loading="lazy" width="1600" height="956"></figure>
 
 <h3 id="workshop-search">Searching</h3>
-<p>Words match titles, authors and package IDs. The box also takes <code>w:</code> and an id for one item, <code>t:</code> a tag, <code>d:</code> an expansion, <code>m:</code> the mods that need a mod, <code>a:</code> an author, or a pasted Workshop or collection link. The sort button orders the results: newest, recently updated, or best match.</p>
+<p>Words match titles, authors and package IDs. The box also takes <code>w:</code> and an id for one item, <code>t:</code> a tag, <code>d:</code> an expansion, <code>m:</code> the mods that need a mod, <code>a:</code> an author, or a pasted Workshop or collection link. The sort button orders the results: newest, recently updated, trending, most subscribed, or best match.</p>
 <p>On the left, each category and game version has <b>+</b> to show only those and <b>−</b> to hide them, with the expansions a mod needs below. <b>Hide mods you have</b>, <b>Hide mods that need missing DLC</b> and <b>Show incompatible items</b> narrow it further. The filters also apply to the mods of one author.</p>
 
 <h3 id="workshop-key">With or without a Steam key</h3>
-<p>Without a key, the Workshop section searches the Workshop database: a list of the Workshop's mods, downloaded once from the community database and refreshed from Settings. With a Steam Web API key, set in <a href="#settings-key">Settings</a>, it searches Steam itself, with Steam's own sorts such as trending and most subscribed, mods newer than the database, collections, more by the same author, votes and screenshots.</p>
+<p>The Workshop section searches Steam itself, newest mods included, with Steam's own sorts such as trending and most subscribed. Only what you search for is sent. What a mod requires and its DLC come from the community's Workshop database, which also takes over when Steam can't be reached; a mod newer than that database shows no requirements. A Steam Web API key, set in <a href="#settings-key">Settings</a>, adds collections, more by the same author, votes, screenshots and mature mods.</p>
 
 <h3 id="workshop-get">Getting mods</h3>
 <p>Select a mod to see its description, what it requires, what needs it, more by its author, and its change notes. A mod you have can be activated, deactivated or unsubscribed from here. <b>Add</b> puts it on the <b>Download list</b>; <b>Add with dependencies</b> adds its requirements too. From the list, <b>Subscribe in Steam</b> has Steam download and update them, and <b>Download</b>, with SteamCMD, puts them in the game's own Mods folder without subscribing. It is the same list as on <a href="#downloads-add">Downloads</a>. For a collection, <b>Activate collection mods</b> puts it in your load order.</p>
@@ -746,7 +746,7 @@ footer { margin: 72px 0 40px; padding-top: 22px; border-top: 1px solid var(--lin
 </ul>
 
 <h3 id="settings-key">Steam Web API key</h3>
-<p>Optional. With a key, the <a href="#workshop">Workshop</a> section searches Steam itself instead of the downloaded database. <b>Open Steam key page</b> gets one, and <b>Check and keep</b> stores it in your computer's credential store, never in the settings file. Anyone who has your key can read and cancel your trade offers, so share it with no one. <b>Show mature mods</b> works only with a key.</p>
+<p>Optional. With a key, the <a href="#workshop">Workshop</a> section also shows collections, more by the same author, votes and screenshots. <b>Open Steam key page</b> gets one, and <b>Check and keep</b> stores it in your computer's credential store, never in the settings file. Anyone who has your key can read and cancel your trade offers, so share it with no one. <b>Show mature mods</b> works only with a key.</p>
 
 <h3 id="settings-rimstack">RimStack</h3>
 <ul class="points">

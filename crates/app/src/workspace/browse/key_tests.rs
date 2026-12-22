@@ -1,4 +1,4 @@
-use super::tests::asked;
+use super::tests::{OneMod, asked};
 use super::*;
 use crate::workspace::key::{refusal, unreachable};
 use crate::workspace::secret::{Memory, Vault};
@@ -59,7 +59,8 @@ fn titles(app: &App, text: &str) -> Vec<String> {
 fn a_key_steam_accepts_is_kept_and_searches_go_through_steam() {
     let (_tmp, app, steam) = keyed();
     assert!(!app.key_mode() && app.browse_defaults().sorts.is_empty());
-    assert!(titles(&app, "harmony").is_empty(), "no database, no key");
+    let harmony = asked("harmony", Kind::Mod, false);
+    assert!(app.browse_search(&harmony, 0, 50).is_err());
 
     app.check_and_keep(&format!("  {SECRET}\n")).unwrap();
     let state = app.key_state();
@@ -71,7 +72,7 @@ fn a_key_steam_accepts_is_kept_and_searches_go_through_steam() {
             .any(|t| t.contains("Harmony"))
     );
     let defaults = app.browse_defaults();
-    assert!(defaults.key_mode && defaults.ready);
+    assert!(defaults.key_mode);
     assert_eq!(defaults.sorts.len(), 6);
     assert!(!steam.asked.lock().unwrap().is_empty());
 }
@@ -105,7 +106,9 @@ fn a_store_that_does_not_work_makes_key_mode_unavailable_with_a_reason() {
     let (_tmp, app, _) = keyed();
     let why = say!("No credential store available to save the key");
     app.keep_setting("steamKeyKept", "on").unwrap();
-    let app = app.with_vault(Arc::new(Memory::broken(why.clone())));
+    let app = app
+        .with_vault(Arc::new(Memory::broken(why.clone())))
+        .with_site(Arc::new(OneMod));
     let state = app.key_state();
     assert!(!state.stored && !state.available);
     assert_eq!(state.note, Some(why.clone()));
@@ -176,14 +179,16 @@ fn the_fixture_with_a_key_kept_uses_the_made_up_steam() {
 }
 
 #[test]
-fn a_key_refused_while_browsing_falls_back_once_and_stays_on_the_cache() {
+fn a_key_refused_while_browsing_falls_back_once_and_goes_on_without_it() {
     let (_tmp, app, steam) = keyed();
+    let app = app.with_site(Arc::new(OneMod));
     app.check_and_keep(SECRET).unwrap();
     steam.failing(Some(Failure::Status(401)));
     let found = app
         .browse_search(&asked("harmony", Kind::Mod, false), 0, 10)
         .unwrap();
     assert_eq!(found.notice, Some(refusal()));
+    assert_eq!(found.rows[0].title, "Site Harmony");
     assert!(!app.key_mode());
     let state = app.key_state();
     assert!(state.stored && state.refused);
@@ -348,7 +353,7 @@ fn the_credential_store_is_not_touched_before_a_key_was_kept() {
     assert!(!app.key_mode());
     let defaults = app.browse_defaults();
     assert!(!defaults.key_mode);
-    titles(&app, "harmony");
+    let _ = app.browse_search(&asked("harmony", Kind::Mod, false), 0, 50);
     assert_eq!(vault.asked(), 0);
 }
 

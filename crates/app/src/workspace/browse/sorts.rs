@@ -71,7 +71,7 @@ pub fn effective(wanted: &str, offers: &[SortOffer], words: bool) -> &'static st
     offered(wanted)
         .or_else(|| offered(default))
         .or_else(|| offers.first().map(|offer| offer.id))
-        .unwrap_or("relevance")
+        .unwrap_or(default)
 }
 
 pub fn chosen(offers: &[SortOffer], id: &str) -> Vec<SortOffer> {
@@ -132,5 +132,14 @@ mod tests {
         assert_eq!(effective("subscribed", &bare, false), "recent");
         assert_eq!(effective("relevance", &bare, false), "recent");
         assert_eq!(label(Sort::Relevance, false).to_string(), "Most popular");
+    }
+
+    #[test]
+    fn before_the_sorts_are_known_the_search_goes_by_the_one_shown_once_they_are() {
+        let every: Vec<Sort> = SORTS.iter().map(|(_, sort)| *sort).collect();
+        for words in [false, true] {
+            let known = effective("", &offers(&every, words, false), words);
+            assert_eq!(effective("", &[], words), known);
+        }
     }
 }

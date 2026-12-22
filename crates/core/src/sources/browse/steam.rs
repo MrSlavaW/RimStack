@@ -4,7 +4,7 @@ mod web;
 pub use canned::Canned;
 pub use web::Web;
 
-use super::{Browse, Catalog, Memory, Request, Sort};
+use super::{Browse, Catalog, Memory, Request, Sort, capitalised};
 use crate::base::error::Error;
 use crate::rimworld::steamapi::{
     self, ApiKey, Call, Found, SEXUAL_DESCRIPTORS, Search, query_type,
@@ -97,13 +97,6 @@ pub struct Steam {
     index: Option<Arc<Index>>,
     show_mature: bool,
     state: Mutex<State>,
-}
-
-fn capitalised(tag: &str) -> String {
-    let mut chars = tag.chars();
-    chars
-        .next()
-        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
 }
 
 fn ranking(sort: Sort, words: bool) -> (u32, Option<u8>) {
@@ -372,16 +365,7 @@ impl Browse for Steam {
     }
 
     fn sorts(&self) -> Vec<Sort> {
-        vec![
-            Sort::Relevance,
-            Sort::Trending { days: 1 },
-            Sort::Trending {
-                days: super::MOST_TRENDING_DAYS,
-            },
-            Sort::MostSubscribed,
-            Sort::MostRecent,
-            Sort::LastUpdated,
-        ]
+        super::STEAM_SORTS.to_vec()
     }
 
     fn counts(&self, _: &Request) -> Option<Counts> {
@@ -399,15 +383,7 @@ impl Browse for Steam {
             return Some(entry);
         }
         let details = self.state().memory.get(id)?;
-        Some(Entry {
-            id: details.id.clone(),
-            title: details.title.clone(),
-            author: None,
-            package_id: None,
-            tags: details.tags.clone(),
-            requires: Vec::new(),
-            dlc: Vec::new(),
-        })
+        Some(Entry::of(&details))
     }
 
     fn app_name(&self, app_id: &str) -> Option<String> {

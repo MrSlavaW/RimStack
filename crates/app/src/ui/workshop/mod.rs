@@ -53,14 +53,12 @@ const READS: Changes = Changes::COMMUNITY
 
 pub struct Workshop {
     unseen: crate::ui::section::Unseen,
-    demo: bool,
     list_view: Entity<super::downloads::list::DownloadList>,
     field: Entity<TextField>,
     total: usize,
     more: bool,
     searching: bool,
     problem: String,
-    ready: bool,
     key_mode: bool,
     offered: Vec<Sort>,
     wanted_sort: String,
@@ -86,7 +84,6 @@ pub struct Workshop {
     pictures: crate::ui::pictures::Pictures,
     enlarged_pictures: crate::ui::pictures::Pictures,
     thumbs: crate::ui::thumbs::Shared,
-    community_busy: bool,
     seeking: Lane,
     previewing: Lane,
     opening: Lane,
@@ -117,14 +114,12 @@ impl Workshop {
         scroll.borrow_mut().set_reduce_motion(reduce);
         let mut workshop = Self {
             unseen: Default::default(),
-            demo,
             list_view: cx.new(|cx| super::downloads::list::DownloadList::new(true, cx)),
             field,
             total: 0,
             more: false,
             searching: false,
             problem: String::new(),
-            ready: false,
             key_mode: false,
             offered: Vec::new(),
             wanted_sort: String::new(),
@@ -150,7 +145,6 @@ impl Workshop {
             pictures: Default::default(),
             enlarged_pictures: Default::default(),
             thumbs: Default::default(),
-            community_busy: false,
             seeking: Lane::default(),
             previewing: Lane::default(),
             opening: Lane::default(),
@@ -219,7 +213,6 @@ impl Workshop {
                 defaults
             },
             |workshop, defaults, cx| {
-                workshop.ready = defaults.ready;
                 workshop.offered = defaults.sorts;
                 workshop.key_mode = defaults.key_mode;
                 if !defaults.key_mode {
@@ -616,7 +609,7 @@ impl Workshop {
     }
 
     fn found(&self) -> bool {
-        self.ready && self.problem.is_empty()
+        self.problem.is_empty()
     }
 }
 

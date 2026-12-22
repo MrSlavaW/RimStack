@@ -12,7 +12,9 @@ use rimstack_core::rimworld::workshopindex::{self, Entry, Index};
 use rimstack_core::rimworld::workshopsearch::{Order, Query};
 use rimstack_core::rimworld::workshopsweep::{self, Sweep};
 pub use rimstack_core::sources::browse::Sort;
-use rimstack_core::sources::browse::{Browse, Cache, Canned, Fixture, Request};
+use rimstack_core::sources::browse::{
+    Browse, Cache, Canned, Failure, Fixture, Pages, Request, Site,
+};
 use rimstack_core::sources::previews;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -23,6 +25,16 @@ use std::time::Instant;
 pub use shown::{Marks, Offer, Part, Removal, Results, Row, Shown};
 pub use sidebar::{Chip, Facet, Picked, Sidebar};
 pub use sorts::{SortOffer, chosen, effective, offers, sort_of};
+
+#[cfg(not(test))]
+pub(super) fn site_pages() -> Arc<dyn Pages> {
+    Arc::new(rimstack_core::sources::browse::Online)
+}
+
+#[cfg(test)]
+pub(super) fn site_pages() -> Arc<dyn Pages> {
+    Arc::new(tests::Offline)
+}
 
 pub type Each<'a> = dyn Fn(&str, Option<PathBuf>, Vec<bool>) -> bool + Sync + 'a;
 
@@ -36,7 +48,6 @@ pub enum Related {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Defaults {
-    pub ready: bool,
     pub key_mode: bool,
     pub sorts: Vec<Sort>,
 }
@@ -147,16 +158,42 @@ impl App {
         }
     }
 
+    fn index_files(&self) -> (PathBuf, PathBuf) {
+        (
+            workshopindex::file_in(&self.data_dir),
+            workshopsweep::file_in(&self.data_dir),
+        )
+    }
+
     pub fn workshop_index(&self) -> Arc<Index> {
-        let file = workshopindex::file_in(&self.data_dir);
-        let swept = workshopsweep::file_in(&self.data_dir);
+        let (file, swept) = self.index_files();
         let key = (written(file.clone()), written(swept.clone()));
         self.workshop_index
             .get(key, || Index::read(&file).with_sweep(&Sweep::read(&swept)))
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_site(self, site_pages: Arc<dyn Pages>) -> Self {
+        Self {
+            site_pages,
+            site: Default::default(),
+            ..self
+        }
+    }
+
     pub fn browse_source(&self) -> Arc<dyn Browse> {
-        self.keyed_source().unwrap_or_else(|| self.kept_source())
+        self.keyed_source().unwrap_or_else(|| self.site_source())
+    }
+
+    fn site_source(&self) -> Arc<dyn Browse> {
+        if self.fixture {
+            return self.kept_source();
+        }
+        let (file, swept) = self.index_files();
+        self.site.get((written(file), written(swept)), || {
+            let index = self.database_there().then(|| self.workshop_index());
+            Site::new(self.site_pages.clone(), index)
+        })
     }
 
     fn kept_source(&self) -> Arc<dyn Browse> {
@@ -181,7 +218,6 @@ impl App {
         let opened = self.fixture || self.browse_open.load(Ordering::Relaxed);
         let key_mode = self.key_mode();
         Defaults {
-            ready: self.fixture || key_mode || self.database_there(),
             key_mode,
             sorts: match opened || key_mode {
                 true => self.browse_source().sorts(),
@@ -238,20 +274,40 @@ impl App {
         offset: usize,
         count: usize,
     ) -> Result<Results, Error> {
-        let keyed = self.keyed_source();
-        let source = keyed.clone().unwrap_or_else(|| self.kept_source());
+        let Some(keyed) = self.keyed_source() else {
+            return self.search_without_key(asked, offset, count);
+        };
         self.steam_unasked();
-        let problem = match self.search_in(&*source, asked, offset, count) {
+        let problem = match self.search_in(&*keyed, asked, offset, count) {
             Err(problem) => problem,
             found => return found,
         };
-        let Some(failure) = keyed.and(self.steam_failure()) else {
+        let Some(failure) = self.steam_failure() else {
             return Err(problem);
         };
         rimstack_core::problem!("{problem}");
         let notice = self.steam_refusal_told(failure);
-        let mut results = self.search_in(&*self.kept_source(), asked, offset, count)?;
+        let mut results = match failure {
+            Failure::Status(401 | 403) => self.search_without_key(asked, offset, count)?,
+            _ => self.search_in(&*self.kept_source(), asked, offset, count)?,
+        };
         results.notice = Some(notice);
+        Ok(results)
+    }
+
+    fn search_without_key(
+        &self,
+        asked: &Asked,
+        offset: usize,
+        count: usize,
+    ) -> Result<Results, Error> {
+        let problem = match self.search_in(&*self.site_source(), asked, offset, count) {
+            Err(problem) if self.database_there() => problem,
+            found => return found,
+        };
+        rimstack_core::problem!("{problem}");
+        let mut results = self.search_in(&*self.kept_source(), asked, offset, count)?;
+        results.notice = Some(super::key::unreachable());
         Ok(results)
     }
 
@@ -394,17 +450,9 @@ impl App {
             Ok(details) => (details, None),
             Err(problem) => (None, Some(problem.sentence().clone())),
         };
-        let entry = source.entry(id).or_else(|| {
-            details.as_ref().map(|d| Entry {
-                id: d.id.clone(),
-                title: d.title.clone(),
-                author: None,
-                package_id: None,
-                tags: Vec::new(),
-                requires: Vec::new(),
-                dlc: Vec::new(),
-            })
-        })?;
+        let entry = source
+            .entry(id)
+            .or_else(|| details.as_ref().map(|d| Entry::of(d)))?;
         if let Some(details) = details.as_ref().filter(|d| d.size > 0) {
             self.list_size_known(id, details.size);
         }

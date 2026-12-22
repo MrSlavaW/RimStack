@@ -38,6 +38,33 @@ pub(super) fn asked(text: &str, kind: Kind, owned: bool) -> Asked {
     }
 }
 
+pub(super) struct Offline;
+
+impl Pages for Offline {
+    fn page(&self, _: &rimstack_core::sources::browse::Asked) -> Result<String, Error> {
+        Err(Error::network("offline"))
+    }
+
+    fn details(&self, _: &[String]) -> Result<Vec<Details>, Error> {
+        Err(Error::network("offline"))
+    }
+}
+
+/// Steam's page, which finds one mod whatever is asked.
+pub(super) struct OneMod;
+
+impl Pages for OneMod {
+    fn page(&self, _: &rimstack_core::sources::browse::Asked) -> Result<String, Error> {
+        let found = r#"{"queries":[{"queryKey":["workshop_browse"],"state":{"data":{"total_count":1,"results":[{"publishedfileid":"600000","title":"Site Harmony","tags":[{"tag":"1.7"}]}]}}}]}"#;
+        let data = serde_json::json!({ "renderContext": { "queryData": found } });
+        Ok(format!("<script id=\"valve-ssr-data\">{data}</script>"))
+    }
+
+    fn details(&self, _: &[String]) -> Result<Vec<Details>, Error> {
+        Ok(Vec::new())
+    }
+}
+
 fn made_up() -> (tempfile::TempDir, App) {
     let (tmp, app) = installed();
     (tmp, app.browsing_fixture(true))
@@ -300,11 +327,9 @@ fn the_sidebar_counts_the_results_and_every_version_is_listed() {
 #[test]
 fn the_source_follows_the_switch_and_the_database_file() {
     let (_tmp, app) = installed();
-    assert!(!app.browse_defaults().ready);
-    let found = app
-        .browse_search(&asked("harmony", Kind::Any, false), 0, 10)
-        .unwrap();
-    assert!(found.rows.is_empty(), "no database yet");
+    let harmony = asked("harmony", Kind::Mod, false);
+    let nowhere = app.browse_search(&harmony, 0, 10);
+    assert!(nowhere.is_err(), "no database yet, and no Steam");
 
     let entry = |id: &str, title: &str| rimstack_core::rimworld::workshopindex::Entry {
         id: id.into(),
@@ -321,12 +346,15 @@ fn the_source_follows_the_switch_and_the_database_file() {
             app.data_dir(),
         ))
         .unwrap();
-    assert!(app.browse_defaults().ready);
-    let found = app
-        .browse_search(&asked("harmony", Kind::Mod, false), 0, 10)
-        .unwrap();
+    let found = app.browse_search(&harmony, 0, 10).unwrap();
     assert_eq!(found.rows[0].title, "Cache Harmony");
     assert_eq!(found.rows[0].versions, ["1.6"]);
+    assert_eq!(found.notice, Some(crate::workspace::key::unreachable()));
+
+    let app = app.with_site(Arc::new(OneMod));
+    let found = app.browse_search(&harmony, 0, 10).unwrap();
+    assert!(found.notice.is_none());
+    assert_eq!(found.rows[0].title, "Site Harmony");
 
     let made_up = app.browsing_fixture(true);
     let found = made_up

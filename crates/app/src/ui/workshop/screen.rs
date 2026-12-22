@@ -15,7 +15,6 @@ use gpui::{
     KeyDownEvent, ObjectFit, ParentElement, Pixels, Render, Role, StatefulInteractiveElement,
     Styled, StyledImage, Window, div, prelude::FluentBuilder,
 };
-use rimstack_core::base::sentence::Sentence;
 use rimstack_core::say;
 use std::rc::Rc;
 
@@ -321,13 +320,6 @@ impl Workshop {
             .into_any_element()
     }
 
-    pub(super) fn nothing_found(&self) -> Sentence {
-        match self.key_mode || self.related.is_some() {
-            true => say!("Try fewer words or clear some filters."),
-            false => say!("Try adding a Steam Web API key for this search."),
-        }
-    }
-
     fn results(&self, theme: &Theme, layout: Layout, cx: &mut Context<Self>) -> AnyElement {
         let c = &theme.colours;
         let found = self.found();
@@ -345,36 +337,10 @@ impl Workshop {
             .relative()
             .flex_1()
             .min_h_0()
-            .when(found && self.total > 0, |d| d.child(self.grid(theme, layout, cx)))
-            .when(!self.ready, |d| {
-                d.child(centred(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(theme::GAP_LARGE)
-                        .w(empty_width)
-                        .child(empty_state(
-                            theme,
-                            empty_width,
-                            "download",
-                            put(&say!("Workshop database required")),
-                            put(&say!("Download a local copy to search Workshop mods. Refresh it in Settings.")),
-                        ))
-                        .child(
-                            Btn::new("download-community", put(&say!("Download database")))
-                                .icon("download")
-                                .primary()
-                                .enabled(!self.community_busy)
-                                .on_click(cx.listener(|w, _, _, cx| w.download_community(cx))),
-                        )
-                        .when(self.community_busy, |d| {
-                            d.child(label(theme, theme.small(), c.ink3, put(&say!("Downloading…"))))
-                        })
-                        .into_any_element(),
-                ))
+            .when(found && self.total > 0, |d| {
+                d.child(self.grid(theme, layout, cx))
             })
-            .when(self.ready && !self.problem.is_empty(), |d| {
+            .when(!self.problem.is_empty(), |d| {
                 d.child(centred(
                     div()
                         .flex()
@@ -389,12 +355,14 @@ impl Workshop {
                             put(&say!("Search failed")),
                             self.problem.clone(),
                         ))
-                        .child(Btn::new("workshop-retry", put(&say!("Try again"))).on_click(
-                            cx.listener(|w, _, _, cx| {
-                                let text = w.field.read(cx).text().to_string();
-                                w.search(text, cx);
-                            }),
-                        ))
+                        .child(
+                            Btn::new("workshop-retry", put(&say!("Try again"))).on_click(
+                                cx.listener(|w, _, _, cx| {
+                                    let text = w.field.read(cx).text().to_string();
+                                    w.search(text, cx);
+                                }),
+                            ),
+                        )
                         .into_any_element(),
                 ))
             })
@@ -405,7 +373,7 @@ impl Workshop {
                         empty_width,
                         "search",
                         put(&say!("No mods match")),
-                        put(&self.nothing_found()),
+                        put(&say!("Try fewer words or clear some filters.")),
                     )
                     .into_any_element(),
                 ))
@@ -543,27 +511,6 @@ impl Workshop {
                     w.side.set(SidePane::first(cx.global::<Theme>()), cx);
                 }
             }))
-    }
-
-    fn download_community(&mut self, cx: &mut Context<Self>) {
-        if self.community_busy || self.demo {
-            return;
-        }
-        self.community_busy = true;
-        let app = crate::ui::app(cx);
-        crate::jobs::run(
-            "community download",
-            cx,
-            move || app.download_databases(),
-            |w, done, cx| {
-                w.community_busy = false;
-                if let Err(problem) = done {
-                    w.problem = crate::words::said_of(&problem);
-                }
-                cx.notify();
-            },
-        );
-        cx.notify();
     }
 }
 

@@ -115,7 +115,7 @@ fn the_made_up_database_is_searched_filtered_and_an_item_opened_with_its_descrip
     let (_tmp, mut cx, _shell, workshop) = opened(1.0, &first_window, Some("details"));
     cx.update(|cx| {
         let w = workshop.read(cx);
-        assert!(w.ready && w.total > 0, "total {}", w.total);
+        assert!(w.total > 0, "total {}", w.total);
         let shown = w.opened.shown.as_ref().unwrap();
         assert_eq!(shown.row.id, "3100000002");
         let parts = shown.description(&w.opened.images);
@@ -513,18 +513,4 @@ fn the_workshop_fits_at_every_text_size() {
         &smallest,
         drawn_with(Some("filters")),
     );
-}
-
-#[test]
-fn a_search_with_no_results_suggests_a_key_only_where_none_is_used() {
-    let (_tmp, mut cx, _shell, workshop) = opened(1.0, &first_window, None);
-    cx.update(|cx| workshop.update(cx, |w, cx| w.search("nothing so named".into(), cx)));
-    wait(&mut cx, &workshop, "no results", |w| {
-        !w.searching && w.total == 0
-    });
-    let hint =
-        |cx: &mut HeadlessAppContext| cx.update(|cx| workshop.read(cx).nothing_found().to_string());
-    assert!(hint(&mut cx).contains("Steam Web API key"));
-    cx.update(|cx| workshop.update(cx, |w, _| w.key_mode = true));
-    assert!(!hint(&mut cx).contains("Steam Web API key"));
 }

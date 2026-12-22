@@ -1,11 +1,13 @@
 mod add;
 mod fixture;
 mod memory;
+mod site;
 mod steam;
 
 pub use add::{Added, Refusal, add_with_requirements};
 pub use fixture::{COLLECTION, Fixture, HARMONY};
 pub use memory::Memory;
+pub use site::{Asked, Online, Pages, Site};
 pub use steam::{Canned, Failure, KeyCheck, Steam, Transport, Web, check_key};
 
 use crate::base::error::Error;
@@ -87,6 +89,26 @@ pub trait Browse: Send + Sync {
 
     /// A collection's items, or the id itself for a mod that is not a collection.
     fn collection_items(&self, ids: &[String]) -> Result<Vec<String>, Error>;
+}
+
+/// All Steam sorts by, with a key and on its page.
+const STEAM_SORTS: [Sort; 6] = [
+    Sort::Relevance,
+    Sort::Trending { days: 1 },
+    Sort::Trending {
+        days: MOST_TRENDING_DAYS,
+    },
+    Sort::MostSubscribed,
+    Sort::MostRecent,
+    Sort::LastUpdated,
+];
+
+/// Steam's tags as it writes them.
+fn capitalised(tag: &str) -> String {
+    let mut chars = tag.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
 }
 
 pub(super) fn cache_sorts(index: &Index) -> Vec<Sort> {

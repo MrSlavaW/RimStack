@@ -86,7 +86,7 @@ pub struct KeyState {
 }
 
 pub fn refusal() -> Sentence {
-    say!("Steam rejected the key. Searching the local database.")
+    say!("Steam rejected the key. Searching without it.")
 }
 
 pub fn unreachable() -> Sentence {

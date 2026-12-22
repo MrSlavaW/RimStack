@@ -242,7 +242,7 @@ impl Settings {
     ) {
         let c = &theme.colours;
         let key = self.key_shown().unwrap_or_default();
-        rows.push(Row::Line(Line::new(Part::Key, "key-adds", put(&say!("Workshop search"))).held(words(theme, c.ink, put(&say!("A key adds live Steam search, sorting, collections, more mods by the same author, votes and screenshots. Without a key, search uses the local database."))))));
+        rows.push(Row::Line(Line::new(Part::Key, "key-adds", put(&say!("Workshop search"))).held(words(theme, c.ink, put(&say!("Search works without a key. A key adds collections, more mods by the same author, votes, screenshots and mature mods."))))));
         rows.push(Row::Line(Line::new(Part::Key, "key-private", put(&say!("Key security"))).held(words(theme, c.warn, put(&say!("Never share this key. Anyone with it can view and cancel your Steam trade offers. RimStack saves it in the system credential store."))))));
         rows.push(Row::Line(
             Line::new(Part::Key, "key-get", put(&say!("Get a key")))
