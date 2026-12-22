@@ -3,18 +3,16 @@
 
 use crate::App;
 use rayon::prelude::*;
-use rimstack_core::kept::digests::Digests;
+use rimstack_core::kept::digests::{Digests, Seen};
 use rimstack_core::kept::reviews::{self, Judged, Reviews};
 use rimstack_core::mods::covers::Covers;
 use rimstack_core::mods::hidden::Hidden;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::versions::{self, Item, Owner, Source, Texture, Wanted};
 use rimstack_core::rimworld::engine::Engine;
-use rimstack_core::rimworld::gametextures;
 use rimstack_core::rimworld::paths;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 mod act;
 mod drawn;
@@ -178,30 +176,6 @@ impl ConflictList {
     }
 }
 
-fn dds_pixels(file: &Path) -> Option<(u32, u32)> {
-    let mut header = [0u8; 20];
-    std::fs::File::open(file)
-        .ok()?
-        .read_exact(&mut header)
-        .ok()?;
-    let at = |i: usize| u32::from_le_bytes(header[i..i + 4].try_into().unwrap());
-    (&header[..4] == b"DDS ").then(|| (at(16), at(12)))
-}
-
-fn pixels_of(version: &versions::Version) -> Option<(u32, u32)> {
-    match (&version.source, version.picture()) {
-        (Source::Pack(packed), _) => gametextures::pixels(packed),
-        (Source::Dds, Some(file)) => dds_pixels(file),
-        (_, Some(file)) => image::ImageReader::open(file)
-            .ok()?
-            .with_guessed_format()
-            .ok()?
-            .into_dimensions()
-            .ok(),
-        (_, None) => None,
-    }
-}
-
 fn viewable_of(version: &versions::Version) -> Option<PathBuf> {
     let is_png = |file: &&PathBuf| {
         file.extension()
@@ -213,26 +187,28 @@ fn viewable_of(version: &versions::Version) -> Option<PathBuf> {
     }
 }
 
-fn digest_of(digests: &Digests, version: &versions::Version) -> u64 {
-    let read = match (&version.source, version.picture()) {
-        (Source::Pack(packed), _) => digests.of_packed(packed),
-        (_, Some(file)) => digests.of(file),
-        (_, None) => return 0,
-    };
-    read.unwrap_or_default()
+fn seen(digests: &Digests, version: &versions::Version) -> Option<Seen> {
+    match (&version.source, version.picture()) {
+        (Source::Pack(packed), _) => digests.of_packed(packed).ok(),
+        (_, Some(file)) => digests.of(file).ok(),
+        (_, None) => None,
+    }
 }
 
 fn shown(texture: Texture, digests: &Digests) -> Shown {
-    let held: Vec<u64> = texture
-        .versions
+    let seen: Vec<Option<Seen>> = texture.versions.iter().map(|v| seen(digests, v)).collect();
+    let held: Vec<u64> = seen
         .iter()
-        .map(|v| digest_of(digests, v))
+        .map(|s| s.map_or(0, |seen| seen.digest))
         .collect();
     let same_as = (0..held.len())
         .map(|at| (0..at).find(|&j| held[at] != 0 && held[j] == held[at]))
         .collect();
     Shown {
-        pixels: texture.versions.iter().map(pixels_of).collect(),
+        pixels: seen
+            .iter()
+            .map(|s| s.and_then(|seen| seen.pixels))
+            .collect(),
         viewable: texture.versions.iter().map(viewable_of).collect(),
         same_as,
         digests: held,
@@ -294,6 +270,17 @@ impl App {
         self.data_dir().join("cache").join("texture-digests.json")
     }
 
+    pub(super) fn texture_digests(&self) -> &Digests {
+        self.digests
+            .get_or_init(|| Digests::read(&self.digests_file()))
+    }
+
+    pub(super) fn keep_texture_digests(&self) {
+        if let Err(problem) = self.texture_digests().write(&self.digests_file()) {
+            rimstack_core::problem!("{problem}");
+        }
+    }
+
     /// Reads every active mod's textures: call it in a job.
     pub fn texture_conflicts(&self, mode: Mode) -> Option<ConflictList> {
         let loaded = self.library();
@@ -334,12 +321,9 @@ impl App {
             Mode::Mods => Wanted::Mods,
         };
         let found = versions::gather(&self.game_textures(), &provided, wanted);
-        let digests_file = self.digests_file();
-        let digests = Digests::read(&digests_file);
-        let textures: Vec<Shown> = found.into_par_iter().map(|t| shown(t, &digests)).collect();
-        if let Err(problem) = digests.write(&digests_file) {
-            rimstack_core::problem!("{problem}");
-        }
+        let digests = self.texture_digests();
+        let textures: Vec<Shown> = found.into_par_iter().map(|t| shown(t, digests)).collect();
+        self.keep_texture_digests();
         let folders: Vec<PathBuf> = owners.iter().map(|(_, root)| root.clone()).collect();
         let owners: Vec<Owned> = owners.into_iter().map(|(owned, _)| owned).collect();
         let brought_back = Hidden::read(&self.hidden_file()).brought_back();

@@ -14,15 +14,6 @@ fn folder(files: &[&str]) -> (tempfile::TempDir, PathBuf) {
     (tmp, root)
 }
 
-fn header(width: u32, height: u32) -> Vec<u8> {
-    let mut bytes = vec![0u8; 148];
-    bytes[..4].copy_from_slice(b"DDS ");
-    bytes[12..16].copy_from_slice(&height.to_le_bytes());
-    bytes[16..20].copy_from_slice(&width.to_le_bytes());
-    bytes[84..88].copy_from_slice(b"DX10");
-    bytes
-}
-
 fn pack(root: &Path, entries: &[(&str, &[u8])]) {
     fs::write(root.join("Assets.zip"), zips::zip_holding(entries)).unwrap();
 }
@@ -66,7 +57,7 @@ fn game_with(names: &[&str]) -> (tempfile::TempDir, BTreeMap<String, gametexture
     let entries: Vec<(&str, &[u8])> = entries.iter().map(|e| (e.as_str(), &b""[..])).collect();
     fs::write(tmp.path().join("Assets.zip"), zips::zip_holding(&entries)).unwrap();
     let packed = gametextures::packed(tmp.path());
-    (tmp, packed)
+    (tmp, (*packed).clone())
 }
 
 #[test]
@@ -158,14 +149,6 @@ fn a_hidden_png_with_its_pack_entry_is_not_hidden() {
     let renamed = root.join("Textures/z.png.rimstack-hidden");
     assert_eq!(found["z"].picture(), Some(renamed.as_path()));
     assert_eq!(found["x"].picture(), None);
-}
-
-#[test]
-fn a_pack_entry_reports_its_pixels() {
-    let (_t, root) = folder(&[]);
-    pack(&root, &[("Textures/x.png.dds", &header(256, 156))]);
-    let found = gametextures::packed_in(&root.join("Assets.zip"));
-    assert_eq!(gametextures::pixels(&found["x"]), Some((256, 156)));
 }
 
 fn texture_named(name: &str) -> Texture {

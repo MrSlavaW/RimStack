@@ -151,6 +151,7 @@ pub struct App {
     activated_writes: crate::jobs::Single<rimstack_core::kept::activated::Since>,
     /// What `activated.json` was last made to hold, read in its place while it is written.
     activated_kept: Mutex<Option<rimstack_core::kept::activated::Since>>,
+    code: Arc<install::CodeRecord>,
     install: Reread<install::Install>,
     /// Numbers readings of the install as they start; the newest stored one's is kept, so a
     /// reading begun earlier and done later never replaces it.
@@ -176,6 +177,7 @@ pub struct App {
     previews_trimmed: std::sync::Once,
     browse_details: Mutex<rimstack_core::sources::browse::Memory>,
     download_list: OnceLock<Mutex<rimstack_core::kept::download_list::DownloadList>>,
+    digests: OnceLock<rimstack_core::kept::digests::Digests>,
     texture_manifest: Derived<Written, rimstack_core::mods::textures::Manifest>,
     steamcmd: Reread<Option<PathBuf>>,
     conflicts: RwLock<Option<Conflicts>>,
@@ -255,6 +257,7 @@ impl App {
             activated_kept: Mutex::default(),
             home,
             settings_dir,
+            code: install::CodeRecord::in_folder(&data_root.join("RimStack")),
             data_dir: data_root.join("RimStack"),
             given,
             system_languages: Vec::new(),
@@ -282,6 +285,7 @@ impl App {
             previews_trimmed: std::sync::Once::new(),
             browse_details: Mutex::new(Default::default()),
             download_list: OnceLock::new(),
+            digests: OnceLock::new(),
             texture_manifest: Derived::default(),
             steamcmd: Reread::new(),
             conflicts: RwLock::new(None),
@@ -484,7 +488,11 @@ impl App {
 
     fn install(&self) -> Arc<install::Install> {
         self.install
-            .get(|| install::Install::of(Arc::new(self.find_paths()), self.workshop_pictures_dir()))
+            .get(|| self.install_at(Arc::new(self.find_paths())))
+    }
+
+    fn install_at(&self, paths: Arc<paths::Paths>) -> install::Install {
+        install::Install::of(paths, self.workshop_pictures_dir(), self.code.clone())
     }
 
     pub fn paths(&self) -> Arc<paths::Paths> {
@@ -578,7 +586,7 @@ impl App {
     pub fn rescan(&self) {
         loop {
             let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
-            let fresh = install::Install::of(self.paths(), self.workshop_pictures_dir()).read_all();
+            let fresh = self.install_at(self.paths()).read_all();
             match self.keep_reading(mine, fresh) {
                 Kept::Yes => break,
                 Kept::Older => return,
@@ -616,8 +624,7 @@ impl App {
     /// Everything is in place before anyone is told.
     pub fn reread_folders(&self) {
         let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
-        let fresh = install::Install::of(Arc::new(self.find_paths()), self.workshop_pictures_dir())
-            .read_all();
+        let fresh = self.install_at(Arc::new(self.find_paths())).read_all();
         let on_disk = fresh.on_disk();
         let mut stored = self.install_stored.held();
         *stored = (*stored).max(mine);
@@ -903,7 +910,7 @@ pub(crate) mod tests {
     fn a_reading_begun_before_the_one_kept_is_dropped_and_one_of_other_folders_read_again() {
         let (_tmp, app) = installed();
         let paths = app.paths();
-        let reading = || install::Install::of(paths.clone(), app.workshop_pictures_dir());
+        let reading = || app.install_at(paths.clone());
         assert_eq!(app.keep_reading(2, reading()), Kept::Yes);
         assert_eq!(app.keep_reading(1, reading()), Kept::Older);
         app.reread_folders();

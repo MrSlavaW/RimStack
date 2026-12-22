@@ -6,9 +6,10 @@ use rimstack_core::rimworld::paths::Source;
 use std::collections::BTreeMap;
 #[cfg(test)]
 use std::path::Path;
+use std::sync::Arc;
 
 impl App {
-    pub(super) fn game_textures(&self) -> BTreeMap<String, Packed> {
+    pub(super) fn game_textures(&self) -> Arc<BTreeMap<String, Packed>> {
         let game = self.paths().game.clone();
         game.map(|game| gametextures::packed(&game))
             .unwrap_or_default()

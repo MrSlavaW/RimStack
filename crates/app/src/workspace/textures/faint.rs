@@ -1,7 +1,9 @@
+use super::conflict_list::ConflictList;
 use crate::App;
+use rayon::prelude::*;
 use rimstack_core::mods::opacity;
 use std::hash::{Hash, Hasher};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const RAISED: &str = "raised-texture-";
 
@@ -34,6 +36,27 @@ impl App {
                 .contains(&peak)
                 .then(|| to.to_string_lossy().into_owned()),
         })
+    }
+
+    /// By texture and version, as the list has them: whether it is faint.
+    pub fn faint_in(&self, list: &ConflictList) -> Vec<Vec<bool>> {
+        let digests = self.texture_digests();
+        let faint = |file: &Option<PathBuf>| {
+            let file = file.as_deref()?;
+            digests.peak_of(file, || {
+                opacity::peak_of(file)
+                    .inspect_err(|problem| rimstack_core::problem!("{problem}"))
+                    .ok()
+            })
+        };
+        let is_faint = |file| faint(file).is_some_and(|peak| (1..FAINT).contains(&peak));
+        let read = list
+            .textures
+            .par_iter()
+            .map(|t| t.viewable.iter().map(is_faint).collect())
+            .collect();
+        self.keep_texture_digests();
+        read
     }
 
     pub fn forget_raised(&self) {

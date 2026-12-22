@@ -258,7 +258,7 @@ fn what_a_mod_is_made_of_is_read_only_where_it_has_no_code() {
         source: Source::Local,
     }]);
     let game = Game::read(&code("mscorlib")).unwrap();
-    read_code(&mut mods, Some(&game), "1.7");
+    read_code(&mut mods, Some(&game), "1.7", &CodeKept::default());
     let made: Vec<_> = mods
         .iter()
         .map(|m| (m.folder.as_str(), m.kinds.made.map(|made| made.pictures)))
@@ -299,12 +299,17 @@ fn a_mod_s_code_is_read_again_only_once_its_files_or_the_game_changed() {
     let one = format!("{one:<width$}", width = two.len());
     fs::write(&patches, &one).unwrap();
     let written = fs::metadata(&patches).unwrap().modified().unwrap();
+    let file = dir.path().join("mod-code.json");
     let patched = |game: &Game| {
+        let kept = CodeKept::read(&file);
         let mut found = scan(&[ModRoot {
             path: mods.clone(),
             source: Source::Local,
         }]);
-        read_code(&mut found, Some(game), "1.7");
+        read_code(&mut found, Some(game), "1.7", &kept);
+        if kept.is_changed() {
+            kept.write(&file).unwrap();
+        }
         found[0].kinds.made.map(|made| made.patches)
     };
     let rewrite = |text: &str, at: std::time::SystemTime| {
@@ -682,7 +687,7 @@ fn rows_point_back_at_their_mod_and_requirements_are_named() {
 
 #[test]
 fn loading_without_a_game_says_what_to_set() {
-    let nothing_found = load(&Paths::default()).unwrap_err();
+    let nothing_found = load(&Paths::default(), &CodeKept::default()).unwrap_err();
     assert_eq!(nothing_found.kind(), crate::base::error::Kind::Refused);
     assert!(nothing_found.to_string().contains("RIMSTACK_GAME"));
 }

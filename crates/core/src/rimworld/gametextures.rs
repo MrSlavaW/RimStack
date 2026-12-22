@@ -6,11 +6,14 @@
 //! 1 zero, 2 one, 3 to 6 red to alpha).
 
 use crate::base::error::Error;
+use crate::base::locks::Held;
 use crate::base::zips::{self, Entry};
 use image::RgbaImage;
 use image_dds::{ImageFormat, Surface};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 const PACK: &str = "Assets.zip";
 const HEADER: usize = 148;
@@ -31,24 +34,37 @@ fn texture_named(entry: &str) -> Option<String> {
     (!extension.contains('/')).then(|| path.to_string())
 }
 
-/// Empty before 1.7, whose textures are in Unity's own files.
-pub fn packed(game: &Path) -> BTreeMap<String, Packed> {
+type Textures = Arc<BTreeMap<String, Packed>>;
+type PackStamp = (PathBuf, u64, Option<SystemTime>);
+
+/// Empty before 1.7, whose textures are in Unity's own files. The packs are listed again only
+/// once one of them changed.
+pub fn packed(game: &Path) -> Textures {
+    static READ: Mutex<Option<(Vec<PackStamp>, Textures)>> = Mutex::new(None);
     let mut packs = vec![game.join(PACK)];
     let expansions = std::fs::read_dir(game.join("Data")).into_iter().flatten();
     let mut expansions: Vec<PathBuf> = expansions.flatten().map(|e| e.path().join(PACK)).collect();
     expansions.sort();
     packs.extend(expansions);
-    let mut found = BTreeMap::new();
-    for pack in packs.into_iter().filter(|pack| pack.is_file()) {
-        match zips::entries_in(&pack) {
-            Ok(entries) => found.extend(entries.into_iter().filter_map(|entry| {
-                let name = texture_named(&entry.name)?;
-                let pack = pack.clone();
-                Some((name, Packed { pack, entry }))
-            })),
-            Err(problem) => crate::problem!("{}: {problem}", pack.display()),
-        }
+    let packs: Vec<PackStamp> = packs
+        .into_iter()
+        .filter_map(|pack| {
+            let meta = std::fs::metadata(&pack).ok().filter(|m| m.is_file())?;
+            Some((pack, meta.len(), meta.modified().ok()))
+        })
+        .collect();
+    let mut read = READ.held();
+    if let Some((was, found)) = &*read
+        && *was == packs
+    {
+        return found.clone();
     }
+    let found: BTreeMap<String, Packed> = packs
+        .iter()
+        .flat_map(|(pack, ..)| packed_in(pack))
+        .collect();
+    let found = Arc::new(found);
+    *read = Some((packs, found.clone()));
     found
 }
 
@@ -73,10 +89,10 @@ pub fn packed_in(pack: &Path) -> BTreeMap<String, Packed> {
     }
 }
 
-/// Width and height, from the DDS header alone.
-pub fn pixels(packed: &Packed) -> Option<(u32, u32)> {
-    let bytes = zips::read(&mut std::fs::File::open(&packed.pack).ok()?, &packed.entry).ok()?;
-    Some((u32_at(&bytes, 16)?, u32_at(&bytes, 12)?))
+/// Width and height of a DDS, from its header.
+pub fn pixels(dds: &[u8]) -> Option<(u32, u32)> {
+    dds.starts_with(b"DDS ")
+        .then(|| Some((u32_at(dds, 16)?, u32_at(dds, 12)?)))?
 }
 
 pub fn picture(packed: &Packed) -> Result<RgbaImage, Error> {
@@ -329,7 +345,7 @@ mod tests {
         let all = packed(&game);
         println!("{} textures", all.len());
         assert!(all.len() > 3000);
-        for (name, packed) in &all {
+        for (name, packed) in all.iter() {
             picture(packed).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
     }

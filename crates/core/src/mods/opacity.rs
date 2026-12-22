@@ -14,19 +14,31 @@ fn raise(picture: &mut RgbaImage) {
     }
 }
 
+fn opened(file: &Path) -> Result<RgbaImage, Error> {
+    let bytes = std::fs::read(file).map_err(|e| Error::file(file, e))?;
+    let picture = image::load_from_memory(&bytes);
+    Ok(picture.map_err(|e| failed(file, e))?.to_rgba8())
+}
+
+fn failed(file: &Path, problem: image::ImageError) -> Error {
+    Error::format(format!("{}: {problem}", file.display()))
+}
+
+pub fn peak_of(file: &Path) -> Result<u8, Error> {
+    opened(file).map(|picture| peak(&picture))
+}
+
 /// The peak opacity of the picture in `file`; below `faint`, the picture is also written
 /// raised to `to`.
 pub fn read(file: &Path, faint: u8, to: &Path) -> Result<u8, Error> {
-    let bytes = std::fs::read(file).map_err(|e| Error::file(file, e))?;
-    let failed = |e: image::ImageError| Error::format(format!("{}: {e}", file.display()));
-    let mut picture = image::load_from_memory(&bytes).map_err(failed)?.to_rgba8();
+    let mut picture = opened(file)?;
     let found = peak(&picture);
     if (1..faint).contains(&found) {
         raise(&mut picture);
         let mut png = std::io::Cursor::new(Vec::new());
         picture
             .write_to(&mut png, image::ImageFormat::Png)
-            .map_err(failed)?;
+            .map_err(|e| failed(file, e))?;
         atomic_file::write(to, png.into_inner())?;
     }
     Ok(found)

@@ -255,31 +255,10 @@ impl ConflictsView {
         };
         self.faint = None;
         let app = crate::ui::app(cx);
-        let files: Vec<Vec<Option<String>>> = list
-            .textures
-            .iter()
-            .map(|t| {
-                let files = t.viewable.iter();
-                files
-                    .map(|f| f.as_ref().map(|f| f.to_string_lossy().into_owned()))
-                    .collect()
-            })
-            .collect();
         self.measuring.run(
             "texture opacity",
             cx,
-            move |_| {
-                use rayon::prelude::*;
-                let faint = |file: &Option<String>| {
-                    let read = file.as_ref().and_then(|f| app.opacity_of(f));
-                    read.is_some_and(|o| o.raised.is_some())
-                };
-                let read: Vec<Vec<bool>> = files
-                    .par_iter()
-                    .map(|versions| versions.iter().map(faint).collect())
-                    .collect();
-                read
-            },
+            move |_| app.faint_in(&list),
             |view, faint, cx| {
                 view.faint = Some(Rc::new(faint));
                 view.relist();
