@@ -60,12 +60,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: moved
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          {
-            echo "said<<END"
-            python3 -I tools/ci-versions.py
-            echo "END"
-          } >> "$GITHUB_OUTPUT"
+          said=$(python3 -I tools/ci-versions.py)
+          printf 'said<<END\n%s\nEND\n' "$said" >> "$GITHUB_OUTPUT"
       - uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.CI_BOT_TOKEN || github.token }}
