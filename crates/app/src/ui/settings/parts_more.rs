@@ -515,7 +515,7 @@ impl Settings {
         rows.push(Row::Line(
             Line::new(Part::RimStack, "support", put(&say!("Support RimStack")))
                 .held(
-                    Btn::new("support-links", put(&say!("Discord and donations")))
+                    Btn::new("support-links", put(&say!("Donations and Discord")))
                         .icon("heart")
                         .icon_tone(c.err)
                         .opens(|below, window, cx| {

@@ -101,11 +101,11 @@ impl Shell {
                     .children(tray)
                     .children(release)
                     .child(
-                        Btn::new("support", "")
+                        Btn::new("support", put(&say!("Support")))
                             .icon("heart")
                             .icon_tone(c.err)
                             .height(height)
-                            .tip(put(&say!("Support RimStack")))
+                            .tip(put(&say!("Donations and Discord")))
                             .pops(|over, window, cx| {
                                 super::menu::open_above(over, super::support::menu(), window, cx)
                             }),
