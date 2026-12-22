@@ -283,7 +283,7 @@ impl Downloads {
         } else {
             put(&say!("Update"))
         };
-        div()
+        let line = div()
             .flex()
             .items_center()
             .gap(theme::GAP_LARGE)
@@ -295,9 +295,12 @@ impl Downloads {
                 shown.row.name.clone(),
             ))
             .child(Chip::new(put(&shown.said)).tone(tone).max_width(width / 2.))
+            .when(shown.row.behind.is_some_and(|n| n > 0), |d| {
+                d.child(self.commits_button((key.0, key.1 * 3 + 2), shown.row, cx))
+            })
             .when(shown.updatable, |d| {
                 d.child(
-                    Btn::new((key.0, key.1 * 2), update)
+                    Btn::new((key.0, key.1 * 3), update)
                         .spoken(put(&say!("Update {}", shown.row.name.clone())))
                         .tip(put(&say!(
                             "Updates to the latest commit unless there are local changes."
@@ -310,12 +313,18 @@ impl Downloads {
                 )
             })
             .child(
-                Btn::new((key.0, key.1 * 2 + 1), put(&say!("Show")))
+                Btn::new((key.0, key.1 * 3 + 1), put(&say!("Show")))
                     .spoken(put(&say!("Show {}", shown.row.name.clone())))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         crate::ui::navigate::go(crate::ui::navigate::Go::ShowMod(mod_id), cx)
                     })),
-            )
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::GAP_TINY)
+            .child(line)
+            .children(self.commits_shown(theme, shown.row))
             .into_any_element()
     }
 

@@ -362,12 +362,20 @@ pub fn move_to(mod_root: &Path, hash: &str) -> Result<()> {
 
 /// Newest first, at most thirty; `since` is seconds since 1970.
 pub fn commits_since(mod_root: &Path, since: u64) -> Result<Vec<(u64, String)>> {
-    let mut git = in_checkout(mod_root)?;
-    git.args(["log", "-n", "30", "--pretty=%ct%x09%s"]);
     // Git reads `--since=@0` as now.
-    if since > 0 {
-        git.arg(format!("--since=@{since}"));
-    }
+    let since = (since > 0).then(|| format!("--since=@{since}"));
+    commits_of(mod_root, since)
+}
+
+/// Those last fetched and not applied yet: newest first, at most thirty.
+pub fn commits_ahead(mod_root: &Path) -> Result<Vec<(u64, String)>> {
+    commits_of(mod_root, Some(format!("HEAD..{}", followed(mod_root)?)))
+}
+
+fn commits_of(mod_root: &Path, which: Option<String>) -> Result<Vec<(u64, String)>> {
+    let mut git = in_checkout(mod_root)?;
+    git.args(["log", "-n", "30", "--pretty=%ct%x09%s"])
+        .args(which);
     let said = ran(&mut git, crate::base::program::LOCAL)?;
     let commit = |line: &str| {
         let (time, text) = line.split_once('\t')?;

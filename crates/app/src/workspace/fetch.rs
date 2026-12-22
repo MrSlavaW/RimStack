@@ -4,6 +4,7 @@ use rimstack_core::base::error::{Error, Result};
 use rimstack_core::base::locks::{Held, Shared};
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::mods::library::ModId;
+use rimstack_core::sources::changes::Note;
 use rimstack_core::sources::{git, redownload};
 use rimstack_core::{said, say, say_n};
 use std::collections::HashSet;
@@ -246,6 +247,13 @@ impl App {
                 said!("Not updated: {}", problem.within()),
             )),
         })
+    }
+
+    /// The commits an update would bring, as last fetched.
+    pub fn commits_ahead(&self, id: ModId) -> Result<Vec<Note>> {
+        let (folder, _) = self.mod_folder(id)?;
+        let commits = git::commits_ahead(&folder)?.into_iter();
+        Ok(commits.map(|(time, text)| Note { time, text }).collect())
     }
 
     /// The commit a mod's checkout is kept at; empty where it follows its updates.

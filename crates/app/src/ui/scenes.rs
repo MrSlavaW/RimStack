@@ -103,6 +103,20 @@ fn texture_files(shell: &mut Shell, cx: &mut Context<Shell>) {
     textures.update(cx, |textures, cx| textures.choose_pane(Pane::Files, cx));
 }
 
+fn commits(shell: &mut Shell, cx: &mut Context<Shell>) {
+    shell.go(super::section::Section::Downloads, cx);
+    let downloads = shell.downloads(cx);
+    let mut asked = false;
+    cx.observe(&downloads, move |_, downloads, cx| {
+        let due = downloads.read(cx).first_behind();
+        if let Some(id) = due.filter(|_| !asked) {
+            asked = true;
+            downloads.update(cx, |downloads, cx| downloads.toggle_commits(id, cx));
+        }
+    })
+    .detach();
+}
+
 fn once(
     mods: &Entity<Mods>,
     ready: impl Fn(&ListState) -> bool + 'static,
@@ -152,6 +166,7 @@ fn open(shell: &mut Shell, open: Option<&str>, window: &mut Window, cx: &mut Con
         Some("conflicts") => conflicts(shell, false, cx),
         Some("files") => texture_files(shell, cx),
         Some("reset") => texture_reset(shell, cx),
+        Some("commits") => commits(shell, cx),
         Some("commands") => shell.open_commands(window, cx),
         Some("lists") => shell.open_popup(super::lists::Which::Lists, window, cx),
         Some("history") => shell.open_popup(super::lists::Which::History, window, cx),

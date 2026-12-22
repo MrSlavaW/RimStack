@@ -78,6 +78,9 @@ fn a_checkout_moves_forward_to_its_remote_and_not_over_local_commits() {
     std::fs::write(origin.join("a"), "2").unwrap();
     git(&origin, &["commit", "--quiet", "-am", "second"]);
     assert_eq!(behind(&clone), Ok(1));
+    let ahead = commits_ahead(&clone).unwrap();
+    assert_eq!(ahead.len(), 1);
+    assert_eq!(ahead[0].1, "second");
     assert!(update(&clone).unwrap().ends_with("second"));
     let commits = commits_since(&clone, 0).unwrap();
     assert_eq!(commits.len(), 2);

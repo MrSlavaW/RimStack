@@ -12,9 +12,51 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use rimstack_core::mods::library::ModId;
+use rimstack_core::sources::changes::Note;
 use rimstack_core::{say, say_n};
 
 const FIRST: usize = 5;
+
+/// A note with no time is a problem.
+pub(super) fn note_lines<'a>(
+    theme: &'a Theme,
+    notes: &'a [Note],
+) -> impl Iterator<Item = gpui::Div> + 'a {
+    let c = &theme.colours;
+    notes.iter().map(|note| {
+        let text = match note.text.is_empty() {
+            true => put(&say!("No note")),
+            false => note.text.clone(),
+        };
+        let colour = if note.time > 0 { c.ink2 } else { c.err };
+        div()
+            .flex()
+            .gap(theme::GAP)
+            .child(div().w(theme.sized(22.)).flex_none())
+            .child(
+                label(
+                    theme,
+                    theme.small(),
+                    c.ink3,
+                    if note.time > 0 {
+                        day(note.time)
+                    } else {
+                        String::new()
+                    },
+                )
+                .w(theme.sized(74.)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .line_clamp(12)
+                    .spaced_text(theme, theme.small(), theme::LEADING_TIGHT)
+                    .text_color(colour)
+                    .child(text),
+            )
+    })
+}
 
 impl Downloads {
     fn changed_row(
@@ -83,39 +125,7 @@ impl Downloads {
                         .on_click(move |_, _, cx| crate::ui::open_page(&notes, cx)),
                 )
             });
-        let said = shown.said.iter().map(|note| {
-            let text = match note.text.is_empty() {
-                true => put(&say!("No note")),
-                false => note.text.clone(),
-            };
-            let colour = if note.time > 0 { c.ink2 } else { c.err };
-            div()
-                .flex()
-                .gap(theme::GAP)
-                .child(div().w(theme.sized(22.)).flex_none())
-                .child(
-                    label(
-                        theme,
-                        theme.small(),
-                        c.ink3,
-                        if note.time > 0 {
-                            day(note.time)
-                        } else {
-                            String::new()
-                        },
-                    )
-                    .w(theme.sized(74.)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .line_clamp(12)
-                        .spaced_text(theme, theme.small(), theme::LEADING_TIGHT)
-                        .text_color(colour)
-                        .child(text),
-                )
-        });
+        let said = note_lines(theme, shown.said);
         div()
             .flex()
             .flex_col()

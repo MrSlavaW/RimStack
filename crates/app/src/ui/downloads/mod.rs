@@ -1,4 +1,5 @@
 mod changed;
+mod commits;
 mod copies;
 pub mod list;
 mod pane;
@@ -87,6 +88,7 @@ pub struct Downloads {
     list: Rc<ListShown>,
     list_view: Entity<list::DownloadList>,
     tasks: Tasks,
+    commits: commits::Opened,
     inactive_open: bool,
     since_open: bool,
     installed_open: bool,
@@ -190,6 +192,7 @@ impl Downloads {
             list_view: cx.new(|cx| list::DownloadList::new(false, cx)),
             reading: Lane::default(),
             tasks: Tasks::default(),
+            commits: Default::default(),
             inactive_open: false,
             since_open: false,
             installed_open: false,
@@ -250,6 +253,11 @@ impl Downloads {
             | Changes::DOWNLOAD_LIST;
         if changes.contains(read) {
             self.read(cx);
+        }
+        if changes.contains(Changes::LIBRARY) {
+            self.commits.clear();
+        } else if changes.contains(Changes::UPDATES) {
+            self.reread_commits(cx);
         }
         if changes.contains(Changes::LIBRARY | Changes::UPDATES) {
             self.restore_updates(cx);
