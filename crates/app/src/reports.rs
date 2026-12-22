@@ -146,6 +146,8 @@ pub struct Database {
     pub name: &'static str,
     #[serde(rename = "use")]
     pub used_for: rimstack_core::base::sentence::Sentence,
+    #[serde(skip)]
+    pub file: std::path::PathBuf,
     pub updated: u64,
     pub on: bool,
     pub waiting: bool,

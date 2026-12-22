@@ -445,7 +445,7 @@ impl App {
         ];
         all.into_iter()
             .map(|(id, name, used_for, file)| {
-                let updated = rimstack_core::base::watch::changed_at(&file) / 1000;
+                let updated = rimstack_core::base::fetched::checked_at(&file) / 1000;
                 let on = self.database_on(id);
                 let waiting = on && updated == 0;
                 Database {
@@ -456,6 +456,7 @@ impl App {
                     } else {
                         used_for
                     },
+                    file,
                     updated,
                     on,
                     waiting,
@@ -485,9 +486,44 @@ impl App {
     }
 
     pub fn download_databases(&self) -> Result<(), Error> {
+        let failed = self.fetch_databases(&|id| match id {
+            "names" => self.names_wanted(),
+            _ => self.database_on(id),
+        });
+        *self
+            .community_problem
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = failed.first().map(|why| why.sentence().clone());
+        self.publish(Changes::COMMUNITY | Changes::PROBLEMS);
+        failed.into_iter().next().map_or(Ok(()), Err)
+    }
+
+    /// Those in use not checked for a day; one never downloaded waits to be asked for.
+    fn databases_due(&self, now: u64) -> Vec<Database> {
+        const DAY: u64 = 24 * 60 * 60;
+        let mut all = self.databases();
+        all.retain(|d| d.on && d.updated > 0 && now.saturating_sub(d.updated) >= DAY);
+        all
+    }
+
+    /// Blocks on the network. A failure is only noted: the copies there stay in use, and the
+    /// next start tries again.
+    pub fn refresh_databases(&self) {
+        if self.fixture {
+            return;
+        }
+        let mut changed = self.databases_due(super::now_secs());
+        changed.retain(|d| !rimstack_core::base::fetched::still_current(&d.file));
+        let failed = self.fetch_databases(&|id| changed.iter().any(|d| d.id == id));
+        if failed.len() < changed.len() {
+            self.publish(Changes::COMMUNITY | Changes::PROBLEMS);
+        }
+    }
+
+    fn fetch_databases(&self, wanted: &dyn Fn(&str) -> bool) -> Vec<Error> {
         let data = self.data_dir();
         let mut failed: Vec<Error> = Vec::new();
-        if self.database_on("rules") {
+        if wanted("rules") {
             let file = community::file_in(data);
             match community::download(&file) {
                 Ok(fresh) => self.community.put(super::written(file), Some(fresh)),
@@ -496,33 +532,28 @@ impl App {
         }
         let paths = self.paths();
         let version = paths.game_version.as_deref();
-        if let Some(version) = version.filter(|_| self.database_on("worksOn")) {
+        if let Some(version) = version.filter(|_| wanted("worksOn")) {
             let file = community::works_on_file(data, version);
             match community::download_works_on(version, &file) {
                 Ok(fresh) => self.works_on.put(super::written(file), fresh),
                 Err(why) => failed.push(why),
             }
         }
-        if self.database_on("replacements") {
+        if wanted("replacements") {
             failed.extend(replacements::download(&replacements::file_in(data)).err());
             let _ = self.replacements();
         }
-        if self.names_wanted() {
+        if wanted("names") {
             let file = workshopdb::file_in(data);
             match workshopdb::download(&file) {
                 Ok(fresh) => self.workshop_names.put(super::written(file), fresh),
                 Err(why) => failed.push(why),
             }
         }
-        *self
-            .community_problem
-            .write()
-            .unwrap_or_else(|p| p.into_inner()) = failed.first().map(|why| why.sentence().clone());
-        self.publish(Changes::COMMUNITY | Changes::PROBLEMS);
         for why in &failed {
             rimstack_core::problem!("{why}");
         }
-        failed.into_iter().next().map_or(Ok(()), Err)
+        failed
     }
 
     /// Why the community data last failed to download, until one succeeds.

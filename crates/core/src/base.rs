@@ -5,6 +5,7 @@ pub mod diagnostics;
 pub mod digest;
 pub mod elapsed;
 pub mod error;
+pub mod fetched;
 pub mod grouped;
 pub mod links;
 pub mod locks;

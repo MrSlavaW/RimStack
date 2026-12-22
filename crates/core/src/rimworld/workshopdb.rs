@@ -144,6 +144,7 @@ pub fn download(to: &Path) -> Result<Names, Error> {
     if let Some(dir) = to.parent() {
         index.store(&workshopindex::file_in(dir))?;
     }
+    crate::base::fetched::remember(&response, URL, to);
     Ok(names)
 }
 

@@ -345,7 +345,7 @@ footer { margin: 72px 0 40px; padding-top: 22px; border-top: 1px solid var(--lin
 
 <h3 id="start-first-run">The first run</h3>
 <p>RimStack finds RimWorld, your config folder and your Workshop mods through Steam. If it can't, it asks for the folder. The first run is one short page in five steps: what was found, the community data to fetch, how Sort should work, the look, and Start. Your current mod list is kept as it is.</p>
-<figure><img src="img/first1.webp" alt="First run, Community data step: four community databases, each with a checkbox" loading="lazy" width="1600" height="956"><figcaption>Community data: player-kept rules and lists, fetched from GitHub when you press Start, and after that only when you ask.</figcaption></figure>
+<figure><img src="img/first1.webp" alt="First run, Community data step: four community databases, each with a checkbox" loading="lazy" width="1600" height="956"><figcaption>Community data: player-kept rules and lists, fetched from GitHub when you press Start, then checked for a newer one once a day.</figcaption></figure>
 <p>If you used RimSort before, the first run offers to import your own rules and tags. RimSort's files are only read.</p>
 <figure><img src="img/first2.webp" alt="First run, Sorting step: each mod's own rules always, community rules, patch and def hints" loading="lazy" width="1600" height="956"><figcaption>Sorting: mod rules always count. Community rules and hints read from the files are your choice, and you can change them in Settings later.</figcaption></figure>
 
@@ -740,7 +740,7 @@ footer { margin: 72px 0 40px; padding-top: 22px; border-top: 1px solid var(--lin
 <figure><img src="img/settings-sort.webp" alt="Settings, Sorting: community rules, patch and def hints, community databases and game version mismatch" loading="lazy" width="1600" height="956"></figure>
 <ul class="points">
   <li><b>Community rules</b> on or off, and whether <b>Patch and def hints</b> are used by Sort or only shown.</li>
-  <li><b>Community databases,</b> fetched from GitHub when you ask: the Community Rules Database, No Version Warning (mods that work on this game version without saying so), Use This Instead (maintained replacements for abandoned mods) and the Steam Workshop Database (the Workshop's mods, for the Workshop section and the names of mods that are not installed). Each can be switched off.</li>
+  <li><b>Community databases,</b> fetched from GitHub when you ask, then checked once a day when RimStack starts and downloaded again only if they changed: the Community Rules Database, No Version Warning (mods that work on this game version without saying so), Use This Instead (maintained replacements for abandoned mods) and the Steam Workshop Database (the Workshop's mods, for the Workshop section and the names of mods that are not installed). Each can be switched off.</li>
   <li><b>Your rules and tags in RimSort,</b> when RimSort's files are found, can be imported.</li>
   <li><b>Game version mismatch:</b> warn, ignore for this game version, or ignore, and the mods you marked as working on this version.</li>
 </ul>

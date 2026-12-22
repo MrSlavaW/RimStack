@@ -79,6 +79,7 @@ pub fn download(to: &Path) -> Result<HashMap<String, Replacement>, Error> {
         .map_err(|e| Error::format(said!("the list could not be unpacked: {}", e)))?;
     let list = parse(&json)?;
     crate::base::atomic_file::write(to, bytes)?;
+    crate::base::fetched::remember(&response, URL, to);
     Ok(list)
 }
 

@@ -93,6 +93,9 @@ fn main() -> std::process::ExitCode {
             early.settle_downloads();
             early.community();
             early.library();
+            if !std::env::args().any(|a| a.starts_with("--shot")) {
+                early.refresh_databases();
+            }
         });
     }
     #[cfg(target_os = "linux")]
