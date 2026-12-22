@@ -144,7 +144,7 @@ const SUBSCRIBE_ANSWER: i32 = 1313;
 const UNSUBSCRIBE_ANSWER: i32 = 1315;
 const RESULT_OK: i32 = 1;
 const STATE_SUBSCRIBED: u32 = 1;
-const LONGEST: Duration = Duration::from_secs(10);
+const LONGEST_SILENCE: Duration = Duration::from_secs(10);
 
 fn answered(result: i32) -> Outcome {
     match result {
@@ -194,11 +194,18 @@ fn reported(outcomes: &[(u64, Outcome)]) -> Result<(), Error> {
     }
 }
 
-fn pump(run: impl Fn(), longest: Duration, mut settled: impl FnMut() -> bool) {
-    let deadline = Instant::now() + longest;
+/// Runs until `left` answers 0, or has not gone down for `silence`.
+fn pump(run: impl Fn(), silence: Duration, mut left: impl FnMut() -> usize) {
+    let mut fewest = usize::MAX;
+    let mut heard = Instant::now();
     loop {
         run();
-        if settled() || Instant::now() >= deadline {
+        let now_left = left();
+        if now_left < fewest {
+            fewest = now_left;
+            heard = Instant::now();
+        }
+        if now_left == 0 || heard.elapsed() >= silence {
             return;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -253,8 +260,8 @@ fn said_by_steam(message: &[u8]) -> Option<String> {
     (!message.is_empty()).then(|| message.to_string())
 }
 
-/// The process's environment must hold `environment()`. Slow: waits up to ten
-/// seconds for Steam's answers.
+/// The process's environment must hold `environment()`. Slow: waits for
+/// Steam's answers until ten seconds pass without one.
 pub fn act(
     library: &Path,
     action: Action,
@@ -320,7 +327,7 @@ pub fn act(
             Ask::Fetch(fetch) => {
                 let refused = ids.iter().filter(|id| !fetch(workshop, **id, true)).count();
                 // Steam takes requests only while callbacks run.
-                pump(|| run(), Duration::from_secs(3), || false);
+                pump(|| run(), Duration::from_secs(3), || 1);
                 shutdown();
                 return match refused {
                     0 => Ok(()),
@@ -344,11 +351,11 @@ pub fn act(
         let mut waiting: Vec<usize> = (0..ids.len()).filter(|i| calls[*i] != 0).collect();
         pump(
             || run(),
-            LONGEST,
+            LONGEST_SILENCE,
             || {
                 let (Some(utils), Some(completed), Some(answer)) = (utils, &completed, &answer)
                 else {
-                    return false;
+                    return waiting.len();
                 };
                 waiting.retain(|&i| {
                     let mut failed = false;
@@ -368,7 +375,7 @@ pub fn act(
                     answers[i] = (read && !failed).then(|| answered(got.result));
                     false
                 });
-                waiting.is_empty()
+                waiting.len()
             },
         );
         let outcomes: Vec<(u64, Outcome)> = ids
@@ -414,6 +421,27 @@ mod tests {
         assert_eq!(answered(1), Outcome::Done);
         assert_eq!(answered(2), Outcome::Refused(2));
         assert_eq!(answered(15), Outcome::Refused(15));
+    }
+
+    #[test]
+    fn the_wait_goes_on_while_answers_come_and_ends_once_they_stop() {
+        let silence = Duration::from_millis(500);
+        let waited = |answers: usize, asked: usize| {
+            let (started, mut looks) = (Instant::now(), 0);
+            pump(
+                || (),
+                silence,
+                || {
+                    looks += 1;
+                    asked - (looks / 2).min(answers)
+                },
+            );
+            (started.elapsed(), asked - (looks / 2).min(answers))
+        };
+        let (took, left) = waited(4, 4);
+        assert!(took > silence, "{took:?}");
+        assert_eq!(left, 0);
+        assert_eq!(waited(1, 4).1, 3);
     }
 
     #[test]
