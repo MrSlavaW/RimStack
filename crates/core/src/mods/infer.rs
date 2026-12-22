@@ -196,7 +196,7 @@ pub struct Inferred {
     pub first: usize,
     pub then: usize,
     pub why: Sentence,
-    /// From compiled code or a parent def, the game needs this order; from patches, only a tidy order.
+    /// From compiled code or a parent def, the game may need this order; from patches, only a tidy order.
     pub code: bool,
 }
 
@@ -259,7 +259,8 @@ pub fn infer(
         }
     };
     for (me, s) in scanned.iter().enumerate() {
-        // The game checks an assembly's types as it loads it: what it uses must already be loaded.
+        // The game checks an assembly's types as it loads it: what they inherit from must already be
+        // loaded. What only their methods use may come later.
         for (name, dll) in &s.uses {
             if let Some(other) = only(assembly_of.get(name.as_str()), me) {
                 add(other, me, say!("{} uses its code", shown(dll, me)), true);

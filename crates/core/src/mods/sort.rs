@@ -317,6 +317,8 @@ mod tests {
     fn random_rules(random: &mut Random, count: usize, how_many: usize) -> Vec<Rule> {
         let kinds = [
             Kind::Hint,
+            Kind::Inferred,
+            Kind::CommunityBottom,
             Kind::Requires,
             Kind::LoadAfter,
             Kind::ForceLoadBefore,
@@ -392,6 +394,15 @@ mod tests {
         let sorted = sort(2, &[weak, strong]);
         assert_eq!(sorted.order, vec![1, 0]);
         assert_eq!(sorted.dropped, vec![weak]);
+    }
+
+    #[test]
+    fn a_hint_the_list_follows_gives_way_to_what_the_code_needs() {
+        let of = |first, then, kind| Rule { first, then, kind };
+        let hint = of(0, 1, Kind::Hint);
+        let sorted = grouped(&[3, 3], 9, &[of(1, 0, Kind::Inferred), hint]);
+        assert_eq!(sorted.order, vec![1, 0]);
+        assert_eq!(sorted.dropped, vec![hint]);
     }
 
     #[test]

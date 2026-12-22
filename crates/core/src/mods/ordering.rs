@@ -12,7 +12,7 @@ pub struct Sources<'a> {
     /// Empty unless the community rules are downloaded and switched on.
     pub community: Option<&'a Community>,
     pub from_files: &'a [Inferred],
-    /// Compiled code's order always counts: the game needs that order.
+    /// Compiled code's order always counts: the game may need it.
     pub hints: bool,
 }
 
