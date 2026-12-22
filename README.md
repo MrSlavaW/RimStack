@@ -71,7 +71,7 @@ Everything else that writes happens only when you ask: converting textures (up t
 - **Explains every problem.** Missing requirements, mods that clash, the wrong game version, duplicates, a mod placed above the game, each with its fix beside it.
 - **Texture conflicts.** Two mods ship the same texture? See them side by side, as a slider or as their difference, and keep the one you want. From 1.7 you can also compare with vanilla, for one mod or for all your active mods in one list, folder by folder.
 - **Textures, on either engine.** Up to 1.6, PNG to DDS built in: the game loads faster, with no extra tool, and only the files RimStack made are ever removed. From 1.7, where the game makes its own, it finds the DDS files that only take room or hide a mod's packed textures.
-- **Find the broken mod.** It switches half your mods off, you play and say whether it still breaks, until one mod is left. Your list comes back after.
+- **Find the broken mod.** It switches half your mods off, you play and say whether it still breaks, until one mod is left. It can then keep that mod active and find what conflicts with it. Your list comes back after.
 - **Reads the game's errors.** Thousands of log lines become a few errors, each with the mod its stack trace points at and a report to copy.
 - **Saves.** Which mods each save was played with, what is missing, and its list as your load order in one click.
 - **Downloads and updates.** Paste Workshop, collection or Git links to subscribe, fetch with SteamCMD, or clone. Workshop, SteamCMD and Git mods update by themselves as often as you choose, and you see what changed since the game last started.

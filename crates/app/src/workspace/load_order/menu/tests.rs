@@ -35,6 +35,7 @@ fn menu(order: &mut LoadOrder, app: &App, key: &str, selected: &[&str]) -> Vec<E
         index,
         id: Some(id),
         selected: &chosen,
+        searches: true,
     };
     order.row_menu(app, &at)
 }
@@ -178,6 +179,43 @@ fn a_git_mod_offers_its_repository_and_an_update() {
         &entries[at + 1].action,
         Some(Action::OpenUrl { url }) if url == "https://github.com/ann/roads"
     ));
+}
+
+#[test]
+fn an_active_mod_offers_the_search_for_what_conflicts_with_it() {
+    let (tmp, app) = installed();
+    mod_at(tmp.path(), "game/Mods/hats", "Ann.Hats");
+    app.rescan();
+    let list = ["ludeon.rimworld", "ann.roads", "ann.hats"].map(String::from);
+    app.session().record(list.to_vec());
+    let mut order = LoadOrder::read(&app, true, None);
+    let kept = |entries: &[Entry]| {
+        entries.iter().find_map(|e| match &e.action {
+            Some(Action::FindConflicting { kept }) => {
+                Some((e.text.as_ref().unwrap().to_string(), kept.clone()))
+            }
+            _ => None,
+        })
+    };
+    let one = menu(&mut order, &app, "ann.roads", &["ann.roads"]);
+    assert_eq!(
+        kept(&one),
+        Some((
+            "Find what conflicts with this mod".to_string(),
+            vec!["ann.roads".to_string()]
+        ))
+    );
+    let every = ["ludeon.rimworld", "ann.roads", "ann.hats"];
+    let several = menu(&mut order, &app, "ann.roads", &every);
+    assert_eq!(
+        kept(&several),
+        Some((
+            "Find what conflicts with 2 mods".to_string(),
+            vec!["ann.roads".to_string(), "ann.hats".to_string()]
+        ))
+    );
+    let game = menu(&mut order, &app, "ludeon.rimworld", &["ludeon.rimworld"]);
+    assert_eq!(kept(&game), None);
 }
 
 #[test]

@@ -21,7 +21,8 @@ pub enum Go {
     SearchedInMods,
     /// The mods list narrowed to the mods that have a replacement.
     ReplacedInMods,
-    FindBroken,
+    /// The search for the broken mod, these ids of the load order kept active throughout.
+    FindBroken(Vec<String>),
     /// The Textures tab's conflicts, read for one comparison and narrowed.
     TextureConflicts(
         crate::workspace::textures::conflict_list::Mode,

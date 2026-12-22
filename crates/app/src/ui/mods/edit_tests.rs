@@ -449,6 +449,7 @@ fn the_category_of_a_row_s_menu_is_chosen_from_a_menu_of_its_own() {
                     index,
                     id: Some(id),
                     selected: &[id],
+                    searches: true,
                 };
                 let entries = list.order.row_menu(&app, &clicked);
                 let items = entries.iter().filter(|e| e.action.is_some() && !e.off);

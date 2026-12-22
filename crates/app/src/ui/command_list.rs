@@ -190,7 +190,7 @@ impl Shell {
             say!("Find the broken mod"),
             &game,
             none.clone(),
-            Rc::new(|shell, _, cx| shell.start_hunt(cx)),
+            Rc::new(|shell, _, cx| shell.start_hunt(Vec::new(), cx)),
         );
         push(
             errors + warnings > 0,

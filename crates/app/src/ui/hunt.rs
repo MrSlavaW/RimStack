@@ -1,4 +1,5 @@
-//! The search for the mod that breaks the game, by halves. A round's list is only
+//! The search for the mod that breaks the game, by halves, or for what conflicts with mods kept
+//! active throughout. A round's list is only
 //! put on the Mods tab; the game gets it on Save.
 
 use super::button::Btn;
@@ -24,7 +25,7 @@ impl Shell {
         cx.notify();
     }
 
-    pub(crate) fn start_hunt(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start_hunt(&mut self, kept: Vec<String>, cx: &mut Context<Self>) {
         if self.demo || self.hunt.active || self.hunt_busy {
             return;
         }
@@ -35,7 +36,25 @@ impl Shell {
         crate::jobs::run(
             "search started",
             cx,
-            move || app.start_hunt(true),
+            move || app.start_hunt(true, &kept),
+            |shell, hunt, cx| {
+                shell.hunt_busy = false;
+                shell.hunt = hunt;
+                shell.try_round(cx);
+            },
+        );
+    }
+
+    pub(crate) fn hunt_with_found(&mut self, cx: &mut Context<Self>) {
+        if self.hunt_busy {
+            return;
+        }
+        let app = super::app(cx);
+        self.hunt_busy = true;
+        crate::jobs::run(
+            "search for a conflict started",
+            cx,
+            move || app.hunt_with_found(),
             |shell, hunt, cx| {
                 shell.hunt_busy = false;
                 shell.hunt = hunt;
@@ -118,10 +137,30 @@ impl Shell {
             font_weight: Some(FontWeight::BOLD),
             ..HighlightStyle::default()
         };
+        let kept = match hunt.kept.as_slice() {
+            [] => None,
+            [one] => Some(one.clone()),
+            many => Some(put(&say_n!(many.len(), "{} mod", "{} mods"))),
+        };
         let (text, marks) = if !hunt.found.is_empty() {
-            let said = put(&say!("Testing points to {}.", hunt.found.clone()));
+            let said = put(&match &kept {
+                Some(kept) => say!(
+                    "Testing points to {}, together with {}.",
+                    hunt.found.clone(),
+                    kept.clone()
+                ),
+                None => say!("Testing points to {}.", hunt.found.clone()),
+            });
             let at = said.find(&hunt.found).unwrap_or(0);
             let range = at..at + hunt.found.len();
+            (said, vec![(range, bold)])
+        } else if let Some(kept) = kept.as_ref().filter(|_| hunt.kept_break_alone) {
+            let said = put(&say!(
+                "The problem remains with only {} and its requirements active.",
+                kept.clone()
+            ));
+            let at = said.find(kept).unwrap_or(0);
+            let range = at..at + kept.len();
             (said, vec![(range, bold)])
         } else if !hunt.stuck.is_empty() {
             let names = hunt.stuck.join(", ");
@@ -144,11 +183,25 @@ impl Shell {
                 "Run the game, then choose Still broken or Works now."
             ));
             let range = 0..head.len();
-            (format!("{head} {rest} {then}"), vec![(range, bold)])
+            let stays = kept.map(|kept| put(&say!("Kept active: {}.", kept)));
+            let said: Vec<String> = [Some(head), stays, Some(rest), Some(then)]
+                .into_iter()
+                .flatten()
+                .collect();
+            (said.join(" "), vec![(range, bold)])
         };
         let dirty = super::around::around(cx).read(cx).dirty;
         let asking = hunt.asking;
         let found = !hunt.found.is_empty();
+        let over = found || hunt.kept_break_alone;
+        let how = match hunt.tests_kept_alone {
+            true => say!(
+                "All the mods under test are inactive. Test at the main menu or in a new colony. Do not load or save an existing colony."
+            ),
+            false => say!(
+                "Half the mods under test are inactive. Test at the main menu or in a new colony. Do not load or save an existing colony."
+            ),
+        };
         Some(
             div()
                 .relative()
@@ -174,7 +227,7 @@ impl Shell {
                     let info = div().id("hunt-how").child(icon("info", theme.icon(), c.ink2));
                     d.child(super::tip::tipped(
                         info,
-                        put(&say!("Half the mods under test are inactive. Test at the main menu or in a new colony. Do not load or save an existing colony.")).into(),
+                        put(&how).into(),
                     ))
                     .child(
                         Btn::new("hunt-play", put(&say!("Save and play")))
@@ -200,10 +253,17 @@ impl Shell {
                             .on_click(cx.listener(|shell, _, _, cx| shell.end_hunt(true, cx))),
                     )
                 })
+                .when(found && hunt.kept.is_empty(), |d| {
+                    d.child(
+                        Btn::new("hunt-conflicting", put(&say!("Find what conflicts with this mod")))
+                            .tip(put(&say!("Test the original list again with this mod always active, to find another mod it conflicts with.")))
+                            .on_click(cx.listener(|shell, _, _, cx| shell.hunt_with_found(cx))),
+                    )
+                })
                 .child(
                     Btn::new(
                         "hunt-stop",
-                        match found {
+                        match over {
                             true => put(&say!("Original list")),
                             false => put(&say!("Stop")),
                         },

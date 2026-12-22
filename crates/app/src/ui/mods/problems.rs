@@ -193,7 +193,7 @@ impl DetailsView {
                             Btn::new("find-broken-panel", put(&say!("Find the broken mod")))
                                 .icon("search")
                                 .tip(put(&say!("RimStack disables half the remaining mods each round. Test the game and report the result. Your list is restored at the end.")))
-                                .on_click(run(|_, cx| crate::ui::navigate::go(crate::ui::navigate::Go::FindBroken, cx))),
+                                .on_click(run(|_, cx| crate::ui::navigate::go(crate::ui::navigate::Go::FindBroken(Vec::new()), cx))),
                         ),
                     )
                 })

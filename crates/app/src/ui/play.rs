@@ -180,7 +180,7 @@ impl Shell {
                     Btn::new("find-broken-play", put(&say!("Find the broken mod")))
                         .icon("search")
                         .fill()
-                        .on_click(cx.listener(|shell, _, _, cx| shell.start_hunt(cx))),
+                        .on_click(cx.listener(|shell, _, _, cx| shell.start_hunt(Vec::new(), cx))),
                 )
             })
             .child(

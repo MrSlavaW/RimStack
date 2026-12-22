@@ -83,7 +83,7 @@ impl Logs {
                         .icon("search")
                         .spoken(find.clone())
                         .tip(tip)
-                        .on_click(cx.listener(|_, _, _, cx| crate::ui::navigate::go(crate::ui::navigate::Go::FindBroken, cx))),
+                        .on_click(cx.listener(|_, _, _, cx| crate::ui::navigate::go(crate::ui::navigate::Go::FindBroken(Vec::new()), cx))),
                 )
             });
         div()

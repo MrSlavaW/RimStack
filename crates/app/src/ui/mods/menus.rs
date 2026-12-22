@@ -47,12 +47,14 @@ impl Mods {
             self.select(mod_id, side == Side::Active, cx);
         }
         let app = crate::ui::app(cx);
+        let searches = !self.demo && !self.hunting;
         let entries = self.list.update(cx, |list, _| {
             let clicked = Clicked {
                 active: side == Side::Active,
                 index,
                 id: mod_id,
                 selected: &list.selection,
+                searches,
             };
             list.order.row_menu(&app, &clicked)
         });
@@ -191,6 +193,9 @@ impl Mods {
                 });
             }
             Action::Unsubscribe { ids } => self.ask_unsubscribe_many(ids.clone(), window, cx),
+            Action::FindConflicting { kept } => {
+                crate::ui::navigate::go(crate::ui::navigate::Go::FindBroken(kept.clone()), cx)
+            }
             Action::UpdateFromGit { mod_id } => {
                 crate::ui::navigate::go(crate::ui::navigate::Go::UpdateFromGit(*mod_id), cx)
             }

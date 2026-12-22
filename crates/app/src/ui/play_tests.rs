@@ -53,7 +53,7 @@ fn the_search_for_the_broken_mod_halves_the_list_and_gives_it_back() {
     let (_tmp, mut cx, shell) = opened();
     let all = active(&mut cx, shell);
     shell
-        .update(&mut cx, |shell, _, cx| shell.start_hunt(cx))
+        .update(&mut cx, |shell, _, cx| shell.start_hunt(Vec::new(), cx))
         .unwrap();
     cx.run_until_parked();
     let (hunting, asking) = cx.update(|cx| {
@@ -77,6 +77,131 @@ fn the_search_for_the_broken_mod_halves_the_list_and_gives_it_back() {
         all,
         "the list the search began with comes back"
     );
+}
+
+#[test]
+fn the_search_goes_on_to_what_conflicts_with_the_mod_it_found() {
+    let (_tmp, mut cx, shell) = opened();
+    let all = active(&mut cx, shell);
+    shell
+        .update(&mut cx, |shell, _, cx| shell.start_hunt(Vec::new(), cx))
+        .unwrap();
+    cx.run_until_parked();
+    for _ in 0..20 {
+        if !cx.update(|cx| shell.read(cx).unwrap().hunt.asking) {
+            break;
+        }
+        shell
+            .update(&mut cx, |shell, _, cx| shell.answer_hunt(false, cx))
+            .unwrap();
+        cx.run_until_parked();
+    }
+    let found = cx.update(|cx| shell.read(cx).unwrap().hunt.found.clone());
+    assert!(!found.is_empty());
+    shell
+        .update(&mut cx, |shell, _, cx| shell.hunt_with_found(cx))
+        .unwrap();
+    cx.run_until_parked();
+    let (kept, listed) = cx.update(|cx| {
+        let hunt = &shell.read(cx).unwrap().hunt;
+        assert!(hunt.asking && hunt.tests_kept_alone);
+        (hunt.kept.clone(), hunt.list.len())
+    });
+    assert_eq!(kept, [found]);
+    assert_eq!(active(&mut cx, shell), listed);
+    shell
+        .update(&mut cx, |shell, _, cx| shell.answer_hunt(true, cx))
+        .unwrap();
+    cx.run_until_parked();
+    assert!(cx.update(|cx| shell.read(cx).unwrap().hunt.kept_break_alone));
+    shell
+        .update(&mut cx, |shell, _, cx| shell.end_hunt(false, cx))
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(active(&mut cx, shell), all);
+}
+
+#[test]
+fn the_search_bar_fits_in_each_of_its_states() {
+    use super::layout_checks::check_scene;
+    use super::widgets::watch;
+    use crate::workspace::search::Hunt;
+    let name = || "Vanilla Expanded Framework".to_string();
+    let states = [
+        (
+            "a round",
+            Hunt {
+                active: true,
+                asking: true,
+                rounds: 11,
+                suspects: 1_900,
+                kept: vec![name()],
+                ..Hunt::default()
+            },
+        ),
+        (
+            "a mod found",
+            Hunt {
+                active: true,
+                found: name(),
+                ..Hunt::default()
+            },
+        ),
+        (
+            "a conflict found",
+            Hunt {
+                active: true,
+                found: name(),
+                kept: vec![name()],
+                ..Hunt::default()
+            },
+        ),
+        (
+            "the kept mod broken alone",
+            Hunt {
+                active: true,
+                kept: vec![name()],
+                kept_break_alone: true,
+                ..Hunt::default()
+            },
+        ),
+    ];
+    for (state, hunt) in states {
+        let smallest = |theme: &super::theme::Theme| size(theme.sized(1000.), theme.sized(560.));
+        check_scene(state, 50, &smallest, |text_scale, window| {
+            let (_tmp, app) = made_up();
+            let text = crate::ui::made_up::text_system();
+            let mut cx =
+                HeadlessAppContext::with_asset_source(text, Arc::new(super::assets::Assets));
+            let options = Options {
+                demo: true,
+                still: true,
+                text_scale: Some(text_scale),
+                ..Options::default()
+            };
+            cx.update(|cx| install(Arc::new(app), &options, cx));
+            let shape = cx.update(|cx| window(cx.global::<super::theme::Theme>()));
+            watch::start();
+            let shell = cx
+                .open_window(shape, |window, cx| {
+                    cx.new(|cx| {
+                        let mut shell = Shell::new(&options, window, cx);
+                        shell.hunt = hunt.clone();
+                        shell
+                    })
+                })
+                .unwrap();
+            cx.update_window(shell.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            let seen = watch::take();
+            assert!(
+                seen.iter()
+                    .any(|s| ["Stop", "Original list"].contains(&s.text.as_ref())),
+                "{state}: the bar is not drawn"
+            );
+            seen
+        });
+    }
 }
 
 #[test]

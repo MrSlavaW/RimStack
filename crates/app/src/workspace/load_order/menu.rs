@@ -27,6 +27,7 @@ pub enum Action {
     CopyToLocal { ids: Vec<ModId>, ask: Ask },
     Redownload { mod_id: ModId, ask: Ask },
     Unsubscribe { ids: Vec<ModId> },
+    FindConflicting { kept: Vec<String> },
     UpdateFromGit { mod_id: ModId },
     Freeze { mod_id: ModId },
     FollowUpdates { mod_id: ModId },
@@ -130,6 +131,8 @@ pub struct Clicked<'a> {
     pub index: usize,
     pub id: Option<ModId>,
     pub selected: &'a [ModId],
+    /// A search for the broken mod can be started: none runs already.
+    pub searches: bool,
 }
 
 struct Subject {
@@ -241,6 +244,7 @@ impl LoadOrder {
             Vec::new()
         };
         let mut groups = vec![self.moving(at, &subject, many)];
+        groups.push(self.searching(app, at, many));
         groups.push(Self::opening(app, &subject));
         groups.push(Self::fetching(at, &subject));
         let mut workshop = if subject.workshop {
@@ -318,6 +322,50 @@ impl LoadOrder {
         };
         let icon = if at.active { "minus" } else { "plus" };
         vec![Entry::item(text, icon, action).off(self.previewing())]
+    }
+
+    fn searching(&self, app: &App, at: &Clicked, many: bool) -> Vec<Entry> {
+        if !at.active || !at.searches || self.previewing() {
+            return Vec::new();
+        }
+        let ids = if many {
+            at.selected.to_vec()
+        } else {
+            at.id.into_iter().collect()
+        };
+        let kept = self.suspectable(app, &ids);
+        let text = match kept.len() {
+            0 => return Vec::new(),
+            1 => say!("Find what conflicts with this mod"),
+            count => say_n!(
+                count,
+                "Find what conflicts with {} mod",
+                "Find what conflicts with {} mods"
+            ),
+        };
+        vec![Entry::item(
+            text,
+            "search",
+            Action::FindConflicting { kept },
+        )]
+    }
+
+    /// The ids the load order writes for the chosen active mods, less the game's own.
+    fn suspectable(&self, app: &App, chosen: &[ModId]) -> Vec<String> {
+        let loaded = self.reading(app);
+        let Ok((library, _)) = &*loaded else {
+            return Vec::new();
+        };
+        let list = self.list(Side::Active);
+        chosen
+            .iter()
+            .filter(|id| {
+                library
+                    .get(**id)
+                    .is_some_and(|m| m.source != Source::Official)
+            })
+            .filter_map(|id| Some(list.mods()[list.position_of(*id)?].id.clone()))
+            .collect()
     }
 
     fn opening(app: &App, subject: &Subject) -> Vec<Entry> {

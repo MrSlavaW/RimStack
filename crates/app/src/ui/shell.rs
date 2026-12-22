@@ -239,7 +239,7 @@ impl Shell {
                     .update(cx, |mods, cx| mods.filter_by("is:replaced", cx));
                 self.go(Section::Mods, cx);
             }
-            Go::FindBroken => self.start_hunt(cx),
+            Go::FindBroken(kept) => self.start_hunt(kept.clone(), cx),
             Go::TextureConflicts(mode, narrow) => {
                 self.go(Section::Textures, cx);
                 let textures: Entity<super::textures::Textures> = self.sections.get(cx);
