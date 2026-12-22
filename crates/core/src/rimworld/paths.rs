@@ -95,15 +95,24 @@ impl Paths {
         })
         .filter(|root| root.path.is_dir())
         .fold(Vec::new(), |mut roots: Vec<ModRoot>, root| {
-            // A Workshop folder typed by hand may be the game's own Mods (#6).
-            let same =
-                |a: &Path, b: &Path| dunce::canonicalize(a).ok() == dunce::canonicalize(b).ok();
-            if !roots.iter().any(|kept| same(&kept.path, &root.path)) {
-                roots.push(root);
+            let real = dunce::canonicalize(&root.path).ok();
+            let mut kept = roots.iter_mut();
+            match kept.find(|kept| dunce::canonicalize(&kept.path).ok() == real) {
+                None => roots.push(root),
+                // A Workshop folder typed by hand may be the game's own Mods (#6); Mods may
+                // also be a link to Steam's folder (#157).
+                Some(kept) if real.is_some_and(|real| is_steams(&real)) => {
+                    kept.source = root.source;
+                }
+                Some(_) => {}
             }
             roots
         })
     }
+}
+
+fn is_steams(folder: &Path) -> bool {
+    folder.ends_with(format!("workshop/content/{APP_ID}"))
 }
 
 /// Steam's folder is often reached through several symlinks, so paths are canonicalised.

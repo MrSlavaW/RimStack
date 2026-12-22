@@ -80,6 +80,7 @@ impl App {
             .to_copy(ids)
             .into_iter()
             .filter_map(|(id, m)| Some((id, m.ok()?)))
+            .filter(|(_, m)| !m.path.starts_with(&local))
             .collect();
         let into = Line::path(&local);
         let (title, lines) = match copyable.as_slice() {
@@ -280,6 +281,23 @@ mod tests {
         );
         app.rescan();
         assert!(app.copy_offer(&[subscribed(&app, "123")]).ids.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_workshop_mod_seen_through_a_linked_mods_folder_is_not_offered_for_copying() {
+        use std::os::unix::fs::symlink;
+        let (tmp, _) = installed();
+        let steam = tmp.path().join("steam/workshop/content/294100");
+        std::fs::create_dir_all(&steam).unwrap();
+        std::fs::remove_dir_all(tmp.path().join("game/Mods")).unwrap();
+        symlink(&steam, tmp.path().join("game/Mods")).unwrap();
+        symlink(&steam, tmp.path().join("workshop")).unwrap();
+        subscribe(tmp.path(), "123", "Ann.Hats");
+        let app = crate::workspace::tests::reopened(&tmp);
+        let hats = subscribed(&app, "123");
+        assert_eq!(app.workshop_id(hats).as_deref(), Some("123"));
+        assert!(app.copy_offer(&[hats]).ids.is_empty());
     }
 
     #[test]

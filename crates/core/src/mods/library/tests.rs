@@ -413,6 +413,23 @@ fn duplicate_id_prefers_local_and_steam_suffix_picks_workshop() {
 }
 
 #[test]
+fn a_folder_not_named_by_an_id_among_workshop_mods_is_local() {
+    let tmp = tempfile::tempdir().unwrap();
+    for folder in ["100", "my-mod"] {
+        add_mod(tmp.path(), folder, &about(folder, folder, &[]), &[]);
+    }
+    let mods = scan(&[ModRoot {
+        path: tmp.path().to_path_buf(),
+        source: Source::Workshop,
+    }]);
+    let found: Vec<_> = mods.iter().map(|m| (m.folder.as_str(), m.source)).collect();
+    assert_eq!(
+        found,
+        [("my-mod", Source::Local), ("100", Source::Workshop)]
+    );
+}
+
+#[test]
 fn library_splits_active_and_inactive() {
     let (_tmp, roots) = sample();
     let mods = scan(&roots);

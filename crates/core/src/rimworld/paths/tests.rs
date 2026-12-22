@@ -81,6 +81,32 @@ fn a_workshop_folder_set_to_the_games_mods_is_read_once_as_local() {
     assert_eq!(sources, [Source::Official, Source::Local]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_mods_folder_linked_to_steams_workshop_folder_is_read_once_as_workshop() {
+    let home = tempfile::tempdir().unwrap();
+    library_with_game(home.path());
+    let game = home.path().join("steamapps/common/RimWorld");
+    let workshop = home.path().join("steamapps/workshop/content/294100");
+    let mods = game.join("Mods");
+    fs::remove_dir(&mods).unwrap();
+    std::os::unix::fs::symlink(&workshop, &mods).unwrap();
+    let paths = Paths {
+        workshop: Some(workshop),
+        game: Some(game),
+        ..Paths::default()
+    };
+    let roots = paths.roots();
+    assert_eq!(roots.len(), 2);
+    assert_eq!(
+        roots[1],
+        ModRoot {
+            path: mods,
+            source: Source::Workshop,
+        }
+    );
+}
+
 #[test]
 fn library_listing_the_app_beats_a_stale_copy() {
     let home = tempfile::tempdir().unwrap();

@@ -17,6 +17,7 @@ use crate::rimworld::loadfolders;
 use crate::rimworld::made;
 use crate::rimworld::paths::{ModRoot, Paths, Source};
 use crate::rimworld::sounds;
+use crate::rimworld::workshop::is_id;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -195,7 +196,15 @@ pub fn scan(roots: &[ModRoot]) -> Vec<Installed> {
                 .flatten()
                 .flatten()
                 .filter(|e| e.path().is_dir() && aside::left_beside(&e.file_name()).is_none())
-                .map(|e| (e.path(), root.source))
+                .map(|e| {
+                    // Steam names each item's folder by its id.
+                    let by_hand = !e.file_name().to_str().is_some_and(is_id);
+                    let source = match root.source {
+                        Source::Workshop if by_hand => Source::Local,
+                        source => source,
+                    };
+                    (e.path(), source)
+                })
         })
         .collect();
     let mut mods: Vec<Installed> = folders
