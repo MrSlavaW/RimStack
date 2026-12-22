@@ -2,6 +2,7 @@
 //! prefer one mod over another everywhere; each undone on its own.
 
 use super::ConflictsView;
+use super::reset::Asking;
 use crate::ui::button::Btn;
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::{TextSized, label};
@@ -20,15 +21,16 @@ use std::rc::Rc;
 
 /// Every texture a preference would change, before anything is renamed.
 pub(super) struct Preferring {
-    winner: String,
-    loser: String,
-    planned: Rc<Vec<Planned>>,
+    pub winner: String,
+    /// `None` when every other version gives way.
+    pub loser: Option<String>,
+    pub planned: Rc<Vec<Planned>>,
     /// The list the plan was made from, which its places point into.
-    list: std::sync::Arc<ConflictList>,
+    pub list: std::sync::Arc<ConflictList>,
 }
 
 impl ConflictsView {
-    fn looked_at(&self) -> Option<(std::sync::Arc<ConflictList>, usize)> {
+    pub(super) fn looked_at(&self) -> Option<(std::sync::Arc<ConflictList>, usize)> {
         Some((self.list.clone()?, self.entry()?))
     }
 
@@ -244,7 +246,7 @@ impl ConflictsView {
         );
     }
 
-    fn offer_undo(&mut self, said: Sentence, undo: Undo, cx: &mut Context<Self>) {
+    pub(super) fn offer_undo(&mut self, said: Sentence, undo: Undo, cx: &mut Context<Self>) {
         self.last_undo = Some(undo.clone());
         let me = cx.entity().downgrade();
         crate::ui::notices::offer(
@@ -297,18 +299,18 @@ impl ConflictsView {
             .owner(texture.versions[texture.in_use].owner)
             .key
             .clone();
-        let planned = crate::ui::app(cx).preference(&list, &winner, &loser);
-        self.preferring = Some(Preferring {
+        let planned = crate::ui::app(cx).preference(&list, &winner, Some(&loser));
+        self.asking = Some(Asking::Prefer(Preferring {
             winner,
-            loser,
+            loser: Some(loser),
             planned: Rc::new(planned),
             list: list.clone(),
-        });
+        }));
         cx.notify();
     }
 
     pub(super) fn prefer(&mut self, cx: &mut Context<Self>) {
-        let Some(preferring) = self.preferring.take() else {
+        let Some(Asking::Prefer(preferring)) = self.asking.take() else {
             return;
         };
         let list = preferring.list.clone();
@@ -480,6 +482,16 @@ impl ConflictsView {
                         .on_click(cx.listener(|view, _, _, cx| view.review_again(cx))),
                 )
             })
+            .when(list.entries[entry].overridden, |d| {
+                d.child(
+                    Btn::new("conflicts-reset-one", put(&say!("Reset")))
+                        .enabled(!self.acting)
+                        .tip(put(&say!(
+                            "Restore hidden textures and follow the load order"
+                        )))
+                        .on_click(cx.listener(|view, _, _, cx| view.reset_looked_at(cx))),
+                )
+            })
             .when_some(mixed, |d, mixed| {
                 d.child(wrapped(theme, theme.small(), c.ink2, put(&mixed)))
             })
@@ -532,6 +544,8 @@ impl ConflictsView {
                 .flex_wrap()
                 .items_center()
                 .gap(theme::GAP_LARGE)
+                .px(theme::GAP_LARGE)
+                .py(theme::GAP)
                 .mx(theme::GAP_LARGE)
                 .mt(theme::GAP)
                 .child(wrapped(theme, theme.body(), c.ink, put(&said)))
@@ -549,9 +563,12 @@ impl ConflictsView {
         )
     }
 
-    /// In place of the surface while a preference waits to be confirmed.
-    pub(super) fn preferring(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let preferring = self.preferring.as_ref()?;
+    pub(super) fn preferring(
+        &self,
+        theme: &Theme,
+        preferring: &Preferring,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let list = preferring.list.as_ref();
         let c = &theme.colours;
         let named = |key: &str| {
@@ -560,15 +577,23 @@ impl ConflictsView {
                 .find(|o| o.key == key)
                 .map_or_else(|| list.game.name.clone(), |o| o.name.clone())
         };
-        let (winner, loser) = (named(&preferring.winner), named(&preferring.loser));
+        let winner = named(&preferring.winner);
         let count = preferring.planned.len();
-        let said = say_n!(
-            count,
-            "{} texture would use {} instead of {}",
-            "{} textures would use {} instead of {}",
-            winner,
-            loser
-        );
+        let said = match &preferring.loser {
+            Some(loser) => say_n!(
+                count,
+                "{} texture would use {} instead of {}",
+                "{} textures would use {} instead of {}",
+                winner,
+                named(loser)
+            ),
+            None => say_n!(
+                count,
+                "{} texture would change to use {}",
+                "{} textures would change to use {}",
+                winner
+            ),
+        };
         let names = preferring.planned.iter().map(|p| {
             let key = list.entries[p.entry]
                 .item
@@ -577,40 +602,34 @@ impl ConflictsView {
                 .to_string();
             label(theme, theme.small(), c.ink2, key)
         });
-        Some(
-            div()
-                .id("conflicts-preferring")
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_h_0()
-                .gap(theme::GAP)
-                .p(theme::GAP_WIDE)
-                .overflow_y_scroll()
-                .child(wrapped(theme, theme.body(), c.ink, put(&said)))
-                .children(names)
-                .child(
-                    div()
-                        .flex()
-                        .gap(theme::GAP_LARGE)
-                        .pt(theme::GAP)
-                        .child(
-                            Btn::new("conflicts-prefer-yes", put(&say!("Prefer {}", winner)))
-                                .primary()
-                                .enabled(count > 0)
-                                .on_click(cx.listener(|view, _, _, cx| view.prefer(cx))),
-                        )
-                        .child(
-                            Btn::new("conflicts-prefer-no", put(&say!("Cancel"))).on_click(
-                                cx.listener(|view, _, _, cx| {
-                                    view.preferring = None;
-                                    cx.notify();
-                                }),
-                            ),
-                        ),
-                )
-                .into_any_element(),
-        )
+        div()
+            .id("conflicts-preferring")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap(theme::GAP)
+            .p(theme::GAP_WIDE)
+            .overflow_y_scroll()
+            .child(wrapped(theme, theme.body(), c.ink, put(&said)))
+            .children(names)
+            .child(
+                div()
+                    .flex()
+                    .gap(theme::GAP_LARGE)
+                    .pt(theme::GAP)
+                    .child(
+                        Btn::new("conflicts-prefer-yes", put(&say!("Prefer {}", winner)))
+                            .primary()
+                            .enabled(count > 0)
+                            .on_click(cx.listener(|view, _, _, cx| view.prefer(cx))),
+                    )
+                    .child(
+                        Btn::new("conflicts-prefer-no", put(&say!("Cancel")))
+                            .on_click(cx.listener(|view, _, _, cx| view.cancel_asked(cx))),
+                    ),
+            )
+            .into_any_element()
     }
 }
 
@@ -624,7 +643,12 @@ fn chosen_name(list: &ConflictList, key: &str) -> String {
 }
 
 /// A text that wraps: the layout checks measure a text on one line, so only its overlaps count.
-fn wrapped(theme: &Theme, size: gpui::Pixels, colour: gpui::Hsla, text: String) -> gpui::Div {
+pub(super) fn wrapped(
+    theme: &Theme,
+    size: gpui::Pixels,
+    colour: gpui::Hsla,
+    text: String,
+) -> gpui::Div {
     let text: gpui::SharedString = text.into();
     crate::ui::widgets::watched(
         div()
@@ -638,7 +662,7 @@ fn wrapped(theme: &Theme, size: gpui::Pixels, colour: gpui::Hsla, text: String) 
     )
 }
 
-fn failed(problem: &rimstack_core::base::error::Error, cx: &mut gpui::App) {
+pub(super) fn failed(problem: &rimstack_core::base::error::Error, cx: &mut gpui::App) {
     let said = crate::words::said_of(problem);
     crate::ui::notices::say(said, crate::ui::notices::Tone::Err, cx);
 }

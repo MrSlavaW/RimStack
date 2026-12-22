@@ -14,16 +14,16 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Undo {
     /// Textures by their PNG's name.
-    hide: Vec<PathBuf>,
+    pub(super) hide: Vec<PathBuf>,
     show: Vec<PathBuf>,
     /// In the order they were made: undone last first.
-    covers: Vec<Step>,
-    reviews: Vec<(String, Option<Review>)>,
+    pub(super) covers: Vec<Step>,
+    pub(super) reviews: Vec<(String, Option<Review>)>,
 }
 
 /// What puts one cover back as it was.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Step {
+pub(super) enum Step {
     Cover(Plan),
     Uncover(PathBuf),
 }
@@ -194,20 +194,22 @@ impl App {
         Ok(undo)
     }
 
-    /// Every entry where `loser`'s version is in use and `winner` has one.
-    pub fn preference(&self, list: &ConflictList, winner: &str, loser: &str) -> Vec<Planned> {
+    /// Every entry where `loser`'s version is in use, or any other mod's or the game's when
+    /// `None`, and `winner` has one.
+    pub fn preference(
+        &self,
+        list: &ConflictList,
+        winner: &str,
+        loser: Option<&str>,
+    ) -> Vec<Planned> {
         (0..list.entries.len())
             .filter(|&entry| {
                 list.entries[entry].item.members.iter().any(|&t| {
                     let texture = &list.textures[t].texture;
-                    let used = &texture.versions[texture.in_use];
-                    let has = |key: &str| {
-                        texture
-                            .versions
-                            .iter()
-                            .any(|v| list.owner(v.owner).key == key)
-                    };
-                    list.owner(used.owner).key == loser && has(winner)
+                    let key = |at: usize| list.owner(texture.versions[at].owner).key.as_str();
+                    let used = key(texture.in_use);
+                    loser.map_or(used != winner, |loser| used == loser)
+                        && (0..texture.versions.len()).any(|at| key(at) == winner)
                 })
             })
             .filter_map(|entry| self.plan_use(list, entry, winner, None).ok())
@@ -233,24 +235,40 @@ impl App {
         Ok(undo)
     }
 
-    fn revert_of(&self, undo: &Undo) -> String {
+    pub(super) fn revert_of(&self, undo: &Undo) -> String {
         match undo.changes_files() {
             false => String::new(),
             true => format!("textures {}", undo.to_kept()),
         }
     }
 
-    fn apply(&self, list: &ConflictList, planned: &[Planned]) -> Result<Undo, Error> {
+    /// All that `change` does or none of it, recorded; nobody is told yet.
+    pub(super) fn change_files(
+        &self,
+        change: impl FnOnce(&mut Hidden, &mut Covers, &mut Undo) -> Result<(), Error>,
+    ) -> Result<Undo, Error> {
         let (file, covers_file) = (self.hidden_file(), self.covers_file());
         let mut hidden = Hidden::read(&file);
         let mut covers = Covers::read(&covers_file);
         let mut undo = Undo::default();
+        if let Err(problem) = change(&mut hidden, &mut covers, &mut undo) {
+            let _ = self.put_back(&mut hidden, &mut covers, &undo);
+            let written = hidden.write(&file).and(covers.write(&covers_file));
+            self.textures_changed();
+            return Err(written.err().unwrap_or(problem));
+        }
+        hidden.write(&file)?;
+        covers.write(&covers_file)?;
+        Ok(undo)
+    }
+
+    fn apply(&self, list: &ConflictList, planned: &[Planned]) -> Result<Undo, Error> {
         let changes = planned.iter().map(|p| &p.change);
         let show: Vec<PathBuf> = changes.clone().flat_map(|c| c.show.clone()).collect();
         let hide: Vec<PathBuf> = changes.clone().flat_map(|c| c.hide.clone()).collect();
         let uncover: Vec<PathBuf> = changes.clone().flat_map(|c| c.uncover.clone()).collect();
         let cover: Vec<Plan> = changes.flat_map(|c| c.cover.clone()).collect();
-        let done = (|| -> Result<(), Error> {
+        let mut undo = self.change_files(|hidden, covers, undo| {
             for png in pngs(&show) {
                 hidden.unhide(&png)?;
                 undo.hide.push(png);
@@ -273,15 +291,7 @@ impl App {
                 });
             }
             Ok(())
-        })();
-        if let Err(problem) = done {
-            let _ = self.put_back(&mut hidden, &mut covers, &undo);
-            let written = hidden.write(&file).and(covers.write(&covers_file));
-            self.textures_changed();
-            return Err(written.err().unwrap_or(problem));
-        }
-        hidden.write(&file)?;
-        covers.write(&covers_file)?;
+        })?;
         let reviews_file = self.reviews_file();
         let mut reviews = Reviews::read(&reviews_file);
         for planned in planned {

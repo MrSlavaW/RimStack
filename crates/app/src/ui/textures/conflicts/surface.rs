@@ -329,8 +329,8 @@ impl ConflictsView {
                 .child(inner)
                 .into_any_element()
         };
-        if let Some(preferring) = self.preferring(theme, cx) {
-            return panel(preferring);
+        if let Some(asked) = self.asked(theme, cx) {
+            return panel(asked);
         }
         if self.overview && !self.listed.is_empty() {
             return panel(self.overview_board(theme, &list, cx));

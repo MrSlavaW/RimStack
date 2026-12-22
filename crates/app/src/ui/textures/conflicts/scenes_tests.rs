@@ -163,3 +163,60 @@ fn the_steam_notice_fits() {
         });
     });
 }
+
+fn with_a_choice(opened: &mut Opened) {
+    let app = opened.cx.update(|cx| crate::ui::app(cx));
+    let list = opened
+        .cx
+        .update(|cx| opened.view.read(cx).list().unwrap().clone());
+    let dog = list
+        .entries
+        .iter()
+        .position(|e| e.item.key == "things/pawn/dog*")
+        .unwrap();
+    crate::jobs::waiting_here(|| app.use_version(&list, dog, "fixture.mod038")).unwrap();
+    opened.cx.update(|_| app.textures_changed());
+    let view = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        view.read(cx).list().is_some_and(|l| l.overrides == 1)
+    });
+    let view = opened.view.clone();
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.look_at(1, cx)));
+}
+
+#[test]
+fn a_choice_to_reset_fits() {
+    both_windows("Conflicts, one chosen", 12, with_a_choice);
+}
+
+#[test]
+fn what_a_reset_would_change_fits() {
+    both_windows("Conflicts, a mod reset", 10, |opened| {
+        with_a_choice(opened);
+        let id = id_of(opened, "fixture-035");
+        let view = opened.view.clone();
+        opened.cx.update(|cx| {
+            view.update(cx, |view, cx| {
+                view.narrow_to(Narrow::Mod(id), cx);
+                view.start_resetting(cx);
+            })
+        });
+        opened.cx.run_until_parked();
+    });
+}
+
+#[test]
+fn what_using_a_mod_everywhere_would_change_fits() {
+    both_windows("Conflicts, a mod everywhere", 10, |opened| {
+        let id = id_of(opened, "fixture-035");
+        let view = opened.view.clone();
+        opened.cx.update(|cx| {
+            view.update(cx, |view, cx| {
+                view.narrow_to(Narrow::Mod(id), cx);
+                view.start_preferring_everywhere(id, cx);
+            })
+        });
+    });
+}

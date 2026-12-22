@@ -58,6 +58,14 @@ impl ConflictList {
         })
     }
 
+    pub(super) fn is_in(&self, entry: usize, narrow: Narrow) -> bool {
+        match narrow {
+            Narrow::Everything => true,
+            Narrow::Mod(id) => self.has(entry, id),
+            Narrow::Pair(a, b) => self.has(entry, a) && self.has(entry, b),
+        }
+    }
+
     pub fn sizes_differ(&self, entry: usize) -> bool {
         self.entries[entry].item.members.iter().any(|&t| {
             let sizes: BTreeSet<(u32, u32)> =
@@ -111,11 +119,7 @@ impl ConflictList {
     fn found(&self, narrow: Narrow, text: &str) -> Vec<usize> {
         let text = text.trim().to_lowercase();
         let mut found: Vec<usize> = (0..self.entries.len())
-            .filter(|&e| match narrow {
-                Narrow::Everything => true,
-                Narrow::Mod(id) => self.has(e, id),
-                Narrow::Pair(a, b) => self.has(e, a) && self.has(e, b),
-            })
+            .filter(|&e| self.is_in(e, narrow))
             .filter(|&e| text.is_empty() || self.named(e, &text))
             .collect();
         let name = |e: usize| self.entries[e].item.key.trim_end_matches('*').to_string();

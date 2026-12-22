@@ -81,6 +81,21 @@ fn conflicts(shell: &mut Shell, full: bool, cx: &mut Context<Shell>) {
     }
 }
 
+fn texture_reset(shell: &mut Shell, cx: &mut Context<Shell>) {
+    use crate::ui::textures::Textures;
+    conflicts(shell, false, cx);
+    let textures: Entity<Textures> = shell.sections.get(cx);
+    let view = textures.read(cx).conflicts.clone();
+    let mut asked = false;
+    cx.observe(&view, move |_, view, cx| {
+        if !asked && view.read(cx).list().is_some() {
+            asked = true;
+            view.update(cx, |view, cx| view.start_resetting(cx));
+        }
+    })
+    .detach();
+}
+
 fn texture_files(shell: &mut Shell, cx: &mut Context<Shell>) {
     use crate::ui::textures::{Pane, Textures};
     shell.go(super::section::Section::Textures, cx);
@@ -136,6 +151,7 @@ fn open(shell: &mut Shell, open: Option<&str>, window: &mut Window, cx: &mut Con
         Some("keys") => shell.open_keys(window, cx),
         Some("conflicts") => conflicts(shell, false, cx),
         Some("files") => texture_files(shell, cx),
+        Some("reset") => texture_reset(shell, cx),
         Some("commands") => shell.open_commands(window, cx),
         Some("lists") => shell.open_popup(super::lists::Which::Lists, window, cx),
         Some("history") => shell.open_popup(super::lists::Which::History, window, cx),

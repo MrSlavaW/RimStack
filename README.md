@@ -69,7 +69,7 @@ Everything else that writes happens only when you ask: converting textures (up t
 ## What else is in it
 
 - **Explains every problem.** Missing requirements, mods that clash, the wrong game version, duplicates, a mod listed twice, a mod placed above the game, each with its fix beside it.
-- **Texture conflicts.** Every texture two or more of your mods share, in one list, by folder or by mod. See all the versions side by side, as a split view or as their difference, then keep one, use another, or prefer one mod over another for everything they share. Each choice can be undone. From 1.7 you can also compare with vanilla.
+- **Texture conflicts.** Every texture two or more of your mods share, in one list, by folder or by mod. See all the versions side by side, as a split view or as their difference, then keep one, use another, or prefer one mod over another for everything they share. Each choice can be undone, and all of them reset at once, for one mod or for all. From 1.7 you can also compare with vanilla.
 - **Textures, on either engine.** Up to 1.6, PNG to DDS built in: the game loads faster, with no extra tool, and only the files RimStack made are ever removed. From 1.7, where the game makes its own, it finds the DDS files that only take room or hide a mod's packed textures.
 - **Find the broken mod.** It switches half your mods off, you play and say whether it still breaks, until one mod is left. It can then keep that mod active and find what conflicts with it. Your list comes back after.
 - **Reads the game's errors.** Thousands of log lines become a few errors, each with the mod its stack trace points at and a report to copy.

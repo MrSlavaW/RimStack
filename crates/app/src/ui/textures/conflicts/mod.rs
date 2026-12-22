@@ -9,6 +9,7 @@ mod keys;
 mod mods_list;
 mod overview;
 mod pane;
+mod reset;
 pub mod surface;
 mod tile;
 mod tree;
@@ -81,7 +82,8 @@ pub struct ConflictsView {
     /// The entry to look at once the list is read again.
     want: Option<String>,
     last_undo: Option<crate::workspace::textures::conflict_list::Undo>,
-    preferring: Option<actions::Preferring>,
+    /// A change of many textures, waiting to be confirmed.
+    asking: Option<reset::Asking>,
     pub(crate) look: two::Look,
     /// Where the wipe cuts, as a share of the width.
     cut: f32,
@@ -150,7 +152,7 @@ impl ConflictsView {
             done: false,
             want: None,
             last_undo: None,
-            preferring: None,
+            asking: None,
             look: two::Look::Survey,
             cut: 0.5,
             difference: None,
@@ -318,7 +320,7 @@ impl ConflictsView {
             return;
         }
         self.done = false;
-        self.preferring = None;
+        self.asking = None;
         self.filters = filters;
         self.relist();
         self.follow(cx);
@@ -329,7 +331,7 @@ impl ConflictsView {
     /// again.
     pub fn show_brought_back(&mut self, cx: &mut Context<Self>) {
         self.done = false;
-        self.preferring = None;
+        self.asking = None;
         self.filters.restored = !self.filters.restored;
         let elsewhere = self.list.as_ref().is_some_and(|l| l.brought_back_here == 0);
         if self.filters.restored && elsewhere {
@@ -350,7 +352,7 @@ impl ConflictsView {
 
     pub fn narrow_to(&mut self, narrow: Narrow, cx: &mut Context<Self>) {
         self.done = false;
-        self.preferring = None;
+        self.asking = None;
         self.narrow = narrow;
         self.relist();
         self.follow(cx);
@@ -372,7 +374,7 @@ impl ConflictsView {
 
     pub(crate) fn look_at(&mut self, place: usize, cx: &mut Context<Self>) {
         self.done = false;
-        self.preferring = None;
+        self.asking = None;
         self.chosen = place;
         self.follow(cx);
         cx.notify();

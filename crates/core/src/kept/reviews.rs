@@ -76,6 +76,14 @@ impl Reviews {
         }
     }
 
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.by_key.keys().map(String::as_str)
+    }
+
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.by_key.contains_key(key)
+    }
+
     /// The review it replaces, to put back on Undo.
     pub fn mark(&mut self, key: &str, review: Review) -> Option<Review> {
         self.by_key.insert(key.to_string(), review)

@@ -599,8 +599,10 @@ footer { margin: 72px 0 40px; padding-top: 22px; border-top: 1px solid var(--lin
   <li><b>Keep</b> leaves the version in use and marks the texture as reviewed. <b>Keep current for all</b> does it for every texture listed.</li>
   <li><b>Use</b> takes another mod's version for this texture. Its sides and mask go with it; <b>Use for one side only</b> is there when you want to mix.</li>
   <li><b>Prefer</b> one mod over another settles everything they share. It first shows how many textures would change.</li>
+  <li><b>Use for all…</b>, once the list is narrowed to one mod, takes its version of every texture it has.</li>
 </ul>
 <p>Each choice has its own <b>Undo</b>. The <b>overrides</b> button lists the textures where your choice stands against the load order, and <b>Review again</b> puts one back in the list.</p>
+<p>To start over, <b>Reset choices…</b> under the switches takes back every choice you made, those on mods no longer active too. Browse by <b>Mods</b> and pick one, or a pair, to reset only theirs. RimStack first shows which mods get textures back, and <b>Undo</b> brings your choices back. <b>Reset</b> under a texture does it for that one alone.</p>
 <div class="callout"><p><strong>Nothing is deleted.</strong> A version that would win over your choice is renamed to end in <code>.rimstack-hidden</code>, inside its mod, so the game skips it. If that mod keeps its textures in an archive, your choice is copied into it as a file, which the game reads first; only a PNG can be used that way. Undo, History and the mod's Files tab put things back.</p></div>
 <p>Steam may restore a renamed file when it updates the mod. RimStack then says so: <b>Show</b> lists those textures, and <b>Set aside again</b> applies your choices again.</p>
 <div class="tablewrap"><table>

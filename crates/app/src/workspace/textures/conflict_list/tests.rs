@@ -4,10 +4,10 @@ use std::fs::{self, File};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-type Files<'a> = &'a [(&'a str, &'a [u8])];
+pub(super) type Files<'a> = &'a [(&'a str, &'a [u8])];
 
 /// Each mod by its folder under the game's `Mods`, active in the order given after the game.
-fn mods_sharing(tmp: &tempfile::TempDir, app: &App, mods: &[(&str, Files<'_>)]) {
+pub(super) fn mods_sharing(tmp: &tempfile::TempDir, app: &App, mods: &[(&str, Files<'_>)]) {
     add(tmp, mods);
     app.rescan();
     let mut ids = vec!["ludeon.rimworld".to_string()];
@@ -32,11 +32,11 @@ fn add(tmp: &tempfile::TempDir, mods: &[(&str, Files<'_>)]) {
     }
 }
 
-fn file(tmp: &tempfile::TempDir, folder: &str, name: &str) -> std::path::PathBuf {
+pub(super) fn file(tmp: &tempfile::TempDir, folder: &str, name: &str) -> std::path::PathBuf {
     tmp.path().join("game/Mods").join(folder).join(name)
 }
 
-const ROCK: &str = "Textures/Things/rock.png";
+pub(super) const ROCK: &str = "Textures/Things/rock.png";
 
 fn three_rocks(tmp: &tempfile::TempDir, app: &App) {
     mods_sharing(
@@ -50,7 +50,7 @@ fn three_rocks(tmp: &tempfile::TempDir, app: &App) {
     );
 }
 
-fn gathered(app: &App) -> ConflictList {
+pub(super) fn gathered(app: &App) -> ConflictList {
     app.texture_conflicts(Mode::Mods).unwrap()
 }
 
@@ -205,7 +205,7 @@ fn preferring_a_mod_lists_every_change_before_renaming() {
         ],
     );
     let list = gathered(&app);
-    let planned = app.preference(&list, "ann.a", "ann.b");
+    let planned = app.preference(&list, "ann.a", Some("ann.b"));
     assert_eq!(planned.len(), 2);
     assert_eq!(planned[0].change.hide, [file(&tmp, "b", ROCK)]);
     assert!(
@@ -652,7 +652,7 @@ fn several_textures_are_kept_at_once_and_undone_at_once() {
 }
 
 /// Mod `b`, after `a`, packs the rock beside its own loose PNG, on 1.7.
-fn a_rock_under_an_archive(tmp: &tempfile::TempDir, app: &App) {
+pub(super) fn a_rock_under_an_archive(tmp: &tempfile::TempDir, app: &App) {
     fs::write(tmp.path().join("game/Version.txt"), "1.7.5028 rev1100").unwrap();
     add(tmp, &[("b", &[(ROCK, b"rock b")])]);
     let packed = crate::workspace::textures::game::packed_square(4, [9, 9, 9, 255]);
@@ -742,4 +742,37 @@ fn undoing_a_choice_that_set_aside_the_png_a_cover_was_copied_from_puts_both_bac
     assert_eq!(fs::read(file(&tmp, "a", ROCK)).unwrap(), b"rock a");
     assert_eq!(fs::read(file(&tmp, "c", ROCK)).unwrap(), b"rock a");
     assert_eq!(gathered(&app).textures[0].texture.in_use, 1);
+}
+
+#[test]
+#[ignore = "reads this machine's own install; RIMSTACK_TIME_HOME names a scratch folder"]
+fn times_reading_the_conflicts_on_this_machines_install() {
+    let Ok(scratch) = std::env::var("RIMSTACK_TIME_HOME") else {
+        return;
+    };
+    let scratch = std::path::PathBuf::from(scratch);
+    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
+    let app = App::new(
+        home,
+        &scratch.join("settings"),
+        &scratch.join("data"),
+        Default::default(),
+    );
+    let timed = |what: &str, work: &dyn Fn()| {
+        let started = std::time::Instant::now();
+        work();
+        println!("{what}: {:?}", started.elapsed());
+    };
+    timed("the mods", &|| drop(app.library()));
+    for mode in [Mode::Mods, Mode::Vanilla] {
+        for _ in 0..3 {
+            timed(&format!("{mode:?}"), &|| drop(app.texture_conflicts(mode)));
+        }
+        let list = app.texture_conflicts(mode).unwrap();
+        timed("listed", &|| {
+            drop(list.listed(Narrow::Everything, &Filters::default(), &|_, _| Some(false)));
+            list.counts(Narrow::Everything, &Filters::default(), &|_, _| Some(false));
+        });
+        timed("opacity", &|| drop(app.faint_in(&list)));
+    }
 }

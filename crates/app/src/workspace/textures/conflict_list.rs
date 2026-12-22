@@ -17,9 +17,11 @@ use std::path::PathBuf;
 mod act;
 mod drawn;
 mod listing;
+mod reset;
 pub use act::{Planned, Undo};
 pub use drawn::Drawn;
 pub use listing::{ByReview, Counts, Faint, Filters, Narrow};
+pub use reset::Reset;
 pub use reviews::State;
 
 /// How much of a set the game takes from one mod, among the textures it has a version of.
@@ -90,6 +92,8 @@ pub struct ConflictList {
     pub mods: Vec<Tally>,
     pub reviewed: usize,
     pub overrides: usize,
+    /// Any choice was made, on whatever texture.
+    pub chosen: bool,
     pub brought_back: Vec<PathBuf>,
     pub brought_back_mods: usize,
     /// The entries holding one of `brought_back`: none when they are listed in the other mode.
@@ -326,7 +330,8 @@ impl App {
         self.keep_texture_digests();
         let folders: Vec<PathBuf> = owners.iter().map(|(_, root)| root.clone()).collect();
         let owners: Vec<Owned> = owners.into_iter().map(|(owned, _)| owned).collect();
-        let brought_back = Hidden::read(&self.hidden_file()).brought_back();
+        let hidden = Hidden::read(&self.hidden_file());
+        let brought_back = hidden.brought_back();
         let brought_back_mods = brought_back
             .iter()
             .filter_map(|file| folders.iter().position(|root| file.starts_with(root)))
@@ -346,6 +351,7 @@ impl App {
             entries: Vec::new(),
             reviewed: 0,
             overrides: 0,
+            chosen: false,
             brought_back,
             brought_back_mods,
             brought_back_here: 0,
@@ -368,6 +374,9 @@ impl App {
                 }
             })
             .collect();
+        list.chosen = !hidden.set_aside().is_empty()
+            || !Covers::read(&self.covers_file()).targets().is_empty()
+            || reviews.keys().next().is_some();
         list.reviewed = list
             .entries
             .iter()

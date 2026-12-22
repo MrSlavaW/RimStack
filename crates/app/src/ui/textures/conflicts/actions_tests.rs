@@ -419,3 +419,64 @@ fn full_screen_side_by_side_keeps_and_moves_on_in_full_screen() {
     assert!(opened.cx.update(|cx| view.read(cx).full_screen()));
     assert_eq!(key_looked_at(&mut opened), "things/pawn/dog*");
 }
+
+#[test]
+fn every_choice_is_reset_once_confirmed_and_undo_makes_them_again() {
+    let mut opened = opened(1.0, &first_window, false);
+    let view = opened.view.clone();
+    assert!(!texts(&mut opened).iter().any(|t| t == "Reset choices…"));
+    look_at(&mut opened, "things/pawn/dog*");
+    opened.cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            view.focus_on("fixture.mod038", cx);
+            view.use_focused(cx)
+        })
+    });
+    let side = opened
+        ._tmp
+        .path()
+        .join("fx/game/Mods/fixture-035/Textures/Things/Pawn/Dog_north.png");
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        let view = waited.read(cx);
+        view.undo_ready() && view.list().is_some_and(|l| l.chosen)
+    });
+    assert!(!side.exists());
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.start_resetting(cx)));
+    opened.cx.run_until_parked();
+    let said = texts(&mut opened);
+    assert!(said.iter().any(|t| t == "Reset choices…"), "{said:?}");
+    assert!(
+        said.iter().any(|t| t == "Reset all texture choices"),
+        "{said:?}"
+    );
+    assert!(!side.exists());
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.reset(cx)));
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).list().is_some_and(|l| !l.chosen)
+    });
+    assert!(side.exists());
+    assert_eq!(state_of(&mut opened, "things/pawn/dog*"), State::New);
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.undo_last(cx)));
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).list().is_some_and(|l| l.chosen)
+    });
+    assert!(!side.exists());
+    look_at(&mut opened, "things/pawn/dog*");
+    opened
+        .cx
+        .update(|cx| view.update(cx, |view, cx| view.reset_looked_at(cx)));
+    let waited = opened.view.clone();
+    settle(&mut opened.cx, move |cx| {
+        waited.read(cx).list().is_some_and(|l| !l.chosen)
+    });
+    assert!(side.exists());
+}

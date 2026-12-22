@@ -104,6 +104,7 @@ impl ConflictsView {
             .flex_wrap()
             .items_center()
             .gap_x(theme::GAP_LARGE)
+            .gap_y(theme::GAP)
             .child(label(theme, theme.body(), c.ink, reviewed))
             .when(overrides > 0, |d| {
                 let said = put(&say_n!(overrides, "{} override", "{} overrides"));
@@ -119,6 +120,15 @@ impl ConflictsView {
                             };
                             view.set_filters(filters, cx);
                         })),
+                )
+            })
+            .when(list.chosen, |d| {
+                d.child(
+                    Btn::new("conflicts-reset", put(&say!("Reset choices…")))
+                        .icon("undo-2")
+                        .enabled(!self.acting)
+                        .tip(put(&list.reset_said(self.narrow)))
+                        .on_click(cx.listener(|view, _, _, cx| view.start_resetting(cx))),
                 )
             })
             .into_any_element()
@@ -144,6 +154,8 @@ impl ConflictsView {
             .flex()
             .flex_col()
             .gap(theme::GAP)
+            .px(theme::GAP_LARGE)
+            .py(theme::GAP)
             .child(
                 div()
                     .spaced_text(theme, theme.body(), theme::LEADING)
@@ -216,6 +228,7 @@ impl ConflictsView {
                     shown,
                     true,
                 ))
+                .children(self.everywhere_button(cx))
                 .child(
                     Btn::new("conflicts-widen", "")
                         .icon("x")

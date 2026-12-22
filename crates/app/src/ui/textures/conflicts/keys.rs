@@ -50,6 +50,7 @@ impl ConflictsView {
             "space" if !again && stroke.modifiers.shift => self.keep_listed(cx),
             "space" if !again => self.keep_current(cx),
             "enter" if !again => self.set_full(true, cx),
+            "escape" if self.asking.is_some() => self.cancel_asked(cx),
             "escape" if self.full => self.set_full(false, cx),
             "escape" if self.overview => self.toggle_overview(cx),
             "g" if !again && !self.full => self.toggle_overview(cx),
@@ -75,7 +76,7 @@ impl ConflictsView {
     /// Versions are shown to choose from: not the end of the list, a preference being
     /// confirmed or the overview.
     fn comparing(&self) -> bool {
-        !self.done && !self.overview && self.preferring.is_none() && self.survey.of.is_some()
+        !self.done && !self.overview && self.asking.is_none() && self.survey.of.is_some()
     }
 
     pub(super) fn key_up(&mut self, event: &KeyUpEvent, _: &mut Window, cx: &mut Context<Self>) {

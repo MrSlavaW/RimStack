@@ -246,6 +246,10 @@ impl Covers {
         intact.map(|c| c.plan.target.clone()).collect()
     }
 
+    pub fn targets(&self) -> BTreeSet<PathBuf> {
+        self.covers.keys().cloned().collect()
+    }
+
     pub fn in_mod(&self, mod_root: &Path) -> Vec<&Path> {
         let inside = self.covers.keys().filter(|t| t.starts_with(mod_root));
         inside.map(PathBuf::as_path).collect()
