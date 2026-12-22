@@ -61,7 +61,9 @@ impl Detected {
                     .iter()
                     .find(|(place, _)| *place == at)
                     .map(|(_, s)| s);
-                let kept = m.installed.and_then(|i| read.scanned.get(&i));
+                let kept = m
+                    .installed
+                    .and_then(|i| Some(&read.scanned.get(&i)?.scanned));
                 fresh.or(kept).unwrap_or(&nothing)
             })
             .collect();

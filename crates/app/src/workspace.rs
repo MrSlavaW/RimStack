@@ -59,7 +59,7 @@ pub struct Conflicts {
     pub members: Vec<library::ModId>,
     /// Indexed by place in `members`.
     pub overlaps: rimstack_core::mods::conflicts::Overlaps,
-    pub scanned: HashMap<library::ModId, rimstack_core::mods::infer::Scanned>,
+    pub scanned: HashMap<library::ModId, Arc<rimstack_core::mods::facts::Facts>>,
 }
 
 pub type Loaded = Result<(library::Library, Duration), rimstack_core::base::error::Error>;

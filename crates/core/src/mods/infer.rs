@@ -3,21 +3,41 @@
 use crate::base::sentence::Sentence;
 use crate::rimworld::loadfolders;
 use crate::say;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// A name and the file it was found in, which the names of one file share.
+pub type InFile = (String, Arc<Path>);
+
+fn sharing_files<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<InFile>, D::Error> {
+    let mut found = Vec::<InFile>::deserialize(from)?;
+    for at in 1..found.len() {
+        if found[at].1 == found[at - 1].1 {
+            found[at].1 = found[at - 1].1.clone();
+        }
+    }
+    found.shrink_to_fit();
+    Ok(found)
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Scanned {
     pub defines: HashSet<String>,
     pub bases: HashSet<String>,
-    pub parents: Vec<(String, PathBuf)>,
-    pub patched: Vec<(String, PathBuf)>,
-    pub asks_for: Vec<(String, PathBuf)>,
+    #[serde(deserialize_with = "sharing_files")]
+    pub parents: Vec<InFile>,
+    #[serde(deserialize_with = "sharing_files")]
+    pub patched: Vec<InFile>,
+    #[serde(deserialize_with = "sharing_files")]
+    pub asks_for: Vec<InFile>,
     pub assemblies: HashSet<String>,
-    pub uses: Vec<(String, PathBuf)>,
+    #[serde(deserialize_with = "sharing_files")]
+    pub uses: Vec<InFile>,
     pub types: HashSet<String>,
-    pub patches: Vec<(String, PathBuf)>,
+    #[serde(deserialize_with = "sharing_files")]
+    pub patches: Vec<InFile>,
 }
 
 use crate::base::path_text::has_extension;
@@ -77,6 +97,7 @@ pub fn scan_xml(load_folders: &[PathBuf]) -> Scanned {
             xml_files(&defs, &mut files);
         }
         for file in files.drain(..) {
+            let file: Arc<Path> = file.into();
             let Ok(text) = std::fs::read_to_string(&file) else {
                 continue;
             };
@@ -101,6 +122,7 @@ pub fn scan_xml(load_folders: &[PathBuf]) -> Scanned {
             xml_files(&patches, &mut files);
         }
         for file in files.drain(..) {
+            let file: Arc<Path> = file.into();
             let Ok(text) = std::fs::read_to_string(&file) else {
                 continue;
             };
@@ -144,6 +166,7 @@ pub fn scan(load_folders: &[PathBuf], game: &HashSet<String>) -> Scanned {
         let Some(assembly) = crate::rimworld::dotnet::Assembly::read(&bytes) else {
             continue;
         };
+        let dll: Arc<Path> = dll.into();
         for name in assembly.references() {
             found.uses.push((name.to_lowercase(), dll.clone()));
         }
@@ -363,7 +386,7 @@ mod tests {
         let set = |list: &[&str]| list.iter().map(|s| s.to_string()).collect();
         let filed = |list: &[&str]| {
             list.iter()
-                .map(|s| (s.to_string(), PathBuf::from("/m/Patches/p.xml")))
+                .map(|s| (s.to_string(), Path::new("/m/Patches/p.xml").into()))
                 .collect()
         };
         Scanned {
@@ -407,7 +430,7 @@ mod tests {
             assemblies: own.iter().map(|s| s.to_string()).collect(),
             uses: uses
                 .iter()
-                .map(|s| (s.to_string(), PathBuf::from("/m/Assemblies/Mine.dll")))
+                .map(|s| (s.to_string(), Path::new("/m/Assemblies/Mine.dll").into()))
                 .collect(),
             ..Scanned::default()
         };
@@ -439,7 +462,7 @@ mod tests {
             types: own.iter().map(|s| s.to_string()).collect(),
             patches: targets
                 .iter()
-                .map(|s| (s.to_string(), PathBuf::from("/m/Assemblies/Mine.dll")))
+                .map(|s| (s.to_string(), Path::new("/m/Assemblies/Mine.dll").into()))
                 .collect(),
             ..Scanned::default()
         }
@@ -456,7 +479,7 @@ mod tests {
         mods[0].assemblies.insert("biglib".into());
         mods[1]
             .uses
-            .push(("biglib".into(), PathBuf::from("/m/Assemblies/Mine.dll")));
+            .push(("biglib".into(), Path::new("/m/Assemblies/Mine.dll").into()));
         let names = ["Big Lib", "Mine", "Selfish"].map(String::from);
         let roots = vec![PathBuf::from("/m"); 3];
         let borrowed: Vec<&Scanned> = mods.iter().collect();
@@ -565,5 +588,22 @@ mod tests {
         let roots = vec![PathBuf::from("/m"); 3];
         let borrowed: Vec<&Scanned> = mods.iter().collect();
         assert!(infer(&borrowed, &names, &[true, false, false], &roots).is_empty());
+    }
+
+    #[test]
+    fn names_of_one_file_share_its_path_once_read_back() {
+        let file = |at: &str| Arc::<Path>::from(Path::new(at));
+        let found = Scanned {
+            patched: vec![
+                ("Steel".into(), file("/m/a.xml")),
+                ("Wood".into(), file("/m/a.xml")),
+                ("Gold".into(), file("/m/b.xml")),
+            ],
+            ..Scanned::default()
+        };
+        let kept = serde_json::to_string(&found).unwrap();
+        let read: Scanned = serde_json::from_str(&kept).unwrap();
+        assert_eq!(read, found);
+        assert!(Arc::ptr_eq(&read.patched[0].1, &read.patched[1].1));
     }
 }

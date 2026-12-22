@@ -680,10 +680,7 @@ impl App {
             .par_iter()
             .map(|job| conflicts::provided(&job.loaded))
             .collect();
-        let scanned = members
-            .iter()
-            .copied()
-            .zip(facts.iter().map(|f| f.scanned.clone()));
+        let scanned = members.iter().copied().zip(facts.iter().cloned());
         let found = super::Conflicts {
             overlaps: conflicts::overlaps(&provided),
             scanned: scanned.collect(),

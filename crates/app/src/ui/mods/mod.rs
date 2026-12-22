@@ -52,16 +52,6 @@ pub use columns::Menu;
 pub use edit::{acting, acting_from_afar};
 pub use list_state::ListState;
 
-/// glibc keeps what a thread freed in that thread's heap; after the scan's threads that was
-/// 100 MB (measured 2026-11-12). Capping the heaps instead made the scan wait on their locks.
-fn give_back_freed() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    // SAFETY: only returns free pages to the system.
-    unsafe {
-        libc::malloc_trim(0);
-    }
-}
-
 /// What changes nothing of the lists' rows, only the details.
 /// Facts arrive in batches while the mods' files are read: the lists follow once they pause.
 const FACTS_QUIET: std::time::Duration = std::time::Duration::from_millis(150);
@@ -362,7 +352,8 @@ impl Mods {
         app.outdate_files_read();
         self.files_reading
             .ask("active files", members, move |members| {
-                app.read_active_files(members)
+                app.read_active_files(members);
+                crate::freed::give_back();
             });
     }
 
@@ -497,7 +488,7 @@ impl Mods {
                 mods.judge_unread(cx);
                 mods.show(cx);
                 mods.describe(cx);
-                give_back_freed();
+                crate::freed::give_back();
                 mods.activate_arrived(cx);
                 mods.read_files(cx);
                 mods.restore_left_off(cx);

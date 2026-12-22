@@ -1,6 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use rimstack_app::{App, STARTED, jobs, ui, words};
+use rimstack_app::{App, STARTED, freed, jobs, ui, words};
 use rimstack_core::said;
 use std::sync::Arc;
 use std::time::Instant;
@@ -62,6 +62,7 @@ fn steamworks(app: &App, request: &str) -> std::process::ExitCode {
 }
 
 fn main() -> std::process::ExitCode {
+    freed::return_large_blocks();
     let steam_request =
         std::env::args().find_map(|a| a.strip_prefix("--steamworks=").map(String::from));
     // Before any thread is started, as changing the environment must be.
