@@ -23,6 +23,18 @@ pub fn run_on(executor: gpui::BackgroundExecutor) {
     TESTED.with(|tested| *tested.borrow_mut() = Some(executor));
 }
 
+/// Jobs wait for the test to run its executor, so waiting for one here would never end.
+#[cfg(test)]
+pub fn on_test_executor() -> bool {
+    TESTED.with(|tested| tested.borrow().is_some())
+}
+
+/// Jobs on real threads again: for what waits on them without letting the executor run.
+#[cfg(test)]
+pub fn run_on_threads() {
+    TESTED.with(|tested| *tested.borrow_mut() = None);
+}
+
 thread_local! {
     static WINDOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static IN_JOB: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };

@@ -459,11 +459,10 @@ impl Settings {
     fn use_language(&mut self, name: &str, cx: &mut Context<Self>) {
         self.keep("language", name, cx);
         let app = super::app(cx);
-        crate::words::show_in(crate::words::Words::of(&app.speak()));
+        super::speak(crate::words::Words::of(&app.speak()), cx);
         if !self.demo {
             app.rescan_soon();
         }
-        cx.refresh_windows();
     }
 
     fn use_font(&mut self, family: &str, cx: &mut Context<Self>) {

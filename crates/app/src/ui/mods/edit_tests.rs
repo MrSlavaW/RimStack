@@ -542,3 +542,23 @@ fn a_collection_s_mods_are_activated_now_or_once_installed_in_one_undo_each() {
         })
     });
 }
+
+#[test]
+fn quitting_with_the_window_open_keeps_its_place_and_what_was_just_typed() {
+    let (_tmp, mut cx, mods) = opened_with(|_| {});
+    let app = cx.update(|cx| crate::ui::app(cx));
+    assert!(app.settings().get("window").is_none());
+    crate::jobs::run_on_threads();
+    cx.update(|cx| {
+        mods.update(cx, |mods, cx| {
+            let id = mods.active.rows.iter().find_map(|r| r.mod_id).unwrap();
+            mods.choose(Side::Active, id, cx);
+            app.set_note(id, "typed", "");
+        });
+        cx.shutdown();
+    });
+    let kept = rimstack_core::kept::settings::Settings::read(&app.settings_file());
+    assert!(kept.get("window").is_some());
+    let notes = std::fs::read_to_string(app.notes_file()).unwrap();
+    assert!(notes.contains("typed"));
+}

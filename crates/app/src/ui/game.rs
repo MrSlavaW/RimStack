@@ -152,9 +152,8 @@ impl Game {
                 cx,
                 move || speaking.speak(),
                 |_, table, cx| {
-                    crate::words::show_in(crate::words::Words::of(&table));
+                    super::speak(crate::words::Words::of(&table), cx);
                     super::app(cx).publish(Changes::LANGUAGE);
-                    cx.refresh_windows();
                 },
             );
         }

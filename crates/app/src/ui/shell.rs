@@ -125,12 +125,23 @@ impl Shell {
         }
         if !demo && !options.still {
             let left = shell.sections.mods.downgrade();
-            window.on_window_should_close(cx, move |window, cx| {
+            let leave = move |window: &mut Window, cx: &mut gpui::App| {
                 super::keep_window(window, cx);
                 let _ = left.update(cx, |mods, cx| mods.keep_left_scroll(cx));
                 super::app(cx).settle_writes();
+            };
+            let leave_closed = leave.clone();
+            window.on_window_should_close(cx, move |window, cx| {
+                leave_closed(window, cx);
                 true
             });
+            // Quitting on macOS closes no window first, and never comes back to `main`.
+            let handle = window.window_handle();
+            gpui::App::on_app_quit(cx, move |cx| {
+                let _ = handle.update(cx, |_, window, cx| leave(window, cx));
+                async {}
+            })
+            .detach();
             check_release(cx);
         }
         super::scenes::stage(&mut shell, options, window, cx);

@@ -420,6 +420,10 @@ impl App {
 
     /// Once every file kept from memory is written: before the program ends.
     pub fn settle_writes(&self) {
+        #[cfg(test)]
+        if crate::jobs::on_test_executor() {
+            return;
+        }
         let started = std::time::Instant::now();
         while !(self.settings_writes.idle()
             && self.prefs_writes.idle()

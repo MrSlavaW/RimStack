@@ -32,8 +32,7 @@ impl FirstRun {
                         .on_click(cx.listener(move |first, _, _, cx| {
                             first.keep("language", &held, cx);
                             let app = crate::ui::app(cx);
-                            crate::words::show_in(crate::words::Words::of(&app.speak()));
-                            cx.refresh_windows();
+                            crate::ui::speak(crate::words::Words::of(&app.speak()), cx);
                         }))
                         .into_any_element()
                 });

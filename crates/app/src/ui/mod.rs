@@ -1,3 +1,4 @@
+pub mod app_menu;
 pub mod around;
 pub mod assets;
 pub mod button;
@@ -416,6 +417,7 @@ fn install_with(app: Arc<App>, options: &Options, fonts: Fonts, cx: &mut Cx) {
     text_field::bind_keys(cx);
     focus::bind_keys(cx);
     keys::bind_keys(cx);
+    app_menu::install(cx);
     cx.bind_keys([
         gpui::KeyBinding::new(crate::command!("f"), mods::FocusFilter, None),
         gpui::KeyBinding::new(crate::command!("z"), mods::Undo, Some("!TextField")),
@@ -475,6 +477,13 @@ pub(crate) fn keep_window(window: &gpui::Window, cx: &Cx) {
     }
 }
 
+/// The language's texts, taken by every window and by macOS's menu bar.
+pub(crate) fn speak(words: crate::words::Words, cx: &mut Cx) {
+    crate::words::show_in(words);
+    app_menu::show(cx);
+    cx.refresh_windows();
+}
+
 pub fn run(app: Arc<App>, options: Options) {
     let chosen = chosen_font(&app);
     let reading = app.clone();
@@ -484,6 +493,7 @@ pub fn run(app: Arc<App>, options: Options) {
     });
     gpui_platform::application()
         .with_assets(assets::Assets)
+        .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut Cx| {
             let started = window_start(&app, cx);
             let fonts = futures::executor::block_on(fonts)
