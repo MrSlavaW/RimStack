@@ -55,6 +55,13 @@ impl Installed {
         self.about.as_ref().ok().map(|a| id::fold(&a.package_id))
     }
 
+    /// What its tags, note and category are kept under: its package id, or its folder where it
+    /// has none. No package id holds a colon.
+    pub fn note_key(&self) -> String {
+        self.key()
+            .unwrap_or_else(|| format!("folder:{}", id::fold(&self.folder)))
+    }
+
     pub fn source_label(&self) -> &'static str {
         match self.source {
             Source::Official => "Ludeon",

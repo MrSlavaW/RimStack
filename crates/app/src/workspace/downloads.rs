@@ -413,7 +413,7 @@ impl App {
         let notes = self.notes().reading();
         asked
             .map(|(id, m)| {
-                let frozen = m.key().and_then(|key| notes.get(&key));
+                let frozen = notes.get(&m.note_key());
                 let frozen = frozen.map(|note| note.frozen.as_str());
                 let said = answers.get(m.path.to_string_lossy().as_ref());
                 Checkout {

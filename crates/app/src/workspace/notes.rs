@@ -20,7 +20,7 @@ impl App {
         };
         let keys: Vec<String> = ids
             .iter()
-            .filter_map(|&id| library.get(id)?.key())
+            .filter_map(|&id| Some(library.get(id)?.note_key()))
             .collect();
         drop(loaded);
         self.change_notes_of(&keys, changes, change)
@@ -190,6 +190,37 @@ mod tests {
             (vec!["travel".to_string(), "maps".to_string()], "far")
         );
         assert!(heard.lock().unwrap().contains(Changes::NOTES));
+    }
+
+    #[test]
+    fn a_mod_without_a_package_id_keeps_its_tags_under_its_folder() {
+        let (tmp, _) = installed();
+        let about = tmp.path().join("game/Mods/868415092/About");
+        std::fs::create_dir_all(&about).unwrap();
+        std::fs::write(about.join("About.xml"), "<ModMetaData></ModMetaData>").unwrap();
+        let old_mod = |app: &crate::App| {
+            let loaded = app.library();
+            let (library, _) = loaded.as_ref().as_ref().unwrap();
+            let mut mods = library.ids();
+            mods.find(|(_, m)| m.folder == "868415092").unwrap().0
+        };
+        let app = crate::workspace::tests::reopened(&tmp);
+        let id = old_mod(&app);
+        assert!(app.set_group(&[id], "old"));
+        assert!(app.set_note(id, "old, big", "waits for 1.7"));
+        app.settle_writes();
+
+        let app = crate::workspace::tests::reopened(&tmp);
+        let id = old_mod(&app);
+        let mut order = crate::workspace::load_order::LoadOrder::read(&app, true, None);
+        let details = order.details(&app, id);
+        assert_eq!(
+            (details.tags.as_str(), details.note.as_str()),
+            ("old, big", "waits for 1.7")
+        );
+        let inactive = order.list(crate::workspace::load_order::Side::Inactive);
+        let listed = inactive.mods().iter().find(|m| m.installed == Some(id));
+        assert_eq!(listed.unwrap().sub, "old");
     }
 
     #[test]

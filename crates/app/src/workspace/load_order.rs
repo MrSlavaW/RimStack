@@ -98,7 +98,7 @@ fn arranged(app: &App, library: &Library) -> rimstack_core::mods::library::Arran
             m.updated = times.get(&i.folder).copied();
             m.size = sizes.get(&i.folder).copied();
         }
-        let key = installed.and_then(|i| i.key());
+        let key = installed.map(|i| i.note_key());
         if let Some(note) = key.and_then(|k| notes.get(&k)) {
             m.tags = note.tags.clone();
             if tag_headings {

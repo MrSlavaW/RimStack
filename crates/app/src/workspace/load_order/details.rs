@@ -248,7 +248,7 @@ impl LoadOrder {
             return Details::default();
         };
         let workshop = m.source == Source::Workshop;
-        let note = m.key().and_then(|k| app.notes().reading().get(&k).cloned());
+        let note = app.notes().reading().get(&m.note_key()).cloned();
         let note = note.unwrap_or_default();
         let replacements = app.replacements();
         let replaced = replacements.get(&m.folder).filter(|_| workshop);

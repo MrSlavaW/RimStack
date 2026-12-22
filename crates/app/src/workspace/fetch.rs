@@ -252,7 +252,7 @@ impl App {
     pub fn frozen_at(&self, id: ModId) -> String {
         let loaded = self.library();
         let key = loaded.as_ref().as_ref().ok();
-        let key = key.and_then(|(library, _)| library.get(id)?.key());
+        let key = key.and_then(|(library, _)| Some(library.get(id)?.note_key()));
         let notes = self.notes().reading();
         key.and_then(|key| notes.get(&key))
             .map(|note| note.frozen.clone())
