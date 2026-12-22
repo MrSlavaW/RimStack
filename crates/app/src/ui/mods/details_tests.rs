@@ -1,8 +1,9 @@
 use super::Mods;
 use super::edit_tests::opened_with;
 use super::notes::Picking;
+use crate::ui::text_field::TextField;
 use crate::workspace::load_order::Side;
-use gpui::{Entity, HeadlessAppContext};
+use gpui::{Entity, Focusable, HeadlessAppContext};
 use rimstack_core::mods::library::ModId;
 
 fn active_id(mods: &Mods, nth: usize) -> ModId {
@@ -83,6 +84,45 @@ fn tags_and_a_note_typed_are_kept_for_the_mod_they_were_typed_for() {
             );
         })
     });
+}
+
+fn typed_then_entered(field: fn(&super::chosen::DetailsView) -> &Entity<TextField>) {
+    let (_tmp, mut cx, mods) = opened_with(|_| {});
+    chosen(&mut cx, &mods, 4);
+    let window = cx.update(|cx| cx.windows()[0]);
+    cx.update_window(window, |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let details = mods.read(cx).details_view.clone();
+        details.update(cx, |details, cx| details.edit_notes(true, window, cx));
+        window.draw(cx).clear(cx);
+        let focus = field(details.read(cx)).read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+    })
+    .unwrap();
+    for key in ["w", "o", "r", "n", "enter"] {
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+        })
+        .unwrap();
+    }
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let mods = mods.read(cx);
+        assert_eq!(mods.details.as_ref().unwrap().tags, "worn");
+        assert!(mods.chosen_reads.notes_saved);
+    });
+}
+
+#[test]
+fn enter_keeps_the_tags_just_typed() {
+    typed_then_entered(|details| &details.tags);
+}
+
+#[test]
+fn enter_keeps_the_group_just_typed() {
+    typed_then_entered(|details| &details.group);
 }
 
 pub(super) fn textures_of_the_game(root: &std::path::Path) {

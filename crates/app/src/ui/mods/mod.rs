@@ -203,6 +203,7 @@ impl Mods {
                 }
                 chosen::Asked::Filter(text) => mods.filter_by(text, cx),
                 chosen::Asked::Tab(tab) => mods.keep_left_tab(*tab, cx),
+                chosen::Asked::KeepDrafts => mods.keep_drafts(cx),
             },
         )
         .detach();

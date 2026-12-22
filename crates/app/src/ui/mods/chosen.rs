@@ -54,6 +54,7 @@ pub enum Asked {
     Section(crate::ui::section::Section),
     Filter(&'static str),
     Tab(usize),
+    KeepDrafts,
 }
 
 impl gpui::EventEmitter<Asked> for DetailsView {}
@@ -93,7 +94,7 @@ impl DetailsView {
         for noted in [&tags, &note] {
             cx.subscribe(noted, |view, _, _: &Edited, cx| view.draft_note(cx))
                 .detach();
-            cx.subscribe(noted, |view, _, _: &Entered, cx| view.keep_drafts(cx))
+            cx.subscribe(noted, |_, _, _: &Entered, cx| cx.emit(Asked::KeepDrafts))
                 .detach();
         }
         cx.subscribe(&group, |view, field, _: &Edited, cx| {
@@ -103,7 +104,7 @@ impl DetailsView {
             }
         })
         .detach();
-        cx.subscribe(&group, |view, _, _: &Entered, cx| view.keep_drafts(cx))
+        cx.subscribe(&group, |_, _, _: &Entered, cx| cx.emit(Asked::KeepDrafts))
             .detach();
         Self {
             description: crate::ui::rich::Selection::new(cx),
@@ -137,10 +138,6 @@ impl DetailsView {
         let _ = self
             .mods
             .update(cx, |mods, cx| mods.draft_note(tags, note, cx));
-    }
-
-    fn keep_drafts(&mut self, cx: &mut Context<Self>) {
-        let _ = self.mods.update(cx, |mods, cx| mods.keep_drafts(cx));
     }
 
     /// The fields hold what the mod shown has, unless they are being typed in.
